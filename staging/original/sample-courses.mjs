@@ -30,6 +30,15 @@ export function sampleCourses(ownerId, classId, createdAt) {
         '### Vaše doporučení',
         'U každého podkladu pojmenujte, koho zahrnuje a kdo v něm chybí. Spočítejte podíl za jeho vlastní vzorek. Napište, které tvrzení lze obhájit, a doporučte jedno další měření.'
       ].join('\n\n'),
+      quiz: {title:'Co skutečně říkají údaje?', questions:[
+        {question_text:'Jaká část respondentů zvolila auto?', options:['45 %','25 %','64 %'], correct_option_index:0},
+        {question_text:'Kolik oslovených žáků dotazník nevyplnilo?', options:['40','120','160'], correct_option_index:1},
+        {question_text:'Co můžeme tvrdit na základě ranního pozorování?', options:['Všichni žáci jezdí autem.','Většina školy chodí pěšky.','Ze sledovaných 22 příchozích vystoupilo 14 z auta.'], correct_option_index:2}
+      ]},
+      test: {title:'Závěry pro školní radu', questions:[
+        {question_text:'Co by zpřesnilo druhý podklad?', options:['Měření u více vchodů v různých dnech.','Stejných 22 osob započítat dvakrát.'], correct_option_index:0},
+        {question_text:'Proč odpovědi a pozorování nemáme jednoduše sečíst?', options:['Žádný člověk nebyl v obou vzorcích.','Vzorky se mohou překrývat a měřily odlišné věci.'], correct_option_index:1}
+      ]},
       flashcards: {cards: [
         {front:'Kolik oslovených žáků vyplnilo dotazník?', back:'40 ze 160 oslovených, tedy 25 %. Způsob dopravy zbývajících 120 neznáme.'},
         {front:'Jaký podíl respondentů uvedl cestu autem?', back:'18 ze 40 respondentů, tedy 45 %. Výsledek platí pro tuto skupinu respondentů.'},

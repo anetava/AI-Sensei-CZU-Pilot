@@ -451,6 +451,29 @@ export function writeBatch() {
     commit: () => commit(operations),
   };
 }
+async function savePreviewAssessment(kind, data) {
+  const {scoreAssessment, sameAnswers, validAttemptId} = await import('../../functions/src/assessment-score.ts');
+  const actor = auth.currentUser;
+  if (actor?.role !== 'student' || !data || typeof data.lessonId !== 'string' || !data.lessonId || data.lessonId.includes('/')) throw new Error('Lekce není dostupná.');
+  if (data.attemptId !== undefined && !validAttemptId(data.attemptId)) throw new Error('Neplatný identifikátor pokusu.');
+  const resultRef = doc(db,kind + '_submissions',data.attemptId ? actor.uid + '_' + encodeURIComponent(data.lessonId) + '_' + data.attemptId : crypto.randomUUID());
+  return runTransaction(db, async tx => {
+    if (actor.uid !== auth.currentUser?.uid) throw new Error('Účet se změnil.');
+    const lesson = (await tx.get(doc(db,'lessons',data.lessonId))).data();
+    const memberships = (await tx.get(doc(db,'users',actor.uid))).get('memberOfGroups') || [];
+    const groups = lesson?.assignedToGroups?.filter(id => memberships.includes(id));
+    if (lesson?.isPublished !== true || !groups?.length) throw new Error('K této lekci nemáte přístup.');
+    const previous = (await tx.get(resultRef)).data();
+    let graded = previous;
+    if (previous) {
+      if (!sameAnswers(data.answers,previous.answers)) throw new Error('Tento pokus již byl odevzdán.');
+    } else {
+      graded = scoreAssessment(lesson,kind,data.answers);
+      tx.set(resultRef,{...graded,studentId:actor.uid,lessonId:data.lessonId,...(groups.length === 1 ? {classId:groups[0]} : {}),submittedAt:serverTimestamp()});
+    }
+    return {data:{success:true,correct:graded.correct,totalQuestions:graded.totalQuestions,score:graded.score}};
+  });
+}
 async function updateClassMembership(name, data) {
   const actor = auth.currentUser;
   const joining = name === 'joinClass';
@@ -523,6 +546,7 @@ export function httpsCallable(_functions, name) {
       return {data:await lessonTutor(lesson,data.userQuestion,data.language || 'cs')};
     }
 
+    if (name === 'submitQuizResults' || name === 'submitTestResults') return savePreviewAssessment(name === 'submitQuizResults' ? 'quiz' : 'test', data);
     if (name === 'joinClass' || name === 'leaveClass') return updateClassMembership(name, data);
     if (
       (name === 'sendMessageToStudent' &&

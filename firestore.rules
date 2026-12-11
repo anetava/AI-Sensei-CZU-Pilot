@@ -357,11 +357,11 @@ service cloud.firestore {
 
     // Kvízy a testy
     match /quiz_submissions/{submissionId} {
-      allow create: if isOwner(request.resource.data.studentId);
+      // The callable grades the published questions and writes with the Admin SDK.
       allow read: if isOwner(resource.data.studentId) || isProfessor();
     }
     match /test_submissions/{submissionId} {
-       allow create: if isOwner(request.resource.data.studentId);
+       // The callable grades the published questions and writes with the Admin SDK.
        allow read: if isProfessor() || isOwner(resource.data.studentId);
     }
 

@@ -47,6 +47,8 @@ export class StudentQuiz extends LitElement {
             
             // "state" (state: true znamená, že zmena prekreslí komponent)
             userAnswers: { type: Object, state: true },
+            submissionError: { state: true },
+            isSubmitting: { type: Boolean, state: true },
             isSubmitted: { type: Boolean, state: true },
             score: { type: Number, state: true },
 
@@ -63,6 +65,7 @@ export class StudentQuiz extends LitElement {
         this.lessonId = null;
         this.userAnswers = {};
         this.isSubmitted = false;
+        this.isSubmitting = false;
         this.score = 0;
         this.remedialContent = null;
         this.isLoadingRemedial = false;
@@ -107,6 +110,7 @@ export class StudentQuiz extends LitElement {
                                 name="q${index}" 
                                 .value=${option} 
                                 class="mr-3 transform scale-110 text-green-600"
+                                ?disabled=${this.isSubmitting}
                                 @change=${() => this._handleAnswerChange(index, option)}
                             >
                             ${option}
@@ -115,8 +119,10 @@ export class StudentQuiz extends LitElement {
                 </div>
             `)}
             
+            ${this.submissionError ? html`<p role="alert" class="mb-3 text-red-700">${this.submissionError}</p>` : ''}
             <button 
                 id="submit-quiz-btn" 
+                ?disabled=${this.isSubmitting}
                 @click=${this._handleSubmit}
                 class="w-full bg-green-700 text-white font-bold py-3 px-4 rounded-lg text-lg hover:bg-green-800 transition-colors">
                 Odevzdat kvíz
@@ -139,7 +145,7 @@ export class StudentQuiz extends LitElement {
                     : html`<p class="mt-2 font-bold text-green-200">Skvělá práce!</p>`}
             </div>
 
-            ${isFailed && !this.remedialContent && !this.isLoadingRemedial ? html`
+            ${isFailed && firebaseInit.functions?.app && !this.remedialContent && !this.isLoadingRemedial ? html`
                 <div class="mb-8 text-center animate-pulse">
                      <button
                         @click=${this._handleRemedialRequest}
@@ -218,6 +224,7 @@ export class StudentQuiz extends LitElement {
 
     // Handler pre odovzdanie (Zostáva rovnaká)
     async _handleSubmit() {
+        if (this.isSubmitting || this.isSubmitted) return;
         const totalQuestions = this.quizData.questions.length;
         const answeredQuestions = Object.keys(this.userAnswers).length;
 
@@ -243,24 +250,36 @@ export class StudentQuiz extends LitElement {
         });
 
         // 2. Odošleme na backend
+        const lessonId = this.lessonId;
+        const uid = firebaseInit.auth.currentUser?.uid;
+        const context = JSON.stringify([uid,lessonId]);
+        if (this.attemptContext !== context) {
+            this.attemptContext = context;
+            this.attemptId = globalThis.crypto?.randomUUID?.();
+        }
+        this.submissionError = null;
+        this.isSubmitting = true;
         try {
             const submitCallable = getSubmitQuizResultsCallable();
-            await submitCallable({ 
+            const response = await submitCallable({
+                ...(this.attemptId ? {attemptId:this.attemptId} : {}),
                 lessonId: this.lessonId, 
                 quizTitle: this.quizData.title || 'Kvíz', 
                 score: newScore / totalQuestions,
                 totalQuestions: totalQuestions,
                 answers: answersForBackend
             });
+            if (!this.isConnected || this.lessonId !== lessonId || firebaseInit.auth.currentUser?.uid !== uid) return;
+            this.score = Number.isInteger(response.data?.correct) ? response.data.correct : newScore;
+            this.isSubmitted = true;
+            this.dispatchEvent(new CustomEvent('quiz-completed', {bubbles:true, composed:true}));
             showToast("Kvíz úspěšně odevzdán a vyhodnocen!");
         } catch (error) {
-            showToast("Nepodařilo se odevzdat kvíz do databáze.", true);
+            this.submissionError = "Nepodařilo se odevzdat kvíz do databáze.";
             console.error("Error submitting quiz:", error);
+        } finally {
+            this.isSubmitting = false;
         }
-
-        // 3. Aktualizujeme stav, čím sa komponent automaticky prekreslí na výsledky
-        this.score = newScore;
-        this.isSubmitted = true;
     }
 
     async _handleRemedialRequest() {

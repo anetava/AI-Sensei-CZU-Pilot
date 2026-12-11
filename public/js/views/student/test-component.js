@@ -28,6 +28,8 @@ export class StudentTest extends LitElement {
             testData: { type: Object },
             lessonId: { type: String },
             userAnswers: { type: Object, state: true },
+            submissionError: { state: true },
+            isSubmitting: { type: Boolean, state: true },
             isSubmitted: { type: Boolean, state: true },
             score: { type: Number, state: true }
         };
@@ -40,6 +42,7 @@ export class StudentTest extends LitElement {
         this.lessonId = null;
         this.userAnswers = {};
         this.isSubmitted = false;
+        this.isSubmitting = false;
         this.score = 0;
     }
 
@@ -94,6 +97,7 @@ export class StudentTest extends LitElement {
                                 name="t${index}" 
                                 .value=${option} 
                                 class="mr-3 transform scale-110 text-green-600"
+                                ?disabled=${this.isSubmitting}
                                 @change=${() => this._handleAnswerChange(index, option)}
                             >
                             ${option}
@@ -102,8 +106,10 @@ export class StudentTest extends LitElement {
                 </div>
             `)}
             
+            ${this.submissionError ? html`<p role="alert" class="mb-3 text-red-700">${this.submissionError}</p>` : ''}
             <button 
                 id="submit-test-btn" 
+                ?disabled=${this.isSubmitting}
                 @click=${this._handleSubmit}
                 class="w-full bg-green-700 text-white font-bold py-3 px-4 rounded-lg text-lg hover:bg-green-800 transition-colors">
                 Odevzdat test
@@ -175,6 +181,7 @@ export class StudentTest extends LitElement {
 
     // Handler pre odovzdanie (pôvodná logika z `renderTest` listenera)
     async _handleSubmit() {
+        if (this.isSubmitting || this.isSubmitted) return;
         let rawData = this.testData;
         if (typeof rawData === 'string') {
             try { rawData = JSON.parse(rawData); } catch(e) { rawData = {}; }
@@ -205,24 +212,36 @@ export class StudentTest extends LitElement {
         });
 
         // 2. Odošleme na backend
+        const lessonId = this.lessonId;
+        const uid = firebaseInit.auth.currentUser?.uid;
+        const context = JSON.stringify([uid,lessonId]);
+        if (this.attemptContext !== context) {
+            this.attemptContext = context;
+            this.attemptId = globalThis.crypto?.randomUUID?.();
+        }
+        this.submissionError = null;
+        this.isSubmitting = true;
         try {
             const submitCallable = getSubmitTestResultsCallable();
-            await submitCallable({ 
+            const response = await submitCallable({
+                ...(this.attemptId ? {attemptId:this.attemptId} : {}),
                 lessonId: this.lessonId, 
                 testTitle: this.testData.title || 'Test', 
                 score: newScore / totalQuestions,
                 totalQuestions: totalQuestions,
                 answers: answersForBackend
             });
+            if (!this.isConnected || this.lessonId !== lessonId || firebaseInit.auth.currentUser?.uid !== uid) return;
+            this.score = Number.isInteger(response.data?.correct) ? response.data.correct : newScore;
+            this.isSubmitted = true;
+            this.dispatchEvent(new CustomEvent('test-completed', {bubbles:true, composed:true}));
             showToast("Test úspěšně odevzdán a vyhodnocen!");
         } catch (error) {
-            showToast("Nepodařilo se odevzdat test do databáze.", true);
+            this.submissionError = "Nepodařilo se odevzdat test do databáze.";
             console.error("Error submitting test:", error);
+        } finally {
+            this.isSubmitting = false;
         }
-
-        // 3. Aktualizujeme stav, čím sa komponent automaticky prekreslí na výsledky
-        this.score = newScore;
-        this.isSubmitted = true;
     }
 }
 

@@ -1876,77 +1876,12 @@ exports.telegramBotWebhook = onRequest({
     }
 });
 
-// --- FUNKCIA PRE UKLADANIE VÝSLEDKOV KVÍZU ---
-exports.submitQuizResults = onCall({ region: DEPLOY_REGION }, async (request: CallableRequest) => {
-    // ... (kód zostáva nezmenený) ...
-    if (!request.auth) {
-        throw new HttpsError("unauthenticated", "Musíte být přihlášen.");
-    }
-
-    const studentId = request.auth.uid;
-    const { lessonId, quizTitle, score, totalQuestions, answers } = request.data;
-
-    if (typeof score === "undefined" || !lessonId || !answers) {
-        // ===== TOTO JE OPRAVENÝ RIADOK =====
-        throw new HttpsError("invalid-argument", "Chybí potřebná data pro uložení výsledků kvízu.");
-    }
-
-    try {
-        const submission = {
-            studentId: studentId,
-            lessonId: lessonId,
-            quizTitle: quizTitle || "Kvíz bez názvu", // Fallback
-            score: score,
-            totalQuestions: totalQuestions,
-            answers: answers,
-            submittedAt: FieldValue.serverTimestamp()
-        };
-
-        await db.collection("quiz_submissions").add(submission);
-
-        return { success: true, message: "Výsledky kvízu byly úspěšně uloženy." };
-
-    } catch (error) {
-        logger.error("Error in submitQuizResults:", error);
-        throw new HttpsError("internal", "Nepodařilo se uložit výsledky kvízu.");
-    }
-});
-
-// --- ODDELENÁ FUNKCIA PRE UKLADANIE VÝSLEDKOV TESTU ---
-exports.submitTestResults = onCall({ region: DEPLOY_REGION }, async (request: CallableRequest) => {
-    // ... (kód zostáva nezmenený) ...
-    if (!request.auth) {
-        throw new HttpsError("unauthenticated", "Musíte být přihlášen.");
-    }
-
-    const studentId = request.auth.uid;
-    const { lessonId, testTitle, score, totalQuestions, answers } = request.data;
-
-    if (typeof score === "undefined" || !lessonId || !answers) {
-        throw new HttpsError("invalid-argument", "Chybí potřebná data pro uložení výsledků testu.");
-    }
-
-    try {
-        const submission = {
-            studentId: studentId,
-            lessonId: lessonId,
-            testTitle: testTitle || "Test bez názvu", // Fallback
-            score: score,
-            totalQuestions: totalQuestions,
-            answers: answers,
-            submittedAt: FieldValue.serverTimestamp()
-        };
-
-        // Ukladáme do novej, oddelenej kolekcie
-        await db.collection("test_submissions").add(submission);
-
-        return { success: true, message: "Výsledky testu byly úspěšně uloženy." };
-
-    } catch (error) {
-        logger.error("Error in submitTestResults:", error);
-        throw new HttpsError("internal", "Nepodařilo se uložit výsledky testu.");
-    }
-});
+for (const [endpoint, kind] of [['submitQuizResults', 'quiz'], ['submitTestResults', 'test']] as const) {
+    exports[endpoint] = onCall({ region: DEPLOY_REGION }, async (request: CallableRequest) => {
+        const { saveAssessment } = await import('./assessment-results');
+        return saveAssessment(db, request, kind);
+    });
+}
 
 exports.leaveClass = onCall({ region: DEPLOY_REGION }, async (request: CallableRequest) => {
     const { leaveClass } = await import("./class-membership");

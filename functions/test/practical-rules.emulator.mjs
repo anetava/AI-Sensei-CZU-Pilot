@@ -116,3 +116,35 @@ test('private Telegram link, teacher message and assistant run on synthetic lega
   assert.ok(messages.docs.some(doc => doc.get('type') === 'professor' && doc.get('text') === 'Mám dotaz'));
   assert.ok(messages.docs.some(doc => doc.get('sender') === 'ai' && doc.get('text').includes('mock')));
 });
+
+test('original quiz and test callable grade assigned published lessons once per attempt', async () => {
+  localPort('FIRESTORE_EMULATOR_HOST');
+  process.env.GCLOUD_PROJECT = projectId;
+  process.env.FIREBASE_CONFIG = JSON.stringify({projectId});
+  const {default:handlers}=await import('../lib/index.js');
+  const {getFirestore}=await import('firebase-admin/firestore');
+  const db=getFirestore(), uid='assessment-learner', lessonId='assessment-lesson';
+  const questions=[{question_text:'Vyberte odpověď.',options:['První','Druhá'],correct_option_index:1}];
+  const answers=[{question:questions[0].question_text,answer:'První'}];
+  const lesson=db.doc('lessons/'+lessonId), profile=db.doc('users/'+uid);
+  await profile.set({memberOfGroups:['assessment-class']});
+  await lesson.set({assignedToGroups:['assessment-class'],ownerId:'teacher',isPublished:true,quiz:{title:'Kvíz učitele',questions},testData:JSON.stringify(questions)});
+  const auth={uid,token:{role:'student'}};
+  for(const [kind,call] of [['quiz',handlers.submitQuizResults],['test',handlers.submitTestResults]]) {
+    const data={lessonId,attemptId:crypto.randomUUID(),answers,score:1,totalQuestions:100,[kind+'Title']:'Vlastní název'};
+    const run=(auth,data)=>call.run({auth,data});
+    await assert.rejects(run(undefined,data),{code:'unauthenticated'});
+    await assert.rejects(run({...auth,token:{role:'professor'}},data),{code:'permission-denied'});
+    await assert.rejects(run({...auth,uid:'assessment-other'},data),{code:'permission-denied'});
+    const expected={success:true,correct:0,totalQuestions:1,score:0};
+    await Promise.all([run(auth,data),run(auth,data)].map(async result=>assert.deepEqual(await result,expected)));
+    await assert.rejects(run(auth,{...data,answers:[{...answers[0],answer:'Druhá'}]}),{code:'already-exists'});
+    const saved=await db.collection(kind+'_submissions').where('lessonId','==',lessonId).get();
+    assert.equal(saved.size,1); assert.equal(saved.docs[0].get('classId'),'assessment-class');
+    assert.equal(saved.docs[0].get(kind+'Title'),kind==='quiz'?'Kvíz učitele':'Test');
+    await assert.rejects(setDoc(doc(one.db,kind+'_submissions/direct'),{studentId:'learner_a',score:1}),{code:'permission-denied'});
+    await lesson.update({isPublished:false});
+    await assert.rejects(run(auth,data),{code:'permission-denied'});
+    await lesson.update({isPublished:true});
+  }
+});
