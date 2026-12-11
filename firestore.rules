@@ -83,8 +83,15 @@ service cloud.firestore {
 
     // Two-step original vocational scenarios. Each saved attempt stays with its author.
     match /users/{userId}/decisionAttempts/{attemptId} {
+      function validCapacity(model) {
+        return request.resource.data.caseId == 'workshop' && model is map
+          && model.keys().hasOnly(['available', 'repair'])
+          && model.available is int && model.available >= 60 && model.available <= 180 && model.available % 5 == 0
+          && model.repair is int && model.repair >= 15 && model.repair <= 90 && model.repair % 5 == 0;
+      }
       function validChoice(answer, options, sources) {
-        return answer is map && answer.keys().hasOnly(['choice', 'source', 'reason'])
+        return answer is map && answer.keys().hasOnly(['choice', 'source', 'reason', 'capacity'])
+          && (!('capacity' in answer) || validCapacity(answer.capacity))
           && answer.choice in options && answer.source in sources
           && answer.reason is string && answer.reason.size() > 0 && answer.reason.size() <= 1500;
       }

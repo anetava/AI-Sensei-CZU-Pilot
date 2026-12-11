@@ -1,3 +1,5 @@
+import { validCapacity } from './workshop-capacity.mjs';
+
 // Stable case, choice and source IDs form part of version 1 of the saved attempt format.
 const text = (cs, en) => ({ cs, en });
 const source = (id, title, body) => ({ id, title, body });
@@ -245,6 +247,8 @@ export function validDecision(scenario, prior, decision) {
   return (
     !!options?.some((option) => option.id === decision?.choice) &&
     scenario.sources.some((item) => item.id === decision.source) &&
+    (!Object.hasOwn(decision, 'capacity') ||
+      (scenario === cases.workshop && validCapacity(decision.capacity))) &&
     evidenceText(decision.reason)
   );
 }

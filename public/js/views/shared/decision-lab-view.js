@@ -12,6 +12,8 @@ import {
 import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { auth, db } from '../../firebase-init.js';
 import { translationService } from '../../utils/translation-service.js';
+import './workshop-capacity-view.js';
+import { capacityEvidence, standardCapacity, validCapacity } from './workshop-capacity.mjs';
 import { cases, nextStep, validAttempt, validDecision } from './decision-cases.mjs';
 
 export const decisionLabLabel = (lang) =>
@@ -382,8 +384,12 @@ class DecisionLabView extends LitElement {
           existing.caseId === record.caseId &&
           existing.reflection === record.reflection &&
           existing.decisions?.length === 2 &&
-          record.decisions.every((answer, i) =>
-            ['choice', 'source', 'reason'].every((key) => existing.decisions[i]?.[key] === answer[key]),
+          record.decisions.every(
+            (answer, i) =>
+              ['choice', 'source', 'reason'].every((key) => existing.decisions[i]?.[key] === answer[key]) &&
+              ['available', 'repair'].every(
+                (key) => existing.decisions[i]?.capacity?.[key] === answer.capacity?.[key],
+              ),
           );
         if (!same) throw new Error('conflicting-attempt');
       });
@@ -433,6 +439,19 @@ class DecisionLabView extends LitElement {
       <h2 tabindex="-1" data-focus>${s.title[this.lang]}</h2>
       <p>${s.brief[this.lang]}</p>
       ${this.sourceList(s)}
+      ${current && d.caseId === 'workshop'
+        ? html`<workshop-capacity-view
+            .language=${this.lang}
+            .input=${validCapacity(d.capacityControls) ? d.capacityControls : standardCapacity}
+            .attached=${d.current.capacity}
+            @capacity-change=${(e) => this._store({ ...d, capacityControls: e.detail })}
+            @capacity-attach=${(e) => this._edit('capacity', e.detail)}
+            @capacity-remove=${() => {
+              const { capacity, ...current } = d.current;
+              this._store({ ...d, current });
+            }}
+          ></workshop-capacity-view>`
+        : nothing}
       ${d.decisions.length ? this.outcome(s, d.decisions.slice(0, -1), d.decisions.at(-1)) : nothing}
       ${current
         ? html`<form @submit=${this.advance}>
@@ -539,6 +558,7 @@ class DecisionLabView extends LitElement {
         String(index + 1) + '. ' + choice.label[this.lang],
         source.title[this.lang],
         source.body[this.lang],
+        ...(answer.capacity ? [capacityEvidence(answer.capacity, this.lang)] : []),
         answer.reason,
         choice.consequence[this.lang],
         '',
@@ -562,6 +582,7 @@ class DecisionLabView extends LitElement {
         return html`<div class="record">
           <h3>${i + 1}. ${choice.label[this.lang]}</h3>
           <p class="muted">${source.title[this.lang]} · ${source.body[this.lang]}</p>
+          ${d.capacity ? html`<p class="hint">${capacityEvidence(d.capacity, this.lang)}</p>` : nothing}
           <p class="answer">${d.reason}</p>
           ${this.outcome(s, attempt.decisions.slice(0, i), d)}
         </div>`;

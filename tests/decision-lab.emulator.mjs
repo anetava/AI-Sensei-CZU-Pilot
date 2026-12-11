@@ -50,6 +50,17 @@ test('decision attempts are owner-only, completed against a known path and immut
     }),
     denied,
   );
+  const withModel = (capacity) => ({
+    ...valid,
+    decisions: [{ ...valid.decisions[0], capacity }, valid.decisions[1]],
+  });
+  const modeled = doc(owner, ...path.slice(0, -1), randomUUID());
+  await setDoc(modeled, withModel({ available: 180, repair: 20 }));
+  assert.deepEqual((await getDoc(modeled)).data().decisions[0].capacity, { available: 180, repair: 20 });
+  await assert.rejects(
+    setDoc(doc(owner, ...path.slice(0, -1), randomUUID()), withModel({ available: 181, repair: 20 })),
+    denied,
+  );
   for (const other of others) {
     await assert.rejects(getDoc(doc(other, ...path)), denied);
     await assert.rejects(getDocs(collection(other, ...path.slice(0, -1))), denied);

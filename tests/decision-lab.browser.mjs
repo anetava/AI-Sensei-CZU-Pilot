@@ -34,8 +34,29 @@ test(
     await lab.getByRole('radio').first().check();
     await lab.getByLabel('Který podklad používáte?').selectOption('card');
     await lab.getByLabel('Obhajoba rozhodnutí').fill('Nejprve zjistím stav dílu.');
+    const model = lab.locator('workshop-capacity-view');
+    await expect(model.getByRole('status')).toHaveText(/135 min.*45 min/);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.context().setOffline(true);
+    const available = model.getByRole('slider', { name: /Čas do zavření/ }),
+      repair = model.getByRole('slider', { name: /Délka opravy/ });
+    await available.focus();
+    await available.press('End');
+    await repair.press('Home');
+    await repair.press('ArrowRight');
+    await expect(model.getByRole('status')).toHaveText(/110 min.*70 min/);
+    await expect(model.getByRole('figure')).toContainText('90–110');
+    assert.ok(
+      await model.evaluate((el) => el.shadowRoot.querySelector('section').scrollWidth <= el.clientWidth),
+    );
+    await model.getByRole('button', { name: 'Přiložit výpočet k rozhodnutí' }).press('Enter');
+    await model.getByRole('button', { name: 'Původní hodnoty' }).click();
+    await expect(model.getByText(/Model dílny při dostupném dílu/)).toContainText('180 min');
+    await expect(lab.getByLabel('Obhajoba rozhodnutí')).toHaveValue('Nejprve zjistím stav dílu.');
+    await page.context().setOffline(false);
     await page.reload();
     await expect(lab.getByLabel('Obhajoba rozhodnutí')).toHaveValue('Nejprve zjistím stav dílu.');
+    await expect(model.getByText(/Model dílny při dostupném dílu/)).toContainText('rezerva 70 min');
     await lab.getByRole('button', { name: 'Provést rozhodnutí' }).click();
     await expect(lab.getByText(/Prohlídka odhalila/)).toBeVisible();
     await lab.getByRole('radio').first().check();
@@ -49,9 +70,12 @@ test(
       page.waitForEvent('download'),
       lab.getByRole('button', { name: 'Stáhnout obhajobu' }).click(),
     ]);
-    assert.match(await readFile(await download.path(), 'utf8'), /Nejprve zjistím stav dílu/);
+    const report = await readFile(await download.path(), 'utf8');
+    assert.match(report, /Nejprve zjistím stav dílu/);
+    assert.match(report, /rezerva 70 min/);
     await lab.getByRole('button', { name: 'Zkusit jinou cestu' }).click();
     await lab.getByLabel('Jazyk případu').selectOption('en');
+    await expect(model.getByRole('slider', { name: /Time until closing/ })).toBeVisible();
     await lab.getByRole('radio').last().check();
     await lab.getByLabel('Which source').selectOption('board');
     await lab.getByLabel('Justification').fill('A is the confirmed booking.');
