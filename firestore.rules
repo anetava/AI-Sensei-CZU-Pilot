@@ -216,6 +216,11 @@ service cloud.firestore {
 
     // --- KĽÚČOVÁ OPRAVA: SKUPINY (TRIEDY) ---
     match /groups/{groupId} {
+      // Reports are computed by the server from the class owner's lessons.
+      match /analytics/latest_report {
+        allow get: if isProfessor() && isOwner(get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId)
+          && (!exists(/databases/$(database)/documents/groups/$(groupId)/analytics/latest_report) || resource.data.version == 2);
+      }
       allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
       
       // 1. ČÍTANIE: Každý prihlásený (aby študent videl "Pointer" activeSessionId)

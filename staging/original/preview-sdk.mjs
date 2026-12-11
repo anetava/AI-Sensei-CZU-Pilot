@@ -479,9 +479,33 @@ async function updateClassMembership(name, data) {
     return {data:{success:true, groupId:groupRef.id, groupName:group.get('name')}};
   });
 }
+async function previewClassReport(action, data) {
+  const uid=auth.currentUser?.uid, id=data?.classId, records=loadDocuments();
+  if (auth.currentUser?.role !== 'professor' || records['groups/'+id]?.ownerId !== uid) throw new Error('Zpráva není dostupná.');
+  const {classAccumulator,formatSummary}=await import('../../public/js/services/class-evidence.mjs');
+  const docs = path => Object.entries(records).filter(([key])=>key.startsWith(path+'/') && key.split('/').length===2)
+    .map(([key,value])=>[key.slice(path.length+1),value]);
+  const roster=new Set(docs('users').filter(([,v])=>v.role==='student' && v.memberOfGroups?.includes(id)).map(([key])=>key));
+  const lessons=new Map(docs('lessons').filter(([,v])=>v.ownerId===uid && v.assignedToGroups?.includes(id)));
+  const acc=classAccumulator(id,roster,lessons);
+  for(const [name,kind] of [['quiz_submissions','quiz'],['test_submissions','test'],['crisis_logs','duration']]){
+    for(const [,row] of docs(name)) acc.observe(kind,row);
+  }
+  const {report,summary}=acc.result();
+  if(uid!==auth.currentUser?.uid) throw new Error('Účet se změnil.');
+  if(action==='generateClassReport'){
+    const value={...report,generatedAt:serverTimestamp()};
+    await setDoc(doc(db,'groups',id,'analytics','latest_report'),value);
+    return {data:{success:true,report:value}};
+  }
+  if(!['json','csv'].includes(data.format)) throw new Error('Neplatný formát.');
+  if(!summary.length) throw Object.assign(new Error('Nedostatek měření.'),{code:'functions/failed-precondition'});
+  return {data:formatSummary(summary,data.format)};
+}
 export function httpsCallable(_functions, name) {
   return async (data) => {
     requireUser();
+    if (name==='generateClassReport' || name==='exportAnonymizedData') return previewClassReport(name,data);
     const { role } = auth.currentUser;
     if (name === 'getAiAssistantResponse' && data?.mode !== 'simulation' && typeof data?.lessonId === 'string' &&
         data.lessonId && !['general','guide-bot'].includes(data.lessonId)) {

@@ -4,7 +4,7 @@ import { Localized } from '../../utils/localization-mixin.js';
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { collection, query, where, getDocs, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { functions, db, auth } from '../../firebase-init.js';
-import { showToast, getCollectionPath } from '../../utils/utils.js';
+import { getCollectionPath } from '../../utils/utils.js';
 import Chart from 'https://cdn.jsdelivr.net/npm/chart.js/auto/+esm';
 
 export class ProfessorAnalyticsView extends Localized(LitElement) {
@@ -17,6 +17,8 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
         _classes: { state: true, type: Array },
         _selectedClassId: { state: true, type: String },
         _classReport: { state: true, type: Object },
+        _reportError: { state: true },
+        _actionMessage: { state:true },
         _generatingReport: { state: true, type: Boolean },
         _exporting: { state: true, type: Boolean }
     };
@@ -44,25 +46,19 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
     async connectedCallback() {
         super.connectedCallback();
         await this._fetchData();
-        await this._fetchClasses();
+        if(this.isConnected) await this._fetchClasses();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         if (this._reportUnsubscribe) this._reportUnsubscribe();
+        this._activityChart?.destroy(); this._gradesChart?.destroy(); this._knowledgeChart?.destroy();
     }
 
     async _fetchData() {
         this._isLoading = true;
         this._error = null;
         try {
-            // Verify Role: Check claims
-            if (auth.currentUser) {
-                auth.currentUser.getIdTokenResult()
-                    .then(idTokenResult => console.log("[Analytics] User Claims:", idTokenResult.claims))
-                    .catch(err => console.error("[Analytics] Error fetching claims:", err));
-            }
-
             this._analyticsData = await this._dataService.getAdvancedAnalytics();
         } catch (e) {
             console.error("Error loading analytics:", e);
@@ -80,7 +76,8 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
             const groupsPath = getCollectionPath('groups');
             const q = query(collection(db, groupsPath), where("ownerId", "==", user.uid));
             const snap = await getDocs(q);
-            this._classes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            if (!this.isConnected || auth.currentUser?.uid !== user.uid) return;
+            this._classes = snap.docs.map(d => ({ ...d.data(), id: d.id }));
 
             // Auto-select first class if available
             if (this._classes.length > 0 && !this._selectedClassId) {
@@ -93,6 +90,8 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
 
     _selectClass(classId) {
         this._selectedClassId = classId;
+        this._reportError = false;
+        this._actionMessage = '';
         this._classReport = null;
 
         if (this._reportUnsubscribe) {
@@ -103,12 +102,15 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
         if (classId) {
             const reportRef = doc(db, 'groups', classId, 'analytics', 'latest_report');
             this._reportUnsubscribe = onSnapshot(reportRef, (docSnap) => {
-                if (docSnap.exists()) {
+                if (this._selectedClassId !== classId) return;
+                if (docSnap.exists() && docSnap.get('version') === 2) {
                     this._classReport = docSnap.data();
                     this.requestUpdate();
                 } else {
                     this._classReport = null;
                 }
+            }, () => {
+                if(this._selectedClassId === classId) { this._classReport=null; this._reportError=true; }
             });
         }
     }
@@ -140,7 +142,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                 data: {
                     labels: activityLabels,
                     datasets: [{
-                        label: this.t('research.interactions'),
+                        label: this.t('research.submission_events'),
                         data: this._analyticsData.charts.activity,
                         backgroundColor: '#6366f1',
                         borderRadius: 4,
@@ -158,7 +160,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
             this._gradesChart = new Chart(ctxGrades, {
                 type: 'bar',
                 data: {
-                    labels: ['A', 'B', 'C', 'D', 'F'],
+                    labels: ['90–100%', '80–<90%', '70–<80%', '60–<70%', '<60%'],
                     datasets: [{
                         label: this.t('research.student_count'),
                         data: this._analyticsData.charts.grades,
@@ -208,14 +210,18 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
     async _handleGenerateReport() {
         if (!this._selectedClassId) return;
         this._generatingReport = true;
+        this._actionMessage = '';
+        const id=this._selectedClassId;
         try {
             const func = httpsCallable(functions, 'generateClassReport');
-            await func({ classId: this._selectedClassId });
-            showToast(this.t('research.report_ready'), 'success');
+            await func({ classId:id });
+            if (this._selectedClassId !== id) return;
+            this._selectClass(id);
+            this._actionMessage=this.t('research.report_ready');
             // Snapshot listener will update UI
         } catch (e) {
             console.error("Report gen failed:", e);
-            showToast(this.t('research.report_failed'), 'error');
+            if(id===this._selectedClassId)this._actionMessage=this.t('research.report_failed');
         } finally {
             this._generatingReport = false;
         }
@@ -224,52 +230,33 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
     async _handleExport(format) {
         if (!this._selectedClassId) return;
         this._exporting = true;
+        this._actionMessage = '';
+        const id=this._selectedClassId;
         try {
             const func = httpsCallable(functions, 'exportAnonymizedData');
-            const result = await func({ classId: this._selectedClassId, format: format });
-
-            if (result.data && result.data.url) {
-                // Trigger download
-                const a = document.createElement('a');
-                a.href = result.data.url;
-                a.download = result.data.fileName || `export.${format}`;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                showToast(this.t('research.export_ready'), 'success');
-            }
+            const result = await func({classId:id,format});
+            if (id !== this._selectedClassId) return;
+            const data = result.data;
+            if (typeof data?.content !== 'string') throw new Error('Invalid class export');
+            const url = URL.createObjectURL(new Blob([data.content],{type:format==='csv'?'text/csv;charset=utf-8':'application/json'}));
+            const a = document.createElement('a');
+            a.href=url; a.download='ante-class-summary.'+format;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(()=>URL.revokeObjectURL(url),1000);
+            this._actionMessage=this.t('research.export_ready');
         } catch (e) {
-            console.error("Export failed:", e);
-            showToast(this.t('research.export_failed'), 'error');
+            if (id===this._selectedClassId) this._actionMessage=e.code === 'functions/failed-precondition' ? this.t('research.export_threshold') : this.t('research.export_failed');
         } finally {
             this._exporting = false;
         }
     }
 
-    _renderMetricCard(title, value, trend, explanation) {
-        return html`
-            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 relative group transition-all hover:shadow-md">
-                <div class="flex justify-between items-start mb-4">
-                    <div class="flex items-center gap-2">
-                        <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">${title}</h3>
-                        <div class="relative z-10">
-                            <svg class="w-4 h-4 text-slate-400 cursor-help hover:text-indigo-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                            </svg>
-                            <div class="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 w-56 p-3 bg-slate-800 text-white text-xs rounded-xl shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none text-center leading-relaxed z-50">
-                                ${explanation}
-                                <div class="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-slate-800"></div>
-                            </div>
-                        </div>
-                    </div>
-                    ${trend && trend !== '-' ? html`
-                        <span class="text-xs font-semibold px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-full border border-indigo-100">
-                            ${trend}
-                        </span>` : ''}
-                </div>
-                <div class="text-3xl font-extrabold text-slate-900 tracking-tight">${value}</div>
-            </div>
-        `;
+    _renderMetricCard(title, value, detail) {
+        return html`<div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+            <h3 class="text-sm font-bold text-slate-600">${title}</h3>
+            <div class="text-3xl font-extrabold text-slate-900 mt-2">${value}</div>
+            ${detail ? html`<p class="text-xs text-slate-600 mt-2">${detail}</p>` : nothing}
+        </div>`;
     }
 
     render() {
@@ -279,7 +266,8 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
 
         if (this._error) return html`<div class="text-center p-10 text-red-500">${this._error}</div>`;
 
-        const { metrics, insights, meta } = this._analyticsData;
+        const metrics = this._analyticsData;
+        const percent = n => n === null ? this.t('research.no_measurement') : new Intl.NumberFormat(this._currentLang,{maximumFractionDigits:1,style:'percent'}).format(n/100);
 
         return html`
             <div class="h-full flex flex-col bg-slate-50 overflow-hidden">
@@ -298,10 +286,10 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
 
                         <!-- GLOBAL METRICS -->
                         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                            ${this._renderMetricCard(this.t('research.reach'), metrics.totalReach.value, metrics.totalReach.trend, metrics.totalReach.explanation)}
-                            ${this._renderMetricCard(this.t('research.engagement'), metrics.engagementScore.value, metrics.engagementScore.trend, metrics.engagementScore.explanation)}
-                            ${this._renderMetricCard(this.t('research.mastery'), metrics.knowledgeMastery.value, metrics.knowledgeMastery.trend, metrics.knowledgeMastery.explanation)}
-                            ${this._renderMetricCard(this.t('research.submissions'), metrics.contentVelocity.value, metrics.contentVelocity.trend, metrics.contentVelocity.explanation)}
+                            ${this._renderMetricCard(this.t('research.roster'),metrics.students)}
+                            ${this._renderMetricCard(this.t('research.weekly_active'),percent(metrics.engagement),this.t('research.share_of_roster',{count:metrics.active,total:metrics.students}))}
+                            ${this._renderMetricCard(this.t('research.observed_score'),percent(metrics.average),this.t('research.valid_scores',{count:metrics.scored,total:metrics.submissions}))}
+                            ${this._renderMetricCard(this.t('research.weekly_attempts'),metrics.recent,metrics.missingDates?this.t('research.date_exclusions',{count:metrics.missingDates}):'')}
                         </div>
 
                         <!-- GLOBAL CHARTS -->
@@ -311,8 +299,8 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                                 <div class="flex-grow relative w-full h-full min-h-0"><canvas id="activityChart"></canvas></div>
                             </div>
                             <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col">
-                                <h3 class="text-lg font-bold text-slate-800 mb-4">${this.t('research.grade_distribution')}</h3>
-                                <div class="flex-grow relative w-full h-full min-h-0"><canvas id="gradesChart"></canvas></div>
+                                <h3 class="text-lg font-bold text-slate-800 mb-4">${this.t('research.percent_bands')}</h3>
+                                ${metrics.scored ? html`<div class="flex-grow relative w-full h-full min-h-0"><canvas id="gradesChart"></canvas></div>` : html`<p class="text-slate-600">${this.t('research.no_measurement')}</p>`}
                             </div>
                         </div>
 
@@ -361,6 +349,8 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                                                     ${this.t('research.export_csv')}
                                                 </button>
                                             </div>
+                                            <p class="mt-4 text-xs text-slate-300">${this.t('research.summary_export')}</p>
+                                            <p role="status" class="mt-2 text-sm text-white">${this._actionMessage}</p>
                                             ${this._classReport ? html`
                                                 <div class="mt-4 text-xs text-slate-500 text-center">
                                                     ${this.t('research.last_generated')} ${this._classReport.generatedAt?.toDate ? this._classReport.generatedAt.toDate().toLocaleString(this._currentLang) : '—'}
@@ -372,23 +362,18 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                                         ${this._classReport ? html`
                                             <div class="bg-slate-800/50 p-6 rounded-2xl border border-slate-700">
                                                 <h3 class="font-bold text-slate-400 text-xs uppercase mb-4">${this.t('research.class_resilience')}</h3>
-                                                <div class="flex items-end gap-2">
-                                                    <span class="text-4xl font-black text-white">${this._classReport.metrics.behavioral.avgCrisisResolutionSeconds}s</span>
-                                                    <span class="text-sm text-slate-400 mb-1">${this.t('research.avg_response')}</span>
-                                                </div>
-                                                <div class="w-full bg-slate-700 h-2 rounded-full mt-2 overflow-hidden">
-                                                    <div class="bg-green-500 h-full" style="width: ${Math.min(100, (60 / Math.max(1, this._classReport.metrics.behavioral.avgCrisisResolutionSeconds)) * 100)}%"></div>
-                                                </div>
+                                                <p class="text-2xl font-bold">${this._classReport.metrics.behavioral.crisisCount ? this._classReport.metrics.behavioral.avgCrisisResolutionSeconds + ' s' : this.t('research.no_measurement')}</p>
+                                                <p class="text-sm text-slate-300">${this.t('research.measured_cases',{count:this._classReport.metrics.behavioral.crisisCount})}</p>
                                             </div>
                                         ` : nothing}
                                     </div>
 
                                     <!-- Charts -->
                                     <div class="lg:col-span-2 bg-slate-800/50 p-6 rounded-2xl border border-slate-700 flex flex-col">
-                                        <h3 class="font-bold text-lg mb-2">${this.t('research.topic_failure')}</h3>
-                                        ${this._classReport
+                                        <h3 class="font-bold text-lg mb-2">${this.t('research.below_half')}</h3>
+                                        ${this._classReport?.metrics.cognitive.knowledgeHeatmap.length
                                             ? html`<div class="flex-grow relative h-64"><canvas id="knowledgeChart"></canvas></div>`
-                                            : html`<div class="flex-grow flex items-center justify-center text-slate-500 italic">${this.t('research.report_empty')}</div>`
+                                            : html`<div class="flex-grow flex items-center justify-center text-slate-500 italic">${this._reportError ? this.t('research.report_access') : this._classReport ? this.t('research.no_measurement') : this.t('research.report_empty')}</div>`
                                         }
                                     </div>
                                 </div>
