@@ -21,6 +21,7 @@ const publicDir = path.join(root, 'public');
 const sdk = path.join(stage, 'preview-sdk.mjs');
 const imports = new Map([
   ['https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js', 'lit'],
+  ['https://cdn.jsdelivr.net/npm/lit-html@3.3.3/directives/repeat.js', 'lit/directives/repeat.js'],
   [
     'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/+esm',
     'canvas-confetti',

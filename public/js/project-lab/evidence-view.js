@@ -1,4 +1,5 @@
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import { repeat } from 'https://cdn.jsdelivr.net/npm/lit-html@3.3.3/directives/repeat.js';
 import {
     collection,
     doc,
@@ -292,7 +293,7 @@ class ProjectEvidence extends Localized(LitElement) {
                   ? l.loadError
                   : this.teacher
                     ? this.rows.length
-                        ? this.rows.map((row) => this.teacherRow(row))
+                        ? repeat(this.rows, (row) => row.id, (row) => this.teacherRow(row))
                         : l.empty
                     : this.student()}
             <p role="status" class="text-sm">${this.notice}</p>

@@ -63,7 +63,22 @@ test(
         for (const key of ['evidence', 'decision', 'defence'])
             await assessment.locator('select[name=' + key + ']').selectOption('1');
         await assessment.locator('[name=comment]').fill('Doplňte prosím náklady na druhou expedici.');
-        await assessment.getByRole('button', { name: 'Uložit posouzení' }).click();
+        // Firestore orders this queue by document ID. A new classmate can arrive before an open review.
+        await student.evaluate(() => {
+            const key = 'ante-original-preview-documents-v1';
+            const rows = JSON.parse(localStorage.getItem(key));
+            const original = Object.keys(rows).find(path=>path.endsWith('/projectEvidence/preview-student'));
+            const incoming = original.replace('/preview-student','/another-student');
+            localStorage.setItem(key, JSON.stringify({
+                [incoming]:{ ...rows[original], studentId:'another-student', studentName:'Nově příchozí' },
+                ...rows
+            }));
+        });
+        await expect(assessment.locator('summary').first()).toContainText('Nově příchozí');
+        const openReview=assessment.locator('details[open]');
+        await expect(openReview.locator('summary')).toContainText('Ukázkový student');
+        await expect(openReview.locator('[name=comment]')).toHaveValue('Doplňte prosím náklady na druhou expedici.');
+        await openReview.getByRole('button', { name: 'Uložit posouzení' }).click();
         await expect(defence.getByText('Doplňte prosím náklady na druhou expedici.')).toBeVisible();
         await teacher.getByLabel('Název projektu').fill('Neuložené poznámky');
         const pendingDownload = teacher.waitForEvent('download');
