@@ -66,14 +66,18 @@ export function createDemoWorkspace({ storage = globalThis.localStorage, locks =
     return data;
   }
 
+  function withStorageLock(action) {
+    const apply = async () => action();
+    return locks ? locks.request(STORAGE_KEY, apply) : Promise.resolve().then(apply);
+  }
+
   function write(requiredRole, change) {
     if (role !== requiredRole) return Promise.reject(permissionError());
-    const apply = async () => {
+    return withStorageLock(() => {
       const current = read();
       change(current);
       storage.setItem(STORAGE_KEY, JSON.stringify(current));
-    };
-    return locks ? locks.request(STORAGE_KEY, apply) : Promise.resolve().then(apply);
+    });
   }
 
   function requirePublished(state) {
@@ -82,6 +86,9 @@ export function createDemoWorkspace({ storage = globalThis.localStorage, locks =
 
   return {
     mode: 'demo',
+    resetDemo() {
+      return withStorageLock(() => storage.removeItem(STORAGE_KEY));
+    },
     async load(requestedRole = role || 'teacher') {
       if (!Object.hasOwn(actors, requestedRole)) throw permissionError();
       role = requestedRole;

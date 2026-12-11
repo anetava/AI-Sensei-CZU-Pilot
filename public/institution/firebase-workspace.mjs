@@ -23,9 +23,11 @@ function docId(value) {
 function readSubmission(snapshot, displayName) {
   if (!snapshot.exists()) return null;
   try {
-    const { response, submittedAt } = snapshot.data();
+    const { response, submittedAt, studentDisplayName } = snapshot.data();
     return {
-      studentId: snapshot.id, displayName, result: validatedResult(JSON.parse(response)),
+      studentId: snapshot.id,
+      displayName: displayName || studentDisplayName || `Studující · ${snapshot.id.slice(0, 8)}`,
+      result: validatedResult(JSON.parse(response)),
       submittedAt: submittedAt.toDate().toISOString()
     };
   } catch {
@@ -104,7 +106,7 @@ export function createFirebaseWorkspace({
           for (const record of records) {
             if (!record.exists()) continue;
             const name = record.id === uid ? me.displayName : view.members.find(m => m.id === record.id)?.displayName;
-            const row = readSubmission(record, name || `Studující · ${record.id.slice(0, 8)}`);
+            const row = readSubmission(record, name);
             if (row) view.submissions.push(row);
             else view.unreadableSubmissionCount++;
           }
@@ -143,7 +145,10 @@ export function createFirebaseWorkspace({
       // A retry or a second tab must preserve the first submitted result.
       await sdk.runTransaction(db, async tx => {
         const existing = await tx.get(target);
-        if (!existing.exists()) tx.set(target, { response, submittedAt: sdk.serverTimestamp() });
+        if (existing.exists()) return;
+        const student = await tx.get(sdk.doc(members, uid));
+        if (!student.exists()) throw new Error('Členství v instituci nebylo nalezeno.');
+        tx.set(target, { response, studentDisplayName: student.data().displayName, submittedAt: sdk.serverTimestamp() });
       });
     },
     async renameInstitution(value) {

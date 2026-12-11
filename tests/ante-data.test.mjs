@@ -5,7 +5,7 @@ import { assertInstitutionEnvironment, createFirebaseWorkspace } from '../public
 
 function storage() {
   const values = new Map();
-  return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
 }
 const result = { lessonId: LESSON_ID, completed: true, score: 67, path: 'guided', correct: 2, total: 3 };
 const progress = { lessonId: LESSON_ID, version: 1, page: 1, answers: [[0], [], []] };
@@ -89,4 +89,19 @@ test('real adapter accepts only the dedicated project and host and one authentic
     const db = { app: app(project) };
     assert.throws(() => createFirebaseWorkspace({ db, auth:{ app: db.app }, hostname:host, storage:storage() }));
   }
+});
+
+test('resetting the demo clears just the synthetic institution and returns it to draft', async () => {
+  const saved = storage();
+  saved.setItem('another-application', 'keep');
+  const repo = createDemoWorkspace({ storage: saved });
+  await repo.load('teacher');
+  await repo.publishAssignment();
+  await repo.load('student');
+  await repo.submitResult(result);
+  await repo.resetDemo();
+  const view = await repo.load('teacher');
+  assert.equal(view.assignment.published, false);
+  assert.deepEqual(view.submissions, []);
+  assert.equal(saved.getItem('another-application'), 'keep');
 });

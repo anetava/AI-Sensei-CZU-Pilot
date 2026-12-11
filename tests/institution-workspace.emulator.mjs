@@ -81,6 +81,7 @@ test('live adapter handles enrollment, draft privacy, retry-safe publication and
   assert.equal(review.unreadableSubmissionCount, 1);
   assert.equal(review.submissions.length, 1);
   assert.equal(review.submissions[0].studentId, 'participant');
+  assert.equal(review.submissions[0].displayName, 'participant');
   assert.equal(review.submissions[0].result.score, 67);
   assert.deepEqual((await peer.load()).submissions, []);
   await admin.setEnrollment('participant', false);
