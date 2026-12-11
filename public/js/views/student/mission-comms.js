@@ -19,8 +19,7 @@ export class MissionComms extends LitElement {
             chatHistory: { type: Array, state: true },
             chatUnsubscribe: { type: Object },
             _isHistoryLoaded: { type: Boolean, state: true },
-            _historyFailed: { type: Boolean, state: true },
-            _kickstartInProgress: { type: Boolean, state: true }
+            _historyFailed: { type: Boolean, state: true }
         };
     }
 
@@ -36,7 +35,8 @@ export class MissionComms extends LitElement {
         this.chatUnsubscribe = null;
         this._isHistoryLoaded = false;
         this._historyFailed = false;
-        this._kickstartInProgress = false;
+        this._thread = null;
+        this._pendingBriefings = new Set();
     }
 
     createRenderRoot() {
@@ -53,9 +53,9 @@ export class MissionComms extends LitElement {
 
     disconnectedCallback() {
         super.disconnectedCallback();
-        if (this.chatUnsubscribe) {
-            this.chatUnsubscribe();
-        }
+        this._thread = null;
+        this.chatUnsubscribe?.();
+        this.chatUnsubscribe = null;
         if (this._langUnsubscribe) {
             this._langUnsubscribe();
         }
@@ -212,40 +212,46 @@ export class MissionComms extends LitElement {
         `;
     }
 
-    async _loadChatHistory() {
-        if (!this.currentUserData?.id || !this.lessonId) return;
+    _isOpen(thread) {
+        return Boolean(thread && this._thread === thread && this.lessonId === thread.lessonId
+            && this.currentUserData?.id === thread.studentId);
+    }
 
-        if (this.chatUnsubscribe) this.chatUnsubscribe();
+    _loadChatHistory() {
+        const studentId = this.currentUserData?.id;
+        const lessonId = this.lessonId;
+        if (this._isOpen(this._thread)) return;
+
+        this._thread = null;
+        this.chatUnsubscribe?.();
+        this.chatUnsubscribe = null;
         this.chatHistory = [];
         this._isHistoryLoaded = false;
         this._historyFailed = false;
+        if (!studentId || !lessonId) return;
 
+        const messages = collection(firebaseInit.db, `conversations/${studentId}/messages`);
+        const thread = { studentId, lessonId, messages, briefingRequested: false };
+        this._thread = thread;
         try {
-            // Filter by type 'mission' to separate from generic 'ai' chat
-            const q = query(
-                collection(firebaseInit.db, `conversations/${this.currentUserData.id}/messages`),
-                where("lessonId", "==", this.lessonId),
-                where("type", "==", "mission"),
-                orderBy("timestamp", "asc")
-            );
-
-            this.chatUnsubscribe = onSnapshot(q, async (snapshot) => {
-                this.chatHistory = snapshot.docs.map(doc => doc.data());
+            const q = query(messages, where('lessonId', '==', lessonId), where('type', '==', 'mission'), orderBy('timestamp', 'asc'));
+            this.chatUnsubscribe = onSnapshot(q, async snapshot => {
+                if (!this._isOpen(thread)) return;
+                this.chatHistory = snapshot.docs.map(record => record.data());
                 this._historyFailed = false;
                 this._isHistoryLoaded = true;
 
                 await this.updateComplete;
-                const historyEl = this.querySelector('#mission-chat-history');
-                if (historyEl) {
-                    historyEl.scrollTop = historyEl.scrollHeight;
-                }
-            }, (error) => {
-                console.error("Mission Comms Error:", error);
+                if (!this._isOpen(thread)) return;
+                const history = this.querySelector('#mission-chat-history');
+                if (history) history.scrollTop = history.scrollHeight;
+            }, error => {
+                if (!this._isOpen(thread)) return;
+                console.error('Mission Comms Error:', error);
                 this._historyFailed = true;
             });
-
         } catch (error) {
-            console.error("Mission Comms Load Error:", error);
+            console.error('Mission Comms Load Error:', error);
             this._historyFailed = true;
         }
     }
@@ -257,115 +263,66 @@ export class MissionComms extends LitElement {
     }
 
     async _checkAndTriggerKickstart() {
-        if (!this._isHistoryLoaded) return;
-        if (this.chatHistory.length > 0) return;
-        if (this._kickstartInProgress) return;
+        const thread = this._thread;
+        const role = this.role;
+        if (!this._isOpen(thread) || !role || !this._isHistoryLoaded || this.chatHistory.length || thread.briefingRequested) return;
+        const key = JSON.stringify([thread.studentId, thread.lessonId]);
+        if (this._pendingBriefings.has(key)) return;
 
-        if (!this.role || !this.currentUserData?.id || !this.lessonId) return;
-
-        console.log("[MissionComms] Triggering Initial Briefing...");
-        this._kickstartInProgress = true;
-
-        // Visual feedback
-        this.chatHistory = [...this.chatHistory, { sender: 'ai-typing', text: 'Connecting...' }];
-
-        const systemPrompt = `SYSTEM_EVENT: Agent has connected. Role: ${this.role}. Mission: ${this.topic || 'Unknown'}. INITIATE BRIEFING immediately.`;
-
+        thread.briefingRequested = true;
+        this._pendingBriefings.add(key);
+        const prompt = `SYSTEM_EVENT: Agent has connected. Role: ${role}. Mission: ${this.topic || 'Unknown'}. INITIATE BRIEFING immediately.`;
         try {
-            const getAiAssistantResponse = httpsCallable(firebaseInit.functions, 'getAiAssistantResponse');
-            const result = await getAiAssistantResponse({
-                lessonId: this.lessonId,
-                userQuestion: systemPrompt,
-                mode: 'simulation', // META TAG
-                role: this.role     // META TAG
-            });
-            const response = result.data;
-
-            const aiResponseText = response.error || !response.answer ? translationService.t('mission.comms.reply_failed') : response.answer;
-
-            await addDoc(collection(firebaseInit.db, `conversations/${this.currentUserData.id}/messages`), {
-                 lessonId: this.lessonId,
-                 text: aiResponseText,
-                 sender: 'ai',
-                 type: 'mission', // Flag as mission message
-                 timestamp: serverTimestamp()
-            });
-
-        } catch (e) {
-            console.error("Mission Kickstart Failed:", e);
+            await this._requestReply(thread, role, prompt);
+        } catch (error) {
+            console.error('Mission Kickstart Failed:', error);
         } finally {
-             this.chatHistory = this.chatHistory.filter(m => m.sender !== 'ai-typing');
+            this._pendingBriefings.delete(key);
+        }
+    }
+
+    async _requestReply(thread, role, question) {
+        if (firebaseInit.auth.currentUser?.uid !== thread.studentId) return;
+        const indicator = { sender: 'ai-typing' };
+        if (this._isOpen(thread)) this.chatHistory = [...this.chatHistory, indicator];
+        try {
+            let text;
+            let sender = 'ai';
+            try {
+                const ask = httpsCallable(firebaseInit.functions, 'getAiAssistantResponse');
+                const { data } = await ask({ lessonId: thread.lessonId, role, userQuestion: question, mode: 'simulation' });
+                if (!data?.error && data?.answer) text = data.answer;
+            } catch (error) {
+                console.error('Mission Comms AI Error:', error);
+            }
+            if (!text) {
+                sender = 'system-error';
+                text = translationService.t('mission.comms.reply_failed');
+            }
+            if (firebaseInit.auth.currentUser?.uid !== thread.studentId) return;
+            await addDoc(thread.messages, { lessonId: thread.lessonId, text, sender, type: 'mission', timestamp: serverTimestamp() });
+        } finally {
+            if (this._isOpen(thread)) this.chatHistory = this.chatHistory.filter(message => message !== indicator);
         }
     }
 
     async _sendMessage() {
-        if (!this.currentUserData?.id) {
-            showToast(translationService.t('mission.comms.sign_in'), true);
+        const thread = this._thread;
+        const role = this.role;
+        if (!this._isOpen(thread) || firebaseInit.auth.currentUser?.uid !== thread.studentId) {
+            showToast(translationService.t('mission.comms.sign_in'), 'error');
             return;
         }
-
-        const inputEl = this.querySelector('#mission-chat-input');
-        if (!inputEl) return;
-        const text = inputEl.value.trim();
+        const input = this.querySelector('#mission-chat-input');
+        const text = input?.value.trim();
         if (!text) return;
-
-        inputEl.value = '';
-
-        const messageData = {
-            lessonId: this.lessonId,
-            text: text,
-            sender: 'student',
-            type: 'mission', // Flag as mission message
-            timestamp: serverTimestamp()
-        };
-
+        input.value = '';
         try {
-             // 1. Optimistic UI update (optional, but good for latency)
-             // But onSnapshot handles it fast enough usually.
-             // Let's stick to DB write first.
-             const messageRef = collection(firebaseInit.db, `conversations/${this.currentUserData.id}/messages`);
-             await addDoc(messageRef, messageData);
-
-             // 2. Add Typing Indicator
-             this.chatHistory = [...this.chatHistory, { sender: 'ai-typing', text: '...' }];
-
-             // 3. Call AI with METADATA
-             try {
-                const getAiAssistantResponse = httpsCallable(firebaseInit.functions, 'getAiAssistantResponse');
-                const result = await getAiAssistantResponse({
-                    lessonId: this.lessonId,
-                    userQuestion: text,
-                    mode: 'simulation', // META TAG
-                    role: this.role     // META TAG
-                });
-                const response = result.data;
-
-                const aiResponseText = response.error || !response.answer ? translationService.t('mission.comms.reply_failed') : response.answer;
-
-                 await addDoc(messageRef, {
-                     lessonId: this.lessonId,
-                     text: aiResponseText,
-                     sender: 'ai',
-                     type: 'mission',
-                     timestamp: serverTimestamp()
-                 });
-
-            } catch (aiError) {
-                console.error("Mission Comms AI Error:", aiError);
-                await addDoc(messageRef, {
-                     lessonId: this.lessonId,
-                     text: translationService.t('mission.comms.reply_failed'),
-                     sender: 'system-error',
-                     type: 'mission',
-                     timestamp: serverTimestamp()
-                });
-            } finally {
-                this.chatHistory = this.chatHistory.filter(m => m.sender !== 'ai-typing');
-            }
-
+            await addDoc(thread.messages, { lessonId: thread.lessonId, text, sender: 'student', type: 'mission', timestamp: serverTimestamp() });
+            await this._requestReply(thread, role, text);
         } catch (error) {
-            console.error("Error sending message:", error);
-            showToast(translationService.t('mission.comms.send_failed'), true);
+            console.error('Error sending message:', error);
+            if (this._isOpen(thread)) showToast(translationService.t('mission.comms.send_failed'), 'error');
         }
     }
 }
