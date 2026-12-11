@@ -2,11 +2,13 @@
 
 Tento sestavovací postup používá stejné vstupní moduly, přihlášení, učitelský kabinet, studentský portál a styly jako původní AI Sensei. Adaptér v `staging/original` v testovací sestavě nahrazuje Firebase místními ukázkovými účty a dokumenty. Výběr role v horním pruhu odešle původní přihlašovací formulář s ukázkovým účtem. Vlastní e-mail ani heslo nejsou potřeba.
 
-Dokumenty a jejich změny jsou uložené v `localStorage` daného původu. Přihlášená role je uložená v `sessionStorage` záložky. Po otevření obou rolí v různých záložkách stejného prohlížeče lze vyzkoušet zprávy. Vymazáním dat webu se obnoví výchozí ukázka. Pro testy se používají fiktivní jména, škola, lekce i zprávy. Cloudová AI, úložiště souborů a propojení s Telegramem jsou v této sestavě vypnuté.
+Dokumenty a jejich změny jsou uložené v `localStorage` daného původu. Přihlášená role je uložená v `sessionStorage` záložky. Přihlášený učitel otevře druhou roli odkazem **Otevřít studenta ve druhé kartě**. Obě role pracují se stejnou ukázkovou třídou a mají vlastní přihlášení. Vymazáním dat webu se obnoví výchozí ukázka. Pro testy se používají fiktivní jména, škola, lekce i zprávy. Cloudová AI, úložiště souborů a propojení s Telegramem jsou v této sestavě vypnuté.
+
+V nabídce třídy najdete také badatelskou hodinu **Co vypovídají údaje o cestě do školy?** a úlohu **Zakázka v dílně s omezenou kapacitou**. Podklady jsou fiktivní. Badatelská lekce obsahuje také čtyři kartičky s kontrolou výpočtu a hranicemi použitých dat. Odpovědi, rozhodnutí a reflexe vznikají až při práci v ukázce. Samostatnou správu fiktivní instituce otevře učitel v horním pruhu přes **Správa ukázkové školy**. Tyto lekce se přidají také do dříve otevřené ukázky, existující záznamy se zachovají.
 
 ## Sestavení a kontrola
 
-Spusťte z kořenového adresáře projektu. Sestavení přebírá styly původní aplikace z verzovaného souboru `public/styles.css`. Cílový adresář musí být nový. Příkazy nevytvářejí nasazení.
+Spusťte z kořenového adresáře projektu. Sestavení přebírá styly původní aplikace z verzovaných souborů `public/styles.css` a `public/studio.css`. Cílový adresář musí být nový. Příkazy nevytvářejí nasazení.
 
 ```sh
 npm ci

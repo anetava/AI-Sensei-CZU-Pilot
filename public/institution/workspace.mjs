@@ -210,7 +210,7 @@ function attachInstructionSuggestions(dialog, scope, suggestInstructions) {
 }
 
 /** Mount into an empty container. Live callers pass an authenticated store and omit demo. */
-export async function mountWorkspace(store, container, { demo = false, onSignOut, mountAdminPanel, suggestInstructions } = {}) {
+export async function mountWorkspace(store, container, { demo = false, initialDemoRole, onSignOut, mountAdminPanel, suggestInstructions } = {}) {
   let snapshot;
   let disposed = false;
   let activeLesson;
@@ -429,7 +429,7 @@ export async function mountWorkspace(store, container, { demo = false, onSignOut
     });
   }
 
-  await load();
+  await load(demo && initialDemoRole === 'admin' ? 'admin' : undefined);
   container.addEventListener('click', click);
   container.addEventListener('submit', submit);
   container.addEventListener('change', change);
@@ -447,6 +447,6 @@ export async function mountWorkspace(store, container, { demo = false, onSignOut
 const demoRoot = typeof document === 'undefined' ? null : document.querySelector('[data-demo-root]');
 if (demoRoot) {
   import('./data.mjs')
-    .then(({ createDemoWorkspace }) => mountWorkspace(createDemoWorkspace(), demoRoot, { demo: true }))
+    .then(({ createDemoWorkspace }) => mountWorkspace(createDemoWorkspace(), demoRoot, { demo: true, initialDemoRole: new URLSearchParams(location.search).get('role') }))
     .catch(error => { demoRoot.textContent = error?.message || 'Ukázku se nepodařilo načíst. Obnovte stránku.'; });
 }

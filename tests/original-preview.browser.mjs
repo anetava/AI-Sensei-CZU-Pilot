@@ -26,6 +26,7 @@ test(
       const types = {
         '.html': 'text/html',
         '.js': 'text/javascript',
+        '.mjs': 'text/javascript',
         '.css': 'text/css',
         '.json': 'application/json',
         '.woff2': 'font/woff2',
@@ -82,6 +83,19 @@ test(
         .click();
       if (role === 'professor') {
         await expect(page.locator('professor-dashboard-view')).toBeVisible();
+        const opened = context.waitForEvent('page');
+        await page.getByRole('link', {name: 'Otevřít studenta ve druhé kartě'}).click();
+        const companion = await opened;
+        await expect(companion.locator('student-dashboard')).toBeVisible();
+        await expect(companion.getByRole('link', {name: 'Otevřít učitele ve druhé kartě'})).toBeVisible();
+        assert.equal(await companion.evaluate(() => new URL(location.href).searchParams.has('previewRole')), false);
+        assert.equal(await page.evaluate(() => sessionStorage.getItem('userRole')), 'professor');
+        await companion.close();
+        const adminOpened = context.waitForEvent('page');
+        await page.getByRole('link',{name:'Správa ukázkové školy'}).click();
+        const admin = await adminOpened;
+        await expect(admin.locator('[data-role="admin"]')).toHaveAttribute('aria-pressed','true');
+        await admin.close();
         await page.goto(origin + '/#adaptio');
         await expect(
           page
@@ -132,20 +146,22 @@ test(
         ).toHaveValue('V ukázce jsme samostatně porovnali dva zdroje.');
       } else {
         await expect(page.locator('student-dashboard')).toBeVisible();
-        await page.getByText('Moje třídy', { exact: true }).first().click();
-        await page
-          .locator('student-classes-view')
-          .getByText('Ukázková třída', { exact: true })
-          .click();
-        await page
-          .locator('student-class-detail')
-          .getByText('Jak ověřit zdroj', { exact: true })
-          .click();
+        const openClassLesson = async title => {
+          await page.getByText('Moje třídy', {exact: true}).first().click();
+          await page.locator('student-classes-view').getByText('Ukázková třída', {exact: true}).click();
+          await page.locator('student-class-detail').getByText(title, {exact: true}).first().click();
+        };
+        await openClassLesson('Jak ověřit zdroj');
         await expect(
           page
             .locator('student-lesson-detail strong')
             .filter({ hasText: 'původní zdroj' }),
         ).toBeVisible();
+        await openClassLesson('Co vypovídají údaje o cestě do školy?');
+        await page.locator('student-lesson-detail').getByRole('button', {name: /Výukový scénář/}).first().click();
+        await expect(page.locator('student-method-scenario textarea').first()).toBeVisible();
+        await openClassLesson('Zakázka v dílně s omezenou kapacitou');
+        await expect(page.locator('student-project-view').getByText('Koordinátor zakázky', {exact: true})).toBeVisible();
       }
       assert.deepEqual(errors, []);
       assert.deepEqual(external, []);

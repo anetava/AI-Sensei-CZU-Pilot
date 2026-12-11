@@ -1,7 +1,10 @@
+import { sampleCourses } from './sample-courses.mjs';
+
 // Local test accounts and documents for the private original-UI preview only.
 // This module is substituted at build time. It does not initialize Firebase.
 const databaseKey = 'ante-original-preview-documents-v1';
 const accountKey = 'ante-original-preview-account-v1';
+const courseEditionKey = 'ante-original-preview-courses-edition';
 const rooms = 'ukazkova-trida';
 export const previewPassword = 'Ukazka-ANTE';
 export const accounts = Object.freeze({
@@ -60,6 +63,7 @@ function fixtures() {
     ownerId: professor.uid,
     ownerName: professor.displayName,
     joinCode: 'ANTE00',
+    studentIds: [student.uid],
     students: [student.uid],
     createdAt: now,
   };
@@ -148,7 +152,17 @@ export const db = { path: '' },
   storage = {},
   analytics = null;
 export async function initializeFirebase() {
-  loadDocuments();
+  await withDatabaseLock(() => {
+    const records = loadDocuments();
+    if (localStorage.getItem(courseEditionKey) === '1') return;
+    if (Object.hasOwn(records, 'groups/' + rooms)) {
+      const courses = sampleCourses(accounts.professor.uid, rooms, Timestamp.now());
+      for (const [path, lesson] of Object.entries(courses))
+        if (!Object.hasOwn(records, path)) records[path] = lesson;
+      localStorage.setItem(databaseKey, serialize(records));
+    }
+    localStorage.setItem(courseEditionKey, '1');
+  });
 }
 export function onAuthStateChanged(_auth, callback) {
   authListeners.add(callback);
@@ -216,6 +230,7 @@ export const arrayRemove = (...values) => ({
   values,
 });
 export const deleteField = () => ({ $previewTransform: 'delete' });
+export const increment = amount => ({ $previewTransform: 'increment', amount });
 function lookup(value, field) {
   return field.split('.').reduce((result, part) => result?.[part], value);
 }
@@ -339,7 +354,9 @@ function writeField(object, key, value) {
   }
   const field = path.at(-1),
     existing = target[field] || [];
-  if (value?.$previewTransform === 'delete') delete target[field];
+  if (value?.$previewTransform === 'increment')
+    target[field] = (typeof target[field] === 'number' ? target[field] : 0) + value.amount;
+  else if (value?.$previewTransform === 'delete') delete target[field];
   else if (value?.$previewTransform === 'union')
     target[field] = [
       ...existing,
@@ -433,10 +450,39 @@ export function writeBatch() {
     commit: () => commit(operations),
   };
 }
+async function updateClassMembership(name, data) {
+  const actor = auth.currentUser;
+  const joining = name === 'joinClass';
+  const studentId = joining ? actor.uid : data.studentId;
+  if (studentId !== accounts.student.uid) throw new Error('Účet není ve vzorové třídě.');
+  let groupRef;
+  if (joining) {
+    const matches = await getDocs(query(collection(db,'groups'), where('joinCode','==',String(data.joinCode || '').trim()), limit(1)));
+    groupRef = matches.docs[0]?.ref;
+  } else if (typeof data.groupId === 'string') {
+    groupRef = doc(db, 'groups', data.groupId);
+  }
+  if (!groupRef) throw new Error('Ukázková třída nebyla nalezena.');
+  return runTransaction(db, async tx => {
+    const group = await tx.get(groupRef);
+    if (!group.exists() || (joining && group.get('joinCode') !== String(data.joinCode || '').trim())) throw new Error('Ukázková třída nebyla nalezena.');
+    if (actor.uid !== studentId && actor.uid !== group.get('ownerId')) throw new Error('Tuto třídu nemůžete spravovat.');
+    const transform = joining ? arrayUnion : arrayRemove;
+    const updatedRoster = {studentIds: transform(studentId)};
+    if (Array.isArray(group.get('students'))) updatedRoster.students = transform(studentId);
+    for (const path of ['users','students']) {
+      const account = doc(db,path,studentId);
+      if ((await tx.get(account)).exists()) tx.update(account,{memberOfGroups:transform(groupRef.id)});
+    }
+    tx.update(groupRef,updatedRoster);
+    return {data:{success:true, groupId:groupRef.id, groupName:group.get('name')}};
+  });
+}
 export function httpsCallable(_functions, name) {
   return async (data) => {
     requireUser();
     const { role } = auth.currentUser;
+    if (name === 'joinClass' || name === 'leaveClass') return updateClassMembership(name, data);
     if (
       (name === 'sendMessageToStudent' &&
         role === 'professor' &&

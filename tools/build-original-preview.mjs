@@ -149,7 +149,7 @@ const policy = (localAdaptio) =>
     "form-action 'none'",
   ].join('; ');
 const banner =
-  '<aside id="preview-bar" aria-label="Testovací prostředí"><span><strong>Testovací ANTE Academy</strong><span id="preview-identity"></span> · Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.</span><span id="preview-accounts" hidden><button type="button" data-role="professor">Vstoupit jako ukázkový učitel</button><button type="button" data-role="student">Vstoupit jako ukázkový student</button></span></aside>';
+  '<aside id="preview-bar" aria-label="Testovací prostředí"><span><strong>Testovací ANTE Academy</strong><span id="preview-identity"></span> · <span id="preview-note">Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.</span></span><span id="preview-accounts" hidden><button type="button" data-role="professor">Vstoupit jako ukázkový učitel</button><button type="button" data-role="student">Vstoupit jako ukázkový student</button></span><span id="preview-links"><a id="preview-institution" href="/institution/?role=admin" target="_blank" rel="noopener noreferrer" hidden>Správa ukázkové školy</a> <a id="preview-second-role" target="_blank" rel="noopener noreferrer" hidden></a></span></aside>';
 
 // Include only a separately prepared static demonstration. Never copy a checkout
 // or provider source into a preview, including its configuration and credentials.
@@ -195,6 +195,16 @@ export async function buildOriginalPreview(destination, { adaptioDist } = {}) {
         path.resolve(adaptioDist),
         path.join(temp, 'adaptio'),
       );
+    const institution = path.join(temp, 'institution');
+    await mkdir(institution);
+    // Only the browser-local demonstration. The authenticated Firebase entry point has its own build.
+    const demoFiles = ['index.html','workspace.mjs','workspace.css','data.mjs','lesson.mjs','lesson.css','podily.webm'];
+    for (const file of demoFiles)
+      await copyFile(path.join(publicDir, 'institution', file), path.join(institution, file));
+    const demoIndex = path.join(institution, 'index.html');
+    const demoHtml = (await readFile(demoIndex, 'utf8')).replace('<head>',
+      '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; media-src \'self\'; base-uri \'none\'; form-action \'none\'"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">');
+    await writeFile(demoIndex, demoHtml);
     await bundleOriginal({
       outfile: path.join(temp, 'js/app.js'),
       adaptioDemoBase: adaptioDist ? '/adaptio/' : undefined,
@@ -283,10 +293,9 @@ export async function buildOriginalPreview(destination, { adaptioDist } = {}) {
       path.join(temp, 'vendor/licenses.txt'),
       licenses.join('\n\n'),
     );
-    await copyFile(
-      path.join(publicDir, 'styles.css'),
-      path.join(temp, 'styles.css'),
-    );
+    for (const file of ['styles.css', 'studio.css']) {
+      await copyFile(path.join(publicDir, file), path.join(temp, file));
+    }
     for (const name of (await readdir(path.join(publicDir, 'locales'))).filter(
       (name) => name.endsWith('.json'),
     )) {
