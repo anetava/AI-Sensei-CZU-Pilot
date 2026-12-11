@@ -1,6 +1,7 @@
 // Firebase Hosting environment boundary for ANTE Academy.
 const PILOT = 'ai-sensei-czu-pilot';
 const PROD = 'ai-sensei-prod';
+export const CABINET_EMULATOR_PROJECT = 'demo-ante-cabinet';
 const LEGACY = 'via-academy-prod-3f4e1';
 
 export function isLocalFirebaseHost(hostname) {
@@ -23,6 +24,10 @@ export function assertFirebaseConfig(config, hostname) {
       typeof config.projectId !== 'string' || !config.projectId.trim() ||
       typeof config.apiKey !== 'string' || !config.apiKey.trim()) {
     throw new Error('Invalid Firebase configuration.');
+  }
+  if (config.projectId === CABINET_EMULATOR_PROJECT) {
+    if (!isLocalFirebaseHost(hostname)) throw new Error('Emulator configuration requires a local host.');
+    return config;
   }
   const expected = expectedFirebaseProject(hostname);
   if (expected && config.projectId !== expected) {

@@ -4,7 +4,11 @@ AI Sensei is a comprehensive educational platform that leverages AI to support p
 
 ## ANTE Academy – institucionální verze
 
-Vývojová větev `ante-institution-v2` rozšiřuje AI Sensei o výukové prostředí s odděleným členstvím, správou tříd a adaptivní lekcí. [Ukázka pro Linharta](docs/ANTE_INSTITUTION_PREVIEW.md) používá syntetické role v jednom prohlížeči. [Ověření přihlášené instituce](docs/ANTE_AUTHENTICATED_STAGE.md) pokrývá oddělenou konfiguraci Firebase, založení tříd a end-to-end testy. [Pravidla přístupu](docs/institutions.md) popisují rozsah dat jednotlivých rolí.
+Vývojová větev `ante-institution-v2` rozšiřuje stávající učitelský kabinet a studentský portál. Učitel najde v nabídce **Adaptio** pro začínající a uvádějící učitele a **Zpětná vazba** pro vstup do nástrojů REFLEXE a vlastního portfolia pedagogické praxe.
+
+V [soukromém testovacím kabinetu](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/) použijte tlačítko **Vstoupit jako ukázkový učitel**. Ukázkové záznamy kabinetu se ukládají do prohlížeče. Práci s vlastní školou otevřete z kabinetu samostatným přihlášením do školního Adaptia.
+
+Samostatnou správu tříd, členství a adaptivních lekcí popisuje [ověření přihlášené instituce](docs/ANTE_AUTHENTICATED_STAGE.md). Rozsah oprávnění jednotlivých rolí popisují [pravidla přístupu](docs/institutions.md).
 
 ## Active Modules
 

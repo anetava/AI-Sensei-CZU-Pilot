@@ -39,3 +39,11 @@ test('existing Firebase app must agree with the selected config', () => {
   const app = {options:{projectId:'ai-sensei-prod'}};
   assert.equal(assertFirebaseAppProject(app, config('ai-sensei-prod')), app);
 });
+
+test('the original cabinet can use its dedicated demo project only on loopback', () => {
+  const local = config('demo-ante-cabinet');
+  for (const host of ['127.0.0.1', 'localhost']) assert.equal(assertFirebaseConfig(local, host), local);
+  for (const host of ['ante.academy', 'ai-sensei-czu-pilot.web.app', 'stage.example']) {
+    assert.throws(() => assertFirebaseConfig(local, host), /local host/);
+  }
+});

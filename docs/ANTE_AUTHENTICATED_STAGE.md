@@ -10,11 +10,14 @@ Použijte Node 22, JDK 21 a Chromium pro Playwright. Z kořene repozitáře spus
 npm ci
 npm ci --prefix functions
 npm ci --prefix functions-institution
+npm ci --prefix staging/original --ignore-scripts
 npx playwright install chromium
 npm run verify:ante
 ```
 
 Emulátory poslouchají na 127.0.0.1, Auth na portu 9198 a Firestore na 8188. Cíl má ID `demo-ante-institution`. Test v prohlížeči vytvoří vlastní dočasné účty a projde zveřejnění, odevzdání a odebrání přístupu. Proměnná `CHROMIUM_EXECUTABLE` může ukazovat na existující binární soubor Chromium.
+
+Původní učitelský kabinet a studentský portál mají také vlastní průchod v Chromiu, který používá dočasné účty emulátoru `demo-ante-cabinet`. Samostatně jej spustíte přes `npm run test:original-cabinet`. Projde přihlášení obou rolí, učitelské nástroje, uložení reflexe a otevření navigace na telefonu.
 
 ## Samostatné cloudové prostředí
 
