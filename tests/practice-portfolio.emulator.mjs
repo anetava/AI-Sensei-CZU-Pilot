@@ -141,7 +141,11 @@ test('pre-existing records at a canonical path keep their original data and owne
     await assert.rejects(getDocFromServer(doc(student.records, id)), error => error.code === 'permission-denied');
     await assert.rejects(student.service.generatePortfolio(student.uid), error => error.code === 'permission-denied');
     await assert.rejects(professor.service.generatePortfolio(student.uid), /neodpovídá/);
-    assert.deepEqual((await getDocFromServer(doc(peer.records, id))).data(), existing);
+    const originalRecord = doc(peer.records, id);
+    assert.deepEqual((await getDocFromServer(originalRecord)).data(), existing);
+    await setDoc(originalRecord, { notes: 'Doplněný historický záznam' }, { merge: true });
+    assert.equal((await getDocFromServer(originalRecord)).data().notes, 'Doplněný historický záznam');
+    await assert.rejects(setDoc(originalRecord, { type: 'portfolio' }, { merge: true }), error => error.code === 'permission-denied');
 });
 
 test('opening after a new observation or analysis synchronizes links without replacing the reflection', async t => {
