@@ -78,7 +78,7 @@ export class ProfessorNavigation extends Localized(LitElement) {
                     ${this._renderNavItem('interactions', '💬', this.t('nav.interactions'))}
                     ${this._renderNavItem('analytics', '📊', this.t('nav.analytics'))}
                     ${this._renderNavItem('practice', '🛠️', this.t('nav.practice') || 'Odborný výcvik')}
-                    ${this._renderNavItem('pedagogical-practice', '🎓', 'Pedagogická praxe')}
+                    ${this._renderNavItem('pedagogical-practice', '🎓', this.t('teaching_practice.title'))}
                     ${this._renderNavItem('adaptio', '🌱', this.t('teacher_tools.adaptio'))}
                     ${this._renderNavItem('feedback', '🗣️', this.t('teacher_tools.feedback'))}
 
