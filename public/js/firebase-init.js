@@ -5,6 +5,8 @@ import { getStorage, connectStorageEmulator } from "https://www.gstatic.com/fire
 import { getFunctions, connectFunctionsEmulator } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics.js";
 
+import { isLocalFirebaseHost, assertFirebaseConfig, assertFirebaseAppProject } from './firebase-project.mjs';
+
 export let app;
 export let auth;
 export let db;
@@ -15,20 +17,23 @@ export let analytics;
 export async function initializeFirebase() {
     try {
         // 1. Pokus o automatické načítanie konfigurácie
-        const response = await fetch('/__/firebase/init.json');
+        const response = await fetch('/__/firebase/init.json', { cache: 'no-store' });
         if (!response.ok) {
              throw new Error('Auto-config failed, switching to fallback.');
         }
-        const config = await response.json();
+        const config = assertFirebaseConfig(await response.json(), window.location.hostname);
         
         if (getApps().length === 0) {
             app = initializeApp(config);
             console.log("Firebase initialized from auto-config.");
         } else {
-            app = getApp();
+            app = assertFirebaseAppProject(getApp(), config);
         }
 
     } catch (e) {
+        if (!isLocalFirebaseHost(window.location.hostname)) {
+            throw new Error("Firebase configuration unavailable or invalid for this deployment.", { cause: e });
+        }
         console.warn("Could not load auto-config. Using hardcoded local config for ai-sensei-czu-pilot.", e);
         
         // 2. Fallback (hardcoded) local configuration
@@ -45,10 +50,10 @@ export async function initializeFirebase() {
         };
 
         if (getApps().length === 0) {
-             app = initializeApp(localConfig);
+             app = initializeApp(assertFirebaseConfig(localConfig, window.location.hostname));
              console.log("Firebase initialized from hardcoded local config.");
         } else {
-            app = getApp();
+            app = assertFirebaseAppProject(getApp(), assertFirebaseConfig(localConfig, window.location.hostname));
         }
     }
 
