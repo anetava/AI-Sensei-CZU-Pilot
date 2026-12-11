@@ -19,3 +19,11 @@ Each isolated test installation requires its own Telegram bot, its own Firebase 
 The endpoint returns HTTP 403 before processing any body when its configured secret or the matching Telegram secret header is missing. Private text messages continue through the existing account-linking, teacher messaging and lesson assistant flows. Account-linking tokens and Telegram chat IDs are server-managed fields. Existing legacy linking tokens may be consumed once. Resolve duplicate historical chat links administratively before using those records.
 
 [Telegram Bot API webhook configuration](https://core.telegram.org/bots/api#setwebhook)
+
+## Original cabinet lessons and live classes
+
+Lesson writes and deletes in the original cabinet are restricted to the recorded owner. A student can read an assigned lesson after its author publishes it. The pre-existing verified library reader and platform administrators retain library read access. The cabinet presents other authors’ materials in that library as read-only. Publishing checks also apply when retrieving student lesson context for AI or Telegram. Existing document IDs and ownership fields are preserved. An owner can open old links whose ID was stored inside a differently named document.
+
+Apply the original Firestore rules together with the corresponding Functions build in a separate Firebase project when testing authenticated accounts. The `leaveClass` callable in `europe-west1` synchronizes the group roster, canonical user profile and any existing historical student profile. The private cabinet preview uses its local account and document adapter.
+
+The original cabinet still contains legacy collections with installation-wide access, including staff access to some pedagogical-practice and conversation records and authenticated access to legacy podcast objects in Storage. Their access model and the historical library permission differ from the separately scoped institution workspace. These changes do not certify organization-wide isolation for all legacy content.

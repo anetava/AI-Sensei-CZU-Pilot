@@ -14,13 +14,15 @@ import fetch from "node-fetch";
 import * as textToSpeech from "@google-cloud/text-to-speech"; // Import pre TTS
 
 // Import local API using TypeScript syntax
+import { lessonTutor, lessonPassages } from './lesson-tutor';
 import * as GeminiAPI from "./gemini-api";
 import { SUBMISSION_STATUS, SUBMISSION_OUTCOME } from "./shared-constants";
 import { generateClassReport } from "./analytics";
 import { exportAnonymizedData } from "./export-engine";
+import { readVisibleLesson, teacherLesson, publishedFor, resolveClassCrisis } from "./lesson-access";
 import { storageBucketName } from "./storage-project";
 import {
-    documentId, hasAssignedGroup, canReadLegacyLibrary, isPracticalPhoto,
+    documentId, canReadLegacyLibrary, isPracticalPhoto,
     requireCaller, requireCourseFile, requireLegacyAdmin, requireProfessor
 } from "./legacy-access";
 
@@ -108,7 +110,7 @@ exports.startMagicGeneration = onCall({
         throw new HttpsError("invalid-argument", "Missing lessonId.");
     }
 
-    const lessonRef = db.collection("lessons").doc(documentId(lessonId));
+    const lessonRef = await teacherLesson(db, request.auth, lessonId);
 
     // --- DEBUG LOGGING SETUP ---
     const debugLogs: string[] = [];
@@ -224,7 +226,7 @@ exports.startMagicGeneration = onCall({
         // 2. Generate Content (Task A)
         await lessonRef.update({ magicProgress: "Generating study material...", debug_logs: debugLogs });
 
-        const title = (await lessonRef.get()).data()?.title || "Lesson";
+        const title = lessonRef.data.title || "Lesson";
         const topic = lessonTopic || "";
 
         const contextPrompt = `
@@ -557,6 +559,7 @@ exports.generatePodcastAudio = onCall({
         throw new HttpsError("invalid-argument", "Chýba ID lekcie alebo text.");
     }
 
+    const target = await teacherLesson(db, request.auth, lessonId);
     try {
         logger.log(`Starting multi-voice audio generation for lesson ${lessonId}, episode ${episodeIndex || "single"}...`);
 
@@ -642,11 +645,9 @@ exports.generatePodcastAudio = onCall({
         // 4. Uloženie do Firebase Storage
         const bucket = getStorage().bucket(storageBucketName());
 
-        // Ak máme episodeIndex, vytvoríme unikátny názov súboru
-        let filePath = `podcasts/${lessonId}.mp3`;
-        if (typeof episodeIndex !== "undefined") {
-            filePath = `podcasts/${lessonId}_${episodeIndex}.mp3`;
-        }
+        // A new rendition has its own object, including if a lesson ID was re-used.
+        const renditionId = db.collection("lessons").doc().id;
+        const filePath = `podcasts/${request.auth.uid}/${renditionId}.mp3`;
 
         const file = bucket.file(filePath);
 
@@ -669,7 +670,7 @@ exports.generatePodcastAudio = onCall({
         // alebo ak je to posledný generovaný (to je asi OK).
         // Ale UI bude používať vrátený `storagePath`, takže toto pole vo Firestore je skôr fallback.
 
-        await db.collection("lessons").doc(documentId(lessonId)).update({
+        await target.update({
             podcast_audio_path: filePath,
             podcast_generated_at: FieldValue.serverTimestamp()
         });
@@ -1312,17 +1313,6 @@ exports.processFileForRAG = onCall({ region: DEPLOY_REGION, timeoutSeconds: 540,
     }
 });
 
-async function readableLesson(caller: NonNullable<CallableRequest["auth"]>, id: unknown) {
-    const lesson = await db.collection("lessons").doc(documentId(id)).get();
-    const data = lesson.data();
-    if (data && (caller.token.role === "professor" || data.ownerId === caller.uid)) return data;
-    if (data && caller.token.role === "student") {
-        const profile = await db.collection("users").doc(caller.uid).get();
-        if (hasAssignedGroup(data.assignedToGroups, profile.get("memberOfGroups"))) return data;
-    }
-    throw new HttpsError("permission-denied", "K této lekci nemáte přístup.");
-}
-
 exports.getAiAssistantResponse = onCall({
     region: DEPLOY_REGION,
     timeoutSeconds: 300, // <-- ZMENENÉ (5 minút) - AI volanie môže byť pomalé
@@ -1331,11 +1321,12 @@ exports.getAiAssistantResponse = onCall({
     const caller = requireCaller(request.auth);
     const { lessonId, userQuestion, mode, role } = request.data;
 
-    // Only userQuestion is mandatory now
-    if (!userQuestion) {
-        throw new HttpsError("invalid-argument", "Missing userQuestion");
+    if (mode !== 'lesson-reference' && (typeof userQuestion !== 'string' || !userQuestion.trim() || userQuestion.length > 5000)) {
+        throw new HttpsError('invalid-argument', 'Zadejte kratší otázku.');
     }
-
+    if ((mode === 'lesson-reference' || mode === 'lesson-source-hint') && (!lessonId || lessonId === 'general' || lessonId === 'guide-bot')) {
+        throw new HttpsError('invalid-argument', 'Vyberte lekci.');
+    }
     // 1. Context Awareness: Get User Info
     const userRole = caller.token.role || "student";
     const userLanguage = request.data.language || "cs"; // Default to Czech
@@ -1343,7 +1334,7 @@ exports.getAiAssistantResponse = onCall({
     try {
         let lessonData;
         if (lessonId && lessonId !== "general" && lessonId !== "guide-bot") {
-            lessonData = await readableLesson(caller, lessonId);
+            lessonData = await readVisibleLesson(db, caller, lessonId);
         }
         let prompt;
 
@@ -1402,39 +1393,21 @@ exports.getAiAssistantResponse = onCall({
 
                  User Question: "${userQuestion}"`;
             } else {
-                // 2. Context Awareness: Fetch Latest Lesson Data
-                const lessonTitle = lessonData?.title || "Untitled Lesson";
-
-                // Serialize content efficiently (avoid huge raw dumps if possible, but for now we include core fields)
-                // We include generated content if available
-                const contextData = {
-                    title: lessonTitle,
-                    topic: lessonData?.topic,
-                    text_content: lessonData?.text_content,
-                    podcast_script: lessonData?.podcast_script,
-                    quiz: lessonData?.quiz,
-                    test: lessonData?.test
-                };
-
-                const contextString = JSON.stringify(contextData).substring(0, 20000); // Limit context size
-
-                prompt = `${systemContext}
-
-                CONTEXT (Current Lesson Data):
-                ${contextString}
-
-                STRICT INSTRUCTIONS (Anti-Hallucination):
-                You are an educational assistant. You must answer strictly based ONLY on the provided Context Data.
-                Do not use outside knowledge to answer curriculum-specific questions.
-
-                LANGUAGE INSTRUCTION:
-                You must answer in the same language as the user's question.
-
-                Fallback Protocol:
-                If the answer is not found in the provided context, you must explicitly state:
-                "I cannot find this information in the current lesson materials. Please check with your professor."
-
-                User Question: "${userQuestion}"`;
+                if (!lessonData || lessonData.isPublished !== true) throw new HttpsError('failed-precondition', 'Lekce není zveřejněná.');
+                if (mode === 'lesson-reference') {
+                    const passage = lessonPassages(lessonData).find(item => item.id === request.data.referenceId);
+                    if (!passage) throw new HttpsError('not-found', 'Tato verze úryvku již není v lekci dostupná.');
+                    return {passage};
+                }
+                const useModel = mode !== 'lesson-source-hint' && process.env.FUNCTIONS_EMULATOR !== 'true';
+                const result = await lessonTutor(lessonData, userQuestion, userLanguage, useModel ? GeminiAPI.generateStudioJson : undefined);
+                if (result.reference) {
+                    const latest = await readVisibleLesson(db, caller, lessonId);
+                    if (latest.isPublished !== true || !lessonPassages(latest).some(item => item.id === result.reference?.id)) {
+                        throw new HttpsError('failed-precondition','Podklady se změnily. Zkuste otázku znovu.');
+                    }
+                }
+                return result;
             }
         }
 
@@ -1865,7 +1838,7 @@ exports.telegramBotWebhook = onRequest({
             const [lessonDoc, profile] = await db.getAll(
                 db.collection("lessons").doc(documentId(lastLessonId)), db.collection("users").doc(studentId)
             );
-            if (hasAssignedGroup(lessonDoc.get("assignedToGroups"), profile.get("memberOfGroups"))) {
+            if (publishedFor(lessonDoc.data(), profile.get("memberOfGroups"))) {
                 lessonContextPrompt = `Based on the lesson "${lessonDoc.get("title")}", answer the student's question: "${text}"`;
             }
         }
@@ -3022,14 +2995,8 @@ exports.triggerCrisis = onCall({
     }
 
     try {
-        const lessonRef = db.collection("lessons").doc(documentId(lessonId));
-        const lessonDoc = await lessonRef.get();
-
-        if (!lessonDoc.exists) {
-            throw new HttpsError("not-found", "Lesson not found.");
-        }
-
-        const lessonData = lessonDoc.data() || {};
+        const lessonRef = await teacherLesson(db, request.auth, lessonId);
+        const lessonData = lessonRef.data;
         const topic = lessonData.topic || lessonData.title || "Project";
 
         // Determine phase
@@ -3073,37 +3040,7 @@ exports.resolveCrisis = onCall({
     }
 
     try {
-        const lessonRef = db.collection("lessons").doc(documentId(lessonId));
-
-        // 1. Fetch current crisis data to calculate stats
-        const data = await readableLesson(request.auth, lessonId);
-        const activeCrisis = data.activeCrisis;
-
-        if (activeCrisis && activeCrisis.timestamp) {
-            // Calculate Duration
-            const startTime = activeCrisis.timestamp.toDate ? activeCrisis.timestamp.toDate() : new Date(activeCrisis.timestamp);
-            const now = new Date();
-            const durationMs = now.getTime() - startTime.getTime();
-
-            // Log Analytics Event
-            await db.collection("crisis_logs").add({
-                studentId: request.auth.uid,
-                lessonId: lessonId,
-                crisisTitle: activeCrisis.title || "Unknown Crisis",
-                durationMs: durationMs,
-                resolvedAt: FieldValue.serverTimestamp(),
-                // We can attempt to find classId later or store it here if known.
-                // For now, we store the raw event.
-            });
-
-            logger.log(`Crisis resolved by ${request.auth.uid} in ${durationMs}ms`);
-        }
-
-        // We can just delete the field to "resolve" it
-        await lessonRef.update({
-            activeCrisis: FieldValue.delete()
-        });
-
+        await resolveClassCrisis(db, request.auth, lessonId);
         return { success: true, message: "Crisis resolved." };
 
     } catch (error: any) {

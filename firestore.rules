@@ -166,12 +166,12 @@ service cloud.firestore {
               && validApproval(request.resource.data)
               && (before == null || after == null || after.revision != before.revision)));
       }
-      allow read: if isOwner(resource.data.ownerId) || isProfessor() || inAssignedClass(resource.data);
+      allow read: if canReadLegacyLibrary() || isOwner(resource.data.ownerId)
+        || (resource.data.isPublished == true && inAssignedClass(resource.data));
       allow create: if isProfessor() && isOwner(request.resource.data.ownerId) && validApproval(request.resource.data);
-      allow update: if (isOwner(resource.data.ownerId) || isProfessor()) && keepsScenarioOwner()
-        && (!(isLab(resource.data) || isLab(request.resource.data))
-          || (isOwner(resource.data.ownerId) && request.resource.data.ownerId == resource.data.ownerId));
-      allow delete: if isOwner(resource.data.ownerId) || (isProfessor() && !isLab(resource.data));
+      allow update: if isOwner(resource.data.ownerId) && request.resource.data.ownerId == resource.data.ownerId
+        && keepsScenarioOwner();
+      allow delete: if isOwner(resource.data.ownerId);
 
       match /projectEvidence/{studentId} {
         function lesson() {

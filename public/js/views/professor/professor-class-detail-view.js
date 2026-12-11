@@ -312,7 +312,8 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
         try {
             const lessonsQuery = query(
                 collection(firebaseInit.db, 'lessons'),
-                where('assignedToGroups', 'array-contains', this.groupId)
+                where('assignedToGroups', 'array-contains', this.groupId),
+                where('ownerId', '==', firebaseInit.auth.currentUser.uid)
             );
             const snapshot = await getDocs(lessonsQuery);
             const activeLessonsCount = snapshot.size;

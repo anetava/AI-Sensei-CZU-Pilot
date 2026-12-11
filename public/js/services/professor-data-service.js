@@ -195,8 +195,14 @@ export class ProfessorDataService {
 
             const lessonsPath = getCollectionPath('lessons');
             // Older lesson records may not duplicate their Firestore ID in the payload.
-            const record = await getDoc(doc(this.db, lessonsPath, id));
-            if (record.exists()) return record.data().ownerId === user.uid ? { ...record.data(), id: record.id } : null;
+            let record;
+            try {
+                record = await getDoc(doc(this.db, lessonsPath, id));
+            } catch (error) {
+                // A missing physical document is hidden by the same rule as a foreign one.
+                if (error.code !== 'permission-denied') throw error;
+            }
+            if (record?.exists() && record.data().ownerId === user.uid) return { ...record.data(), id: record.id };
             const q = query(
                 collection(this.db, lessonsPath),
                 where('id', '==', id),

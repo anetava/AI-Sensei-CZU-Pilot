@@ -59,8 +59,8 @@ export class ProfessorLibraryView extends LitElement {
 
             this._unsubscribeLessons = onSnapshot(q, (snapshot) => {
                 this._lessons = snapshot.docs.map(doc => ({
-                    id: doc.id,
-                    ...doc.data()
+                    ...doc.data(),
+                    id: doc.id
                 }));
                 this._groupLessonsBySubject();
                 this._isLoading = false;
@@ -189,9 +189,12 @@ export class ProfessorLibraryView extends LitElement {
                                                     <span class="text-xs text-slate-400 font-medium">
                                                         ${lesson.updatedAt ? new Date(lesson.updatedAt).toLocaleDateString('cs-CZ') : new Date(lesson.createdAt).toLocaleDateString('cs-CZ')}
                                                     </span>
-                                                    <button @click="${() => this._handleOpenLesson(lesson)}" class="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-lg group-hover:bg-indigo-50 group-hover:text-indigo-700 group-hover:border-indigo-200 transition-colors">
+                                                    ${lesson.ownerId !== auth.currentUser?.uid ? html`<details class="text-sm text-slate-700">
+                                                        <summary class="cursor-pointer font-semibold">${translationService.currentLanguage === 'en' ? 'Read lesson' : 'Přečíst lekci'}</summary>
+                                                        <div class="mt-2 whitespace-pre-wrap">${lesson.text_content || lesson.description || lesson.topic || lesson.title}</div>
+                                                    </details>` : html`<button @click="${() => this._handleOpenLesson(lesson)}" class="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-lg group-hover:bg-indigo-50 group-hover:text-indigo-700 group-hover:border-indigo-200 transition-colors">
                                                         ${translationService.t('common.open') || 'Otevřít'}
-                                                    </button>
+                                                    </button>`}
                                                 </div>
                                             </div>
                                         `)}
