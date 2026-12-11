@@ -4,7 +4,7 @@ AI Sensei is a comprehensive educational platform that leverages AI to support p
 
 ## ANTE Academy – institucionální verze
 
-Vývojová větev `ante-institution-v2` rozšiřuje stávající učitelský kabinet a studentský portál. Učitel najde v nabídce **Adaptio** pro začínající a uvádějící učitele a **Zpětná vazba** pro vstup do nástrojů REFLEXE a vlastního portfolia pedagogické praxe.
+Vývojová větev `ante-institution-v2` rozšiřuje stávající učitelský kabinet a studentský portál. Učitel může připravit hodinu z 21 metod, vést živou otázku nebo zadat a vyhodnotit projekt. Ověřené pracovní postupy a další priority shrnuje [stav vývoje](DEVELOPMENT_STATUS.md). Učitel najde v nabídce **Adaptio** pro začínající a uvádějící učitele a **Zpětná vazba** pro vstup do nástrojů REFLEXE a vlastního portfolia pedagogické praxe.
 
 V [soukromém testovacím kabinetu](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/) použijte tlačítko **Vstoupit jako ukázkový učitel**. Ukázkové záznamy kabinetu se ukládají do prohlížeče. Práci s vlastní školou otevřete z kabinetu samostatným přihlášením do školního Adaptia.
 
