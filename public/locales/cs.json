@@ -1,4 +1,26 @@
 {
+  "teacher_tools": {
+    "menu": "Menu učitele",
+    "close_menu": "Zavřít menu",
+    "adaptio": "Adaptio",
+    "feedback": "Zpětná vazba",
+    "adaptio_title": "Adaptio pro učitele",
+    "adaptio_intro": "Plánujte adaptační období společně se začínajícím nebo uvádějícím učitelem.",
+    "school_title": "Moje škola",
+    "school_body": "Ve školním prostoru najdete cíle, setkání a portfolio podle své role. Pro vstup do Adaptia použijte přihlášení přes ChatGPT.",
+    "school_open": "Vstoupit do školního Adaptia",
+    "demo_title": "Ukázka adaptačního období",
+    "demo_body": "Vyberte si roli začínajícího učitele, uvádějícího učitele nebo vedení školy a projděte fiktivní příklad.",
+    "demo_open": "Prohlédnout ukázku Adaptia",
+    "new_tab": "Otevře se v nové kartě.",
+    "feedback_intro": "Vyberte si podklad, se kterým chcete pracovat.",
+    "reflexe_title": "REFLEXE · Akademické studio",
+    "reflexe_body": "Projděte zpětnou vazbu k vlastní výuce a zvolte další krok. Studio ukládá zápisy v prohlížeči, ve kterém pracujete.",
+    "reflexe_open": "Otevřít REFLEXE",
+    "portfolio_title": "Reflexe pedagogické praxe",
+    "portfolio_body": "Vraťte se k náslechům a výstupům, doplňte sebereflexi nebo požádejte o zpětnou vazbu k vlastnímu portfoliu.",
+    "portfolio_open": "Otevřít reflexi praxe"
+  },
   "admin": {
     "settings": {
       "presentation_section": "Prezentace",

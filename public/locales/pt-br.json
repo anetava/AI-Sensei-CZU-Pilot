@@ -1,4 +1,26 @@
 {
+  "teacher_tools": {
+    "menu": "Menu do professor",
+    "close_menu": "Fechar menu",
+    "adaptio": "Adaptio",
+    "feedback": "Feedback",
+    "adaptio_title": "Adaptio para professores",
+    "adaptio_intro": "Planeje o período de integração em conjunto com o professor iniciante ou o professor mentor.",
+    "school_title": "Minha escola",
+    "school_body": "O espaço da escola reúne metas, encontros e portfólio de acordo com sua função. Para entrar no Adaptio, use o login com ChatGPT.",
+    "school_open": "Entrar no Adaptio da escola",
+    "demo_title": "Demonstração do período de integração",
+    "demo_body": "Escolha o papel de professor iniciante, mentor ou gestor escolar para explorar um exemplo fictício.",
+    "demo_open": "Ver demonstração do Adaptio",
+    "new_tab": "Abre em uma nova aba.",
+    "feedback_intro": "Escolha o material com o qual deseja trabalhar.",
+    "reflexe_title": "REFLEXE · Estúdio acadêmico",
+    "reflexe_body": "Analise o feedback sobre suas aulas e escolha o próximo passo. O estúdio salva seus registros no navegador em uso.",
+    "reflexe_open": "Abrir REFLEXE",
+    "portfolio_title": "Reflexão sobre a prática docente",
+    "portfolio_body": "Revise observações de aula e práticas de ensino, registre sua reflexão ou solicite feedback sobre seu próprio portfólio.",
+    "portfolio_open": "Abrir reflexão sobre a prática"
+  },
   "admin": {
     "settings": {
       "presentation_section": "Apresentação",
