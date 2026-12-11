@@ -1,6 +1,8 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import * as lite from 'firebase/firestore/lite';
+import { createInstitutionManagement, registerInstitutionIdentity } from '../public/institution/admin-management.mjs';
 import { initializeApp, deleteApp } from 'firebase/app';
 import {
   collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs,
@@ -90,8 +92,38 @@ test('each institution is visible to its members, and has no public directory', 
 });
 
 test('admin manages the roster and class owner within the institution', async () => {
-  const apprentice = org + '/members/apprentice';
-  await setDoc(doc(admin, apprentice), membership('student', ['seminar']));
+  const apprentice = org + '/members/apprentice-' + run;
+  const newcomer = client('apprentice-' + run);
+  const knownUid = 'apprentice-' + run;
+  const account = 'institution_accounts/' + knownUid;
+  const sdk = { ...lite, getDocsFromServer: lite.getDocs };
+  const connection = (db, uid) => ({ db, sdk, auth: { app: db.app, currentUser: { uid } }, hostname: 'localhost' });
+  const management = createInstitutionManagement({ ...connection(admin, 'manager'), institutionId: org.split('/')[1] });
+  const person = { uid: knownUid, displayName: 'Apprentice', role: 'student' };
+  await deny(management.addMember(person));
+  await deny(setDoc(doc(outsider, account), { registered: true }));
+  await registerInstitutionIdentity(connection(newcomer, knownUid));
+  await registerInstitutionIdentity(connection(newcomer, knownUid));
+  await deny(updateDoc(doc(newcomer, account), { role: 'admin' }));
+  await deny(getDoc(doc(admin, account)));
+  await deny(getDocs(collection(outsider, 'institution_accounts')));
+  await management.addMember(person);
+  await assert.rejects(management.addMember({ ...person, role: 'teacher' }), /členem instituce/);
+  assert.equal((await getDoc(doc(admin, apprentice))).data().role, 'student');
+  await management.addClass({ classId: 'new-workshop', title: 'Advanced workshop', teacherId: 'teacher' });
+  await assert.rejects(management.addClass({ classId: 'new-workshop', title: 'Replacement', teacherId: 'teacher' }), /již používá/);
+  const workshopPath = org + '/classes/new-workshop';
+  const workshop = await getDoc(doc(teacher, workshopPath));
+  assert.equal(workshop.data().title, 'Advanced workshop');
+  const links = await management.classLinks('new-workshop');
+  assert.equal(links.length, 1);
+  const assignmentId = new URLSearchParams(links[0].href).get('assignment');
+  const draftTask = doc(teacher, workshopPath + '/assignments/' + assignmentId);
+  assert.equal((await getDoc(draftTask)).data().published, false);
+  await updateDoc(draftTask, { instructions: 'Teacher edited', published: true });
+  assert.ok((await management.listClasses()).some(room => room.id === 'new-workshop'));
+  await assert.rejects(management.addClass({ classId: 'broken-room', title: 'Invalid owner', teacherId: knownUid }), /Vyberte učitele/);
+  assert.equal((await getDoc(doc(admin, org + '/classes/broken-room'))).exists(), false);
   assert.equal((await getDocs(collection(admin, org + '/members'))).docs.length, 6);
   await deny(getDocs(collection(teacher, org + '/members')));
   await deny(getDoc(doc(peer, apprentice)));
@@ -137,7 +169,8 @@ test('students see published work in enrolled classes and their own submissions'
   await deny(setDoc(doc(student, draft + '/submissions/student'), answer()));
   await deny(setDoc(doc(student, submission), { ...answer(), approvedGrade: 100 }));
   await deny(setDoc(doc(student, submission), { ...answer(), submittedAt: new Date(0) }));
-  await setDoc(doc(student, submission), answer());
+  await deny(setDoc(doc(student, submission), { ...answer(), studentDisplayName: 'Another student' }));
+  await setDoc(doc(student, submission), { ...answer(), studentDisplayName: 'student' });
   await deny(setDoc(doc(student, submission), answer()));
   assert.equal((await getDoc(doc(student, submission))).data().response, 'A supported conclusion');
   assert.ok((await getDocs(collection(teacher, published + '/submissions'))).size > 0);

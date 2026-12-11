@@ -14,11 +14,13 @@ Všechny cesty v tabulce začínají `institutions/{orgId}`.
 | `classes/{classId}/assignments/{assignmentId}` | `title`, `instructions`, `lessonId`, `published` | Správce nebo vyučující připravuje a publikuje zadání. Student čte zveřejněné úlohy ve své třídě. |
 | `classes/{classId}/assignments/{assignmentId}/submissions/{uid}` | `response`, `submittedAt` | Zařazený student může ve zveřejněné úloze číst svou odpověď a jednou ji odevzdat. Správce a vyučující třídy čtou odevzdané práce. |
 
-`uid` musí být skutečné UID z příslušného projektu Auth. Správce může přiřadit roli `admin`, `teacher` nebo `student`. Studentské `classIds` obsahuje nejvýše 100 ID tříd v dané instituci. Při zrušení členství rozhodují o přístupu už následující požadavky na server. Dříve stažený obsah může zůstat na zařízení.
+`uid` musí být skutečné UID z příslušného projektu Auth. Správce může přiřadit roli `admin`, `teacher` nebo `student`. Studentské `classIds` obsahuje nejvýše 100 ID tříd v dané instituci. Pro připojení existujícího účtu se uživatel nejdřív přihlásí do testovacího prostředí. První přihlášení vytvoří potvrzení vlastnictví UID v `institution_accounts/{uid}`. Uživatel předá své UID správci, který zadá jeho zobrazované jméno a vybere roli učitele nebo studenta. Samotné potvrzení nedává přístup k žádné instituci. Při zrušení členství rozhodují o přístupu už následující požadavky na server. Dříve stažený obsah může zůstat na zařízení.
 
 Učitel načítá své třídy s podmínkou `where('teacherId', '==', uid)`. Student čte třídy po jednotlivých ID z členství. Pro seznam zadání musí studentský dotaz obsahovat `where('published', '==', true)`. Odstranění třídy nebo zadání není dostupné prostřednictvím klientských pravidel. Zadání lze upravovat do chvíle zveřejnění. Pro změnu již zveřejněných pokynů musí vyučující vytvořit nové zadání.
 
-Odpověď je řetězec o délce 1–16 000 znaků. Čas odevzdání nastavuje server přes `serverTimestamp()`. Výsledek vypočítaný v prohlížeči slouží pro formativní zpětnou vazbu. Pro závazné hodnocení by vyhodnocení muselo proběhnout na důvěryhodném serveru. Do dokumentu zveřejněného zadání patří jen obsah určený všem zařazeným studentům.
+Správce při založení třídy vybere jejího vyučujícího. Jediná transakce vytvoří třídu a koncept lekce. U existujícího kódu třídy aplikace zachová stávající data. V přehledu odkazů může správce otevřít konkrétní zadání a předat jeho adresu vyučujícímu či studentům.
+
+Odpověď je řetězec o délce 1–16 000 znaků. Volitelný údaj `studentDisplayName` musí přesně odpovídat jménu v členském profilu v okamžiku odevzdání. Čas odevzdání nastavuje server přes `serverTimestamp()`. Výsledek vypočítaný v prohlížeči slouží pro formativní zpětnou vazbu. Pro závazné hodnocení by vyhodnocení muselo proběhnout na důvěryhodném serveru. Do dokumentu zveřejněného zadání patří jen obsah určený všem zařazeným studentům.
 
 ## Ověření pravidel
 

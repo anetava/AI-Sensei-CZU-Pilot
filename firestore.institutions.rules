@@ -7,6 +7,14 @@ service cloud.firestore {
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
+    // A one-time sign-in receipt proves that an existing Auth user owns this UID.
+    // It contains no personal fields, roles or organization links.
+    match /institution_accounts/{uid} {
+      allow get: if isOwner(uid);
+      allow create: if isOwner(uid) && request.resource.data.keys().hasOnly(['registered'])
+        && request.resource.data.registered == true;
+    }
+
     // ANTE memberships are provisioned per institution. Global AI Sensei roles
     // grant no access here. The first admin must be created by a trusted server.
     match /institutions/{orgId} {
@@ -47,7 +55,9 @@ service cloud.firestore {
         }
         allow get: if (isOwner(uid) && isMember()) || admin();
         allow list: if admin();
-        allow create, update: if admin() && validMember()
+        allow create: if admin() && validMember()
+          && exists(/databases/$(database)/documents/institution_accounts/$(uid));
+        allow update: if admin() && validMember()
           && (uid != request.auth.uid || request.resource.data.role == 'admin');
         allow delete: if admin() && uid != request.auth.uid;
       }
@@ -85,14 +95,15 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/institutions/$(orgId)/classes/$(classId)/assignments/$(assignmentId)).data.published == true;
           }
           allow read: if managesWork() || (enrolled(classId) && resource.data.published == true);
-          allow create: if managesWork() && exists(classPath()) && validAssignment();
+          allow create: if managesWork() && getAfter(classPath()).data.teacherId is string && validAssignment();
           allow update: if managesWork() && validAssignment()
             && (resource.data.published == false || request.resource.data == resource.data);
 
           match /submissions/{uid} {
             function validSubmission() {
               let data = request.resource.data;
-              return data.keys().hasOnly(['response','submittedAt'])
+              return data.keys().hasOnly(['response','submittedAt','studentDisplayName'])
+                && (!('studentDisplayName' in data) || data.studentDisplayName == member().displayName)
                 && textField(data.response, 16000) && data.submittedAt == request.time;
             }
             allow get: if managesWork() || (isOwner(uid) && openToStudent());
