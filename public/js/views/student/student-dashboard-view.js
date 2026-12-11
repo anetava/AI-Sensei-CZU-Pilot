@@ -1,19 +1,10 @@
-import { db, auth, functions } from '../../firebase-init.js';
+import { auth, functions } from '../../firebase-init.js';
 import '../../components/guide-bot.js';
-import {
-    collection,
-    query,
-    where,
-    doc,
-    onSnapshot,
-    orderBy,
-    limit,
-    getDocs
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { watchStudentLessons } from '../../services/student-lesson-feed.js';
 import { signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { showToast, getCollectionPath } from '../../utils/utils.js';
+import { showToast } from '../../utils/utils.js';
 import { translationService } from '../../utils/translation-service.js';
 import { permissionService } from '../../utils/permission-service.js';
 import { Localized } from '../../utils/localization-mixin.js';
@@ -54,9 +45,7 @@ class StudentDashboard extends Localized(LitElement) {
         this.joinCode = '';
         this.joinError = '';
         this.isJoining = false;
-        this._unsubStudent = null;
         this._unsubLesson = null;
-        this._unsubSafeStudent = null;
         this._boundHandleHashChange = this._handleHashChange.bind(this);
     }
 
@@ -66,7 +55,7 @@ class StudentDashboard extends Localized(LitElement) {
 
     connectedCallback() {
         super.connectedCallback();
-        this._initData();
+        if (this.hasUpdated) this._initData();
         window.addEventListener('hashchange', this._boundHandleHashChange);
         // Handle initial hash
         setTimeout(() => this._handleHashChange(), 0);
@@ -74,9 +63,7 @@ class StudentDashboard extends Localized(LitElement) {
 
     disconnectedCallback() {
         super.disconnectedCallback();
-        if (this._unsubStudent) this._unsubStudent();
         if (this._unsubLesson) this._unsubLesson();
-        if (this._unsubSafeStudent) this._unsubSafeStudent();
         permissionService.dispose();
         window.removeEventListener('hashchange', this._boundHandleHashChange);
     }
@@ -113,93 +100,23 @@ class StudentDashboard extends Localized(LitElement) {
     }
 
     updated(changedProperties) {
-        if (changedProperties.has('user') && this.user) {
+        if (changedProperties.has('user')) {
             this._initData();
         }
     }
 
-    async _initData() {
-        if (!this.user) return;
-
-        // Init sync service
+    _initData() {
+        this._unsubLesson?.();
+        this.studentData = null;
+        this.lastLesson = null;
+        if (!this.user || !this.isConnected) return;
         permissionService.init(this.user);
-
-        // Wait for permission sync to complete before setting up listeners that depend on it
-        await permissionService.ready();
-
-        // 1. Fetch student data (streak, groups)
-        if (this._unsubStudent) this._unsubStudent();
-
-        // Standard Mode: Listen to users/students profile
-        // ARCHITECT UPDATE: Reading from 'users' as the single source of truth (aligned with backend dual-write)
-        const usersPath = getCollectionPath('users');
-        try {
-            this._unsubStudent = onSnapshot(doc(db, usersPath, this.user.uid), (docSnap) => {
-                if (docSnap.exists()) {
-                    this.studentData = docSnap.data();
-                }
-            }, (error) => {
-                console.error("Error fetching student data:", error);
-            });
-
-            // 2. Listen to SAFE permissions source (students collection) for querying
-            // This prevents "Insufficient Permissions" errors by ensuring the query matches the security rule source
-            if (this._unsubSafeStudent) this._unsubSafeStudent();
-            const studentsPath = getCollectionPath('students');
-
-            this._unsubSafeStudent = onSnapshot(doc(db, studentsPath, this.user.uid), (docSnap) => {
-                if (docSnap.exists() && docSnap.data().memberOfGroups) {
-                     this._fetchLastLesson(docSnap.data().memberOfGroups);
-                } else {
-                     this.lastLesson = null;
-                }
-            }, (error) => {
-                // Ignore permission errors on 'students' read if it doesn't exist yet
-                console.warn("Could not read safe student profile (sync pending?):", error);
-            });
-
-        } catch (e) {
-            console.error("Error setting up student listener:", e);
-        }
-    }
-
-    _fetchLastLesson(groups) {
-        if (!groups || groups.length === 0) {
-            this.lastLesson = null;
-            return;
-        }
-
-        // 2. Fetch most recent active lesson
-        // Firestore 'array-contains-any' query limit is 10.
-        if (groups.length > 10) groups = groups.slice(0, 10);
-
-        try {
-            const lessonsPath = getCollectionPath('lessons');
-            const q = query(
-                collection(db, lessonsPath),
-                where('assignedToGroups', 'array-contains-any', groups),
-                where('isPublished', '==', true),
-                orderBy('createdAt', 'desc'),
-                limit(1)
-            );
-
-            if (this._unsubLesson) this._unsubLesson();
-            this._unsubLesson = onSnapshot(q, (snapshot) => {
-                console.log("[STUDENT CONSOLE] Last Lesson Query Snapshot Size:", snapshot.size);
-                if (!snapshot.empty) {
-                    const doc = snapshot.docs[0];
-                    this.lastLesson = { id: doc.id, ...doc.data() };
-                } else {
-                    this.lastLesson = null;
-                }
-            }, (error) => {
-                console.error("Error fetching last lesson:", error);
-                // Fallback if index missing or other error
-                this.lastLesson = null;
-            });
-        } catch (e) {
-            console.error("Query creation failed", e);
-        }
+        this._unsubLesson = watchStudentLessons(this.user.uid, {
+            profile: data => { this.studentData = data; },
+            reset: () => { this.lastLesson = null; },
+            ready: lessons => { this.lastLesson = lessons[0] || null; },
+            error: err => { this.lastLesson = null; console.warn('Could not load student lessons', err); }
+        });
     }
 
     render() {
@@ -549,7 +466,7 @@ class StudentDashboard extends Localized(LitElement) {
                                     </span>
                                     <span class="text-xs text-slate-400 font-medium flex items-center gap-1">
                                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                                        ${new Date(this.lastLesson.createdAt?.seconds ? this.lastLesson.createdAt.toDate() : new Date()).toLocaleDateString('cs-CZ')}
+                                        ${this.lastLesson.createdAt ? new Date(this.lastLesson.createdAt).toLocaleDateString('cs-CZ') : '—'}
                                     </span>
                                 </div>
                                 <h3 class="text-2xl font-bold text-slate-900 mb-2 group-hover:text-indigo-600 transition-colors">${this.lastLesson.title}</h3>
