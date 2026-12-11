@@ -4,8 +4,9 @@ import { collection, doc, setDoc, updateDoc } from "https://www.gstatic.com/fire
 import { functions, db, auth } from '../../firebase-init.js';
 import { translationService } from '../../utils/translation-service.js';
 import { showToast } from '../../utils/utils.js';
+import { Localized } from '../../utils/localization-mixin.js';
 
-export class ProjectEditor extends LitElement {
+export class ProjectEditor extends Localized(LitElement) {
     static properties = {
         lesson: { type: Object },
         _topic: { state: true },
@@ -45,7 +46,7 @@ export class ProjectEditor extends LitElement {
 
     async _handleGenerate() {
         if (!this._topic) {
-            showToast("Please enter a project topic/goal.", true);
+            showToast(this.t('project_editor.topic_required'), 'error');
             return;
         }
 
@@ -60,10 +61,10 @@ export class ProjectEditor extends LitElement {
 
             console.log("Project Editor received:", result.data);
             this._projectData = result.data;
-            showToast("Project scaffolding generated!");
+            showToast(this.t('project_editor.generated'), 'success');
         } catch (error) {
             console.error("Generation failed:", error);
-            showToast("Failed to generate project. Please try again.", true);
+            showToast(this.t('project_editor.generation_failed'), 'error');
         } finally {
             this._isGenerating = false;
         }
@@ -71,7 +72,7 @@ export class ProjectEditor extends LitElement {
 
     async _handleTriggerCrisis() {
         if (!this.lesson || !this.lesson.id) return;
-        if (!confirm("Are you sure you want to inject a CRISIS event? This will disrupt all students working on this project.")) return;
+        if (!confirm(this.t('project_editor.confirm_crisis'))) return;
 
         this._isTriggeringCrisis = true;
         try {
@@ -79,10 +80,10 @@ export class ProjectEditor extends LitElement {
             await triggerFunc({
                 lessonId: this.lesson.id
             });
-            showToast("Crisis Injected! 🚨");
+            showToast(this.t('project_editor.crisis_started'), 'success');
         } catch (error) {
             console.error("Crisis injection failed:", error);
-            showToast("Failed to trigger crisis.", true);
+            showToast(this.t('project_editor.crisis_failed'), 'error');
         } finally {
             this._isTriggeringCrisis = false;
         }
@@ -91,7 +92,7 @@ export class ProjectEditor extends LitElement {
     async _handleSave() {
         if (!this._projectData) return;
         if (!this._topic) {
-            showToast("Please enter a title.", true);
+            showToast(this.t('project_editor.title_required'), 'error');
             return;
         }
 
@@ -117,20 +118,20 @@ export class ProjectEditor extends LitElement {
 
             if (this.lesson && this.lesson.id) {
                 await updateDoc(doc(db, 'lessons', this.lesson.id), lessonData);
-                showToast("Project saved.");
+                showToast(this.t('project_editor.saved'), 'success');
             } else {
                 lessonData.createdAt = new Date().toISOString();
                 lessonData.status = 'draft';
                 const docRef = doc(collection(db, 'lessons'));
                 await setDoc(docRef, lessonData);
                 this.lesson = { id: docRef.id, ...lessonData }; // Update local state
-                showToast("New project created.");
+                showToast(this.t('project_editor.created'), 'success');
             }
 
             // Navigate back or refresh? For now stay here.
         } catch (error) {
             console.error("Save failed:", error);
-            showToast("Failed to save project.", true);
+            showToast(this.t('project_editor.save_failed'), 'error');
         } finally {
             this._isSaving = false;
         }
@@ -168,12 +169,12 @@ export class ProjectEditor extends LitElement {
                 <!-- Header -->
                 <div class="px-8 py-6 flex justify-between items-center border-b border-slate-200 bg-white z-10" data-tour="project-header">
                     <div class="flex items-center gap-4">
-                        <button @click="${this._handleBack}" class="p-2 -ml-2 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-full transition-colors">
+                        <button aria-label="${this.t('common.back')}" @click="${this._handleBack}" class="p-2 -ml-2 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-full transition-colors">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                         </button>
                         <div>
-                            <h1 class="text-2xl font-bold text-slate-800">New Project Scaffolding</h1>
-                            <p class="text-slate-500 text-sm">Design Project-Based Learning Experience</p>
+                            <h1 class="text-2xl font-bold text-slate-800">${this.t('project_editor.title')}</h1>
+                            <p class="text-slate-500 text-sm">${this.t('project_editor.description')}</p>
                         </div>
                     </div>
                     <div class="flex items-center gap-4">
@@ -181,14 +182,14 @@ export class ProjectEditor extends LitElement {
                             <button @click="${this._handleTriggerCrisis}" ?disabled="${this._isTriggeringCrisis}"
                                 class="px-6 py-2 bg-red-600 text-white font-bold rounded-xl hover:bg-red-700 transition-colors flex items-center gap-2 disabled:opacity-50 shadow-lg shadow-red-200">
                                 ${this._isTriggeringCrisis ? html`<div class="spinner w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>` : '⚡'}
-                                Inject Crisis
+                                ${this.t('project_editor.start_crisis')}
                             </button>
                         ` : nothing}
 
                         ${this._projectData ? html`
                             <button data-tour="project-save-btn" @click="${this._handleSave}" ?disabled="${this._isSaving}" class="px-6 py-2 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 transition-colors flex items-center gap-2 disabled:opacity-50">
                                 ${this._isSaving ? html`<div class="spinner w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>` : '💾'}
-                                Save Project
+                                ${this.t('project_editor.save')}
                             </button>
                         ` : nothing}
                     </div>
@@ -213,34 +214,34 @@ export class ProjectEditor extends LitElement {
                     <div class="absolute bottom-0 left-0 -ml-16 -mb-16 w-64 h-64 bg-purple-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
                     <div class="relative z-10 space-y-6">
-                        <h2 class="text-2xl font-bold text-slate-800">Project Parameters</h2>
+                        <h2 class="text-2xl font-bold text-slate-800">${this.t('project_editor.settings')}</h2>
 
                         <div>
-                            <label class="block text-sm font-bold text-slate-700 mb-2">Project Topic / Goal</label>
+                            <label class="block text-sm font-bold text-slate-700 mb-2">${this.t('project_editor.topic')}</label>
                             <input type="text" .value="${this._topic}" @input="${e => this._topic = e.target.value}"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 transition-all text-lg"
-                                placeholder="e.g., Sustainable City Design">
+                                placeholder="${this.t('project_editor.topic_example')}">
                         </div>
 
                         <div class="grid grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-2">Duration</label>
+                                <label class="block text-sm font-bold text-slate-700 mb-2">${this.t('project_editor.duration')}</label>
                                 <select .value="${this._duration}" @change="${e => this._duration = e.target.value}"
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 transition-all">
-                                    <option value="1 week">1 Week</option>
-                                    <option value="2 weeks">2 Weeks</option>
-                                    <option value="4 weeks">4 Weeks</option>
-                                    <option value="8 weeks">8 Weeks</option>
-                                    <option value="1 semester">1 Semester</option>
+                                    <option value="1 week">${this.t('project_editor.week_1')}</option>
+                                    <option value="2 weeks">${this.t('project_editor.week_2')}</option>
+                                    <option value="4 weeks">${this.t('project_editor.week_4')}</option>
+                                    <option value="8 weeks">${this.t('project_editor.week_8')}</option>
+                                    <option value="1 semester">${this.t('project_editor.semester')}</option>
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-2">Complexity</label>
+                                <label class="block text-sm font-bold text-slate-700 mb-2">${this.t('project_editor.complexity')}</label>
                                 <select .value="${this._complexity}" @change="${e => this._complexity = e.target.value}"
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 transition-all">
-                                    <option value="Beginner">Beginner</option>
-                                    <option value="Intermediate">Intermediate</option>
-                                    <option value="Advanced">Advanced</option>
+                                    <option value="Beginner">${this.t('project_editor.beginner')}</option>
+                                    <option value="Intermediate">${this.t('project_editor.intermediate')}</option>
+                                    <option value="Advanced">${this.t('project_editor.advanced')}</option>
                                 </select>
                             </div>
                         </div>
@@ -249,9 +250,9 @@ export class ProjectEditor extends LitElement {
                             class="w-full py-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold rounded-xl shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all flex justify-center items-center gap-2">
                             ${this._isGenerating ? html`
                                 <div class="spinner w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                                Generating Scaffolding...
+                                ${this.t('project_editor.generating')}
                             ` : html`
-                                <span>✨</span> Generate Project Structure
+                                <span>✨</span> ${this.t('project_editor.generate')}
                             `}
                         </button>
                     </div>
@@ -267,7 +268,7 @@ export class ProjectEditor extends LitElement {
                 <!-- Roles Section -->
                 <div>
                     <h3 class="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <span class="p-2 bg-indigo-100 text-indigo-700 rounded-lg">🎭</span> Student Roles
+                        <span class="p-2 bg-indigo-100 text-indigo-700 rounded-lg">🎭</span> ${this.t('project_editor.roles')}
                     </h3>
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                         ${this._projectData.roles.map((role, idx) => html`
@@ -277,10 +278,10 @@ export class ProjectEditor extends LitElement {
 
                                 <textarea .value="${role.description}" @change="${e => this._updateRole(idx, 'description', e.target.value)}"
                                     class="w-full bg-transparent text-sm text-slate-600 resize-none border-none focus:ring-0 p-0 h-20 mb-3"
-                                    placeholder="Role description..."></textarea>
+                                    placeholder="${this.t('project_editor.role_description')}"></textarea>
 
                                 <div class="text-xs text-slate-500">
-                                    <strong>Skills:</strong>
+                                    <strong>${this.t('project_editor.skills')}</strong>
                                     <input type="text" .value="${role.skills ? role.skills.join(', ') : ''}" @change="${e => this._updateRole(idx, 'skills', e.target.value)}"
                                         class="w-full bg-transparent border-b border-slate-200 focus:border-indigo-500 focus:outline-none mt-1" />
                                 </div>
@@ -292,7 +293,7 @@ export class ProjectEditor extends LitElement {
                 <!-- Timeline Section -->
                 <div>
                     <h3 class="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <span class="p-2 bg-emerald-100 text-emerald-700 rounded-lg">📅</span> Project Timeline
+                        <span class="p-2 bg-emerald-100 text-emerald-700 rounded-lg">📅</span> ${this.t('project_editor.timeline')}
                     </h3>
                     <div class="space-y-6 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-slate-300 before:to-transparent">
                         ${this._projectData.milestones.map((milestone, idx) => html`
@@ -310,7 +311,7 @@ export class ProjectEditor extends LitElement {
                                     <p class="text-slate-500 text-sm mb-4">${milestone.description}</p>
 
                                     <div class="border-t border-slate-100 pt-3">
-                                        <h4 class="text-xs font-bold uppercase text-slate-400 mb-2">Tasks per Role</h4>
+                                        <h4 class="text-xs font-bold uppercase text-slate-400 mb-2">${this.t('project_editor.tasks')}</h4>
                                         <div class="space-y-2">
                                             ${this._projectData.roles.map(role => {
                                                 const tasks = this._projectData.role_tasks[milestone.id]?.[role.id] || [];

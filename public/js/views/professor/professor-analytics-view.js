@@ -66,7 +66,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
             this._analyticsData = await this._dataService.getAdvancedAnalytics();
         } catch (e) {
             console.error("Error loading analytics:", e);
-            this._error = "Nepodařilo se načíst data.";
+            this._error = this.t('research.load_failed');
         } finally {
             this._isLoading = false;
         }
@@ -133,14 +133,14 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
             for (let i = 13; i >= 0; i--) {
                 const d = new Date();
                 d.setDate(d.getDate() - i);
-                activityLabels.push(d.toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' }));
+                activityLabels.push(d.toLocaleDateString(this._currentLang, { day: 'numeric', month: 'numeric' }));
             }
             this._activityChart = new Chart(ctxActivity, {
                 type: 'bar',
                 data: {
                     labels: activityLabels,
                     datasets: [{
-                        label: 'Interakce',
+                        label: this.t('research.interactions'),
                         data: this._analyticsData.charts.activity,
                         backgroundColor: '#6366f1',
                         borderRadius: 4,
@@ -160,7 +160,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                 data: {
                     labels: ['A', 'B', 'C', 'D', 'F'],
                     datasets: [{
-                        label: 'Počet studentů',
+                        label: this.t('research.student_count'),
                         data: this._analyticsData.charts.grades,
                         backgroundColor: ['#22c55e', '#84cc16', '#eab308', '#f97316', '#ef4444'],
                         borderRadius: 4
@@ -188,7 +188,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                 data: {
                     labels: labels,
                     datasets: [{
-                        label: 'Míra neúspěchu (%)',
+                        label: this.t('research.failure_rate'),
                         data: values,
                         backgroundColor: values.map(v => v > 50 ? '#ef4444' : '#eab308'),
                         borderRadius: 4
@@ -211,11 +211,11 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
         try {
             const func = httpsCallable(functions, 'generateClassReport');
             await func({ classId: this._selectedClassId });
-            showToast("Report byl úspěšně vygenerován.", false);
+            showToast(this.t('research.report_ready'), 'success');
             // Snapshot listener will update UI
         } catch (e) {
             console.error("Report gen failed:", e);
-            showToast("Generování selhalo: " + e.message, true);
+            showToast(this.t('research.report_failed'), 'error');
         } finally {
             this._generatingReport = false;
         }
@@ -236,11 +236,11 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
-                showToast("Export stažen.", false);
+                showToast(this.t('research.export_ready'), 'success');
             }
         } catch (e) {
             console.error("Export failed:", e);
-            showToast("Export selhal: " + e.message, true);
+            showToast(this.t('research.export_failed'), 'error');
         } finally {
             this._exporting = false;
         }
@@ -286,10 +286,10 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                 <header class="bg-white p-6 md:px-8 md:py-6 border-b border-slate-200 flex-shrink-0">
                     <div class="max-w-7xl mx-auto w-full flex justify-between items-end">
                         <div>
-                            <h1 class="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">Přehled a Analytika</h1>
-                            <p class="text-slate-500 mt-1 font-medium text-sm">Expertní pohled na výkonnost vašich tříd.</p>
+                            <h1 class="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">${this.t('research.overview')}</h1>
+                            <p class="text-slate-500 mt-1 font-medium text-sm">${this.t('research.overview_desc')}</p>
                         </div>
-                        <button @click="${() => this._fetchData()}" class="p-2 text-slate-400 hover:text-indigo-600 bg-slate-50 rounded-lg">🔄</button>
+                        <button aria-label="${this.t('common.reload')}" @click="${() => this._fetchData()}" class="p-2 text-slate-400 hover:text-indigo-600 bg-slate-50 rounded-lg">🔄</button>
                     </div>
                 </header>
 
@@ -298,20 +298,20 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
 
                         <!-- GLOBAL METRICS -->
                         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                            ${this._renderMetricCard('Celkový Dosah', metrics.totalReach.value, metrics.totalReach.trend, metrics.totalReach.explanation)}
-                            ${this._renderMetricCard('Skóre Zapojení', metrics.engagementScore.value, metrics.engagementScore.trend, metrics.engagementScore.explanation)}
-                            ${this._renderMetricCard('Znalostní Úroveň', metrics.knowledgeMastery.value, metrics.knowledgeMastery.trend, metrics.knowledgeMastery.explanation)}
-                            ${this._renderMetricCard('Rychlost Výuky', metrics.contentVelocity.value, metrics.contentVelocity.trend, metrics.contentVelocity.explanation)}
+                            ${this._renderMetricCard(this.t('research.reach'), metrics.totalReach.value, metrics.totalReach.trend, metrics.totalReach.explanation)}
+                            ${this._renderMetricCard(this.t('research.engagement'), metrics.engagementScore.value, metrics.engagementScore.trend, metrics.engagementScore.explanation)}
+                            ${this._renderMetricCard(this.t('research.mastery'), metrics.knowledgeMastery.value, metrics.knowledgeMastery.trend, metrics.knowledgeMastery.explanation)}
+                            ${this._renderMetricCard(this.t('research.submissions'), metrics.contentVelocity.value, metrics.contentVelocity.trend, metrics.contentVelocity.explanation)}
                         </div>
 
                         <!-- GLOBAL CHARTS -->
                         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 h-80">
                             <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 lg:col-span-2 flex flex-col">
-                                <h3 class="text-lg font-bold text-slate-800 mb-4">Globální Aktivita</h3>
+                                <h3 class="text-lg font-bold text-slate-800 mb-4">${this.t('research.global_activity')}</h3>
                                 <div class="flex-grow relative w-full h-full min-h-0"><canvas id="activityChart"></canvas></div>
                             </div>
                             <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col">
-                                <h3 class="text-lg font-bold text-slate-800 mb-4">Rozložení Známek</h3>
+                                <h3 class="text-lg font-bold text-slate-800 mb-4">${this.t('research.grade_distribution')}</h3>
                                 <div class="flex-grow relative w-full h-full min-h-0"><canvas id="gradesChart"></canvas></div>
                             </div>
                         </div>
@@ -363,7 +363,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                                             </div>
                                             ${this._classReport ? html`
                                                 <div class="mt-4 text-xs text-slate-500 text-center">
-                                                    ${this.t('research.last_generated')} ${this._classReport.generatedAt?.toDate ? this._classReport.generatedAt.toDate().toLocaleString() : 'N/A'}
+                                                    ${this.t('research.last_generated')} ${this._classReport.generatedAt?.toDate ? this._classReport.generatedAt.toDate().toLocaleString(this._currentLang) : '—'}
                                                 </div>
                                             ` : nothing}
                                         </div>
@@ -385,10 +385,10 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
 
                                     <!-- Charts -->
                                     <div class="lg:col-span-2 bg-slate-800/50 p-6 rounded-2xl border border-slate-700 flex flex-col">
-                                        <h3 class="font-bold text-lg mb-2">Knowledge Heatmap (Topic Failure Rate)</h3>
+                                        <h3 class="font-bold text-lg mb-2">${this.t('research.topic_failure')}</h3>
                                         ${this._classReport
                                             ? html`<div class="flex-grow relative h-64"><canvas id="knowledgeChart"></canvas></div>`
-                                            : html`<div class="flex-grow flex items-center justify-center text-slate-500 italic">Report nebyl vygenerován.</div>`
+                                            : html`<div class="flex-grow flex items-center justify-center text-slate-500 italic">${this.t('research.report_empty')}</div>`
                                         }
                                     </div>
                                 </div>

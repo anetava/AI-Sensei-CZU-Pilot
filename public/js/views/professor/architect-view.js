@@ -37,7 +37,7 @@ export class ArchitectView extends Localized(BaseView) {
         if (!file) return;
 
         if (file.type !== 'application/pdf') {
-            alert(this.t('common.error') + ': ' + (this.t('editor.pdf_only') || 'PDF only'));
+            alert(this.t('editor.pdf_only'));
             return;
         }
 
@@ -59,7 +59,7 @@ export class ArchitectView extends Localized(BaseView) {
             this._showToast(this.t('common.success'), 'success');
         } catch (error) {
             console.error('Architect Upload Error:', error);
-            this._showToast(this.t('common.error') + ': ' + error.message, 'error');
+            this._showToast(this.t('common.upload_error'), 'error');
         } finally {
             this._isUploading = false;
             this._statusMessage = '';
@@ -129,7 +129,7 @@ export class ArchitectView extends Localized(BaseView) {
                 return node;
             });
 
-            this._showToast(`Aktualizováno! Pokryto ${coveredNodeIds.length} témat.`, 'success');
+            this._showToast(this.t('architect.covered', { count: coveredNodeIds.length }), 'success');
             this._showInsightInput = false;
             this._insightText = '';
 
@@ -139,7 +139,7 @@ export class ArchitectView extends Localized(BaseView) {
 
         } catch (error) {
             console.error('Mapping Error:', error);
-            this._showToast('Chyba při aktualizaci: ' + error.message, 'error');
+            this._showToast(this.t('architect.update_failed'), 'error');
         } finally {
             this._isMapping = false;
         }
@@ -248,17 +248,17 @@ export class ArchitectView extends Localized(BaseView) {
     }
 
     _getEqfDescription(level) {
-        const levels = {
-            1: "basic general knowledge.",
-            2: "basic factual knowledge of a field of work or study.",
-            3: "knowledge of facts, principles, processes and general concepts.",
-            4: "factual and theoretical knowledge in broad contexts.",
-            5: "comprehensive, specialised, factual and theoretical knowledge.",
-            6: "advanced knowledge of a field of work or study.",
-            7: "highly specialised knowledge, some of which is at the forefront of knowledge.",
-            8: "knowledge at the most advanced frontier of a field of work or study."
+        const descriptions = {
+            1: this.t('architect.eqf.basic'),
+            2: this.t('architect.eqf.facts'),
+            3: this.t('architect.eqf.principles'),
+            4: this.t('architect.eqf.theory'),
+            5: this.t('architect.eqf.specialised'),
+            6: this.t('architect.eqf.advanced'),
+            7: this.t('architect.eqf.frontier'),
+            8: this.t('architect.eqf.research')
         };
-        return levels[level] || "autonomy and responsibility.";
+        return descriptions[level] || this.t('architect.eqf_unknown');
     }
 
     _showToast(message, type = 'info') {
@@ -335,13 +335,13 @@ export class ArchitectView extends Localized(BaseView) {
                                     class="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-md shadow-emerald-200">
                                     ${this._isMapping ? html`
                                         <div class="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                                        <span>Aktualizuji...</span>
+                                        <span>${this.t('architect.updating')}</span>
                                     ` : html`
                                         <span>📈</span>
-                                        <span>Aktualizovat progres</span>
+                                        <span>${this.t('architect.update_progress')}</span>
                                     `}
                                 </button>
-                                <p class="text-xs text-slate-400 mt-2 text-center">Porovná plán s realitou z hodiny.</p>
+                                <p class="text-xs text-slate-400 mt-2 text-center">${this.t('architect.progress_help')}</p>
                              </div>
                         ` : ''}
                     </div>
@@ -358,34 +358,32 @@ export class ArchitectView extends Localized(BaseView) {
                                         <!-- Header -->
                                         <div>
                                             <h3 class="text-lg font-bold text-slate-800 leading-tight">${this._selectedNode.label}</h3>
-                                            <p class="text-xs text-slate-500 mt-1 uppercase tracking-wider font-bold">Competency Node</p>
+                                            <p class="text-xs text-slate-500 mt-1 uppercase tracking-wider font-bold">${this.t('architect.competency')}</p>
                                         </div>
 
                                         <!-- Badges -->
                                         <div class="flex flex-wrap gap-2">
                                             <!-- Bloom Badge -->
                                             <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700">
-                                                <span class="text-xs font-bold">Bloom Lvl ${this._selectedNode.bloomLevel}</span>
+                                                <span class="text-xs font-bold">${this.t('architect.bloom_level')} · ${this._selectedNode.bloomLevel || '—'}</span>
                                             </div>
 
                                             <!-- EQF Badge -->
                                             <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-100 text-emerald-700">
                                                 <span class="text-xs font-bold">
-                                                    ${this._selectedNode.eqfLevel ? `EQF Lvl ${this._selectedNode.eqfLevel}` : 'EQF N/A'}
+                                                    ${this._selectedNode.eqfLevel ? `EQF · ${this._selectedNode.eqfLevel}` : 'EQF · —'}
                                                 </span>
                                             </div>
                                         </div>
 
                                         <p class="text-sm text-slate-600 italic">
-                                            ${this._selectedNode.eqfLevel ?
-                                                `Level ${this._selectedNode.eqfLevel} indicates ${this._getEqfDescription(this._selectedNode.eqfLevel)}`
-                                                : 'Standard Bloom-based competency node.'}
+                                            ${this._getEqfDescription(this._selectedNode.eqfLevel)}
                                         </p>
 
                                         <button
                                             @click=${() => { this._selectedNode = null; this.requestUpdate(); }}
                                             class="text-xs text-slate-400 hover:text-slate-600 underline self-start">
-                                            Close details
+                                            ${this.t('architect.close_details')}
                                         </button>
                                     </div>
                                 </div>
@@ -395,12 +393,12 @@ export class ArchitectView extends Localized(BaseView) {
                             <div class="absolute bottom-4 right-4 bg-white/95 backdrop-blur-sm p-4 rounded-xl shadow border border-slate-100 text-xs z-10">
                                 <h3 class="font-bold mb-2 text-slate-700 uppercase tracking-wider text-[10px]">${this.t('architect.map_legend')}</h3>
                                 <div class="space-y-1.5">
-                                    <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#86efac]"></div> 1. Remember</div>
-                                    <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#4ade80]"></div> 2. Understand</div>
-                                    <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#60a5fa]"></div> 3. Apply</div>
-                                    <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#3b82f6]"></div> 4. Analyze</div>
-                                    <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#fb923c]"></div> 5. Evaluate</div>
-                                    <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#f97316]"></div> 6. Create</div>
+                                    <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#86efac]"></div> 1. ${this.t('architect.bloom.remember')}</div>
+                                    <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#4ade80]"></div> 2. ${this.t('architect.bloom.understand')}</div>
+                                    <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#60a5fa]"></div> 3. ${this.t('architect.bloom.apply')}</div>
+                                    <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#3b82f6]"></div> 4. ${this.t('architect.bloom.analyze')}</div>
+                                    <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#fb923c]"></div> 5. ${this.t('architect.bloom.evaluate')}</div>
+                                    <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#f97316]"></div> 6. ${this.t('architect.bloom.create')}</div>
                                 </div>
                             </div>
                         ` : html`
@@ -419,14 +417,14 @@ export class ArchitectView extends Localized(BaseView) {
                 ${this._showInsightInput ? html`
                     <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
                         <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 animate-in fade-in zoom-in-95 duration-200">
-                            <h3 class="text-xl font-bold text-slate-800 mb-4">Aktualizace progresu</h3>
+                            <h3 class="text-xl font-bold text-slate-800 mb-4">${this.t('architect.update_title')}</h3>
                             <p class="text-slate-600 mb-4 text-sm">
-                                Vložte poznámky z hodiny nebo výstup z "AI Observera". Systém analyzuje, která témata byla probrána.
+                                ${this.t('architect.update_instructions')}
                             </p>
 
                             <textarea
                                 class="w-full h-40 p-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm resize-none mb-6"
-                                placeholder="Např.: Dnes jsme probrali základy Bloomovy taxonomie a vysvětlili si rozdíl mezi..."
+                                placeholder="${this.t('architect.notes_example')}"
                                 .value=${this._insightText}
                                 @input=${e => this._insightText = e.target.value}
                             ></textarea>
@@ -436,14 +434,14 @@ export class ArchitectView extends Localized(BaseView) {
                                     @click=${() => { this._showInsightInput = false; }}
                                     class="px-4 py-2 text-slate-600 font-medium hover:bg-slate-100 rounded-lg transition-colors"
                                 >
-                                    Zrušit
+                                    ${this.t('common.cancel')}
                                 </button>
                                 <button
                                     @click=${this._handleMapInsights}
                                     ?disabled=${!this._insightText.trim() || this._isMapping}
                                     class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg shadow-sm transition-colors disabled:opacity-50"
                                 >
-                                    Vyhodnotit
+                                    ${this.t('architect.evaluate')}
                                 </button>
                             </div>
                         </div>

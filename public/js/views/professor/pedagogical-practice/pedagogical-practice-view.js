@@ -23,18 +23,18 @@ export class PedagogicalPracticeView extends Localized(LitElement) {
             <div data-tour="pedagogical-practice-start" class="h-full flex flex-col">
                 <!-- Header -->
                 <div class="flex-shrink-0 mb-6">
-                    <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight mb-2">Pedagogická praxe</h1>
+                    <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight mb-2">${this.t('teaching_practice.title')}</h1>
                     <p class="text-slate-500">
-                        Komplexní systém pro sledování vašeho pedagogického rozvoje: Náslechy, Výstupy a Reflexe.
+                        ${this.t('teaching_practice.description')}
                     </p>
                 </div>
 
                 <!-- Tabs -->
                 <div class="flex-shrink-0 border-b border-slate-200 mb-6">
-                    <nav class="-mb-px flex space-x-8" aria-label="Tabs">
-                        ${this._renderTab('observations', 'Náslechy (Hospitace)', '🦻')}
-                        ${this._renderTab('microteaching', 'Výstupy (Rozbor)', '👩‍🏫')}
-                        ${this._renderTab('portfolio', 'Reflexe (Portfólio)', '📘')}
+                    <nav class="-mb-px flex space-x-8" aria-label="${this.t('teaching_practice.tab_label')}">
+                        ${this._renderTab('observations', this.t('teaching_practice.observations_tab'), '🦻')}
+                        ${this._renderTab('microteaching', this.t('teaching_practice.teaching_tab'), '👩‍🏫')}
+                        ${this._renderTab('portfolio', this.t('teaching_practice.portfolio_tab'), '📘')}
                     </nav>
                 </div>
 

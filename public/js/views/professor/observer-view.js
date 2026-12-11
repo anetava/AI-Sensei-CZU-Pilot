@@ -1,8 +1,9 @@
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { functions } from "../../firebase-init.js";
+import { Localized } from '../../utils/localization-mixin.js';
 
-export class ObserverView extends LitElement {
+export class ObserverView extends Localized(LitElement) {
     static properties = {
         isRecording: { type: Boolean },
         isProcessing: { type: Boolean },
@@ -59,7 +60,7 @@ export class ObserverView extends LitElement {
 
         } catch (err) {
             console.error("Mic error:", err);
-            this.error = "Nepodařilo se přistoupit k mikrofonu. Povolte prosím přístup.";
+            this.error = this.t('observer.mic_error');
         }
     }
 
@@ -110,7 +111,7 @@ export class ObserverView extends LitElement {
                 this.result = response.data;
             } catch (err) {
                 console.error("Analysis error:", err);
-                this.error = "Chyba při analýze audia: " + err.message;
+                this.error = this.t('observer.analysis_failed');
             } finally {
                 this.isProcessing = false;
             }
@@ -123,8 +124,8 @@ export class ObserverView extends LitElement {
                 <!-- Header -->
                 ${!this.embedded ? html`
                 <div class="text-center space-y-2">
-                    <h1 class="text-3xl font-extrabold text-slate-900">AI Observer</h1>
-                    <p class="text-slate-500">Pedagogický supervizor v reálném čase</p>
+                    <h1 class="text-3xl font-extrabold text-slate-900">${this.t('observer.title')}</h1>
+                    <p class="text-slate-500">${this.t('observer.description')}</p>
                 </div>
                 ` : ''}
 
@@ -136,7 +137,7 @@ export class ObserverView extends LitElement {
                             <div class="w-20 h-20 bg-indigo-100 rounded-full flex items-center justify-center">
                                 <svg class="w-10 h-10 text-indigo-600 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                             </div>
-                            <span class="text-lg font-medium text-slate-700">Analyzuji nahrávku...</span>
+                            <span class="text-lg font-medium text-slate-700">${this.t('observer.processing')}</span>
                         </div>
                     ` : html`
                         <!-- Timer -->
@@ -146,6 +147,7 @@ export class ObserverView extends LitElement {
 
                         <!-- Button -->
                         <button
+                            aria-label="${this.isRecording ? this.t('observer.stop') : this.t('observer.start')}"
                             @click="${this.isRecording ? this._stopRecording : this._startRecording}"
                             class="group relative flex items-center justify-center w-24 h-24 rounded-full transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-offset-2 focus:ring-indigo-500 ${this.isRecording ? 'bg-red-500 hover:bg-red-600 shadow-red-200' : 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200'} shadow-xl"
                         >
@@ -161,7 +163,7 @@ export class ObserverView extends LitElement {
                         </button>
 
                         <div class="text-sm text-slate-500 font-medium uppercase tracking-wide">
-                            ${this.isRecording ? 'Nahrávání...' : 'Připraveno'}
+                            ${this.isRecording ? this.t('observer.recording') : this.t('observer.ready')}
                         </div>
                     `}
 
@@ -190,36 +192,36 @@ export class ObserverView extends LitElement {
                 <!-- Talk Ratio Card -->
                 <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
                     <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <span class="text-xl">🗣️</span> Poměr řeči
+                        <span class="text-xl">🗣️</span> ${this.t('observer.talk_ratio')}
                     </h3>
                     <div class="relative h-8 bg-slate-100 rounded-full overflow-hidden flex font-bold text-xs text-white">
                         <div style="width: ${teacherPct}%" class="bg-indigo-500 flex items-center justify-center transition-all duration-1000">
-                            ${teacherPct > 10 ? `Učitel ${teacherPct}%` : ''}
+                            ${teacherPct > 10 ? `${this.t('observer.teacher')} ${teacherPct} %` : ''}
                         </div>
                         <div style="width: ${studentPct}%" class="bg-emerald-500 flex items-center justify-center transition-all duration-1000">
-                            ${studentPct > 10 ? `Student ${studentPct}%` : ''}
+                            ${studentPct > 10 ? `${this.t('observer.students')} ${studentPct} %` : ''}
                         </div>
                     </div>
                     <div class="flex justify-between mt-2 text-sm text-slate-500">
-                        <span>Učitel: ${teacherPct}%</span>
-                        <span>Studenti: ${studentPct}%</span>
+                        <span>${this.t('observer.teacher')}: ${teacherPct} %</span>
+                        <span>${this.t('observer.students')}: ${studentPct} %</span>
                     </div>
                 </div>
 
                 <!-- Emotional Tone Card -->
                 <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
                     <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <span class="text-xl">🎭</span> Emoční tón
+                        <span class="text-xl">🎭</span> ${this.t('observer.tone')}
                     </h3>
                     <div class="text-2xl font-medium text-indigo-900">
-                        ${emotionalTone || "N/A"}
+                        ${emotionalTone || '—'}
                     </div>
                 </div>
 
                 <!-- Methodology Card -->
                 <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 md:col-span-2">
                     <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <span class="text-xl">🎓</span> Metodika
+                        <span class="text-xl">🎓</span> ${this.t('observer.methods')}
                     </h3>
                     <div class="flex flex-wrap gap-2">
                         ${(methodology || []).map(m => html`
@@ -233,7 +235,7 @@ export class ObserverView extends LitElement {
                 <!-- Suggestions Card -->
                 <div class="bg-gradient-to-br from-indigo-50 to-white p-6 rounded-2xl shadow-sm border border-indigo-100 md:col-span-2">
                     <h3 class="text-lg font-bold text-indigo-900 mb-4 flex items-center gap-2">
-                        <span class="text-xl">💡</span> Doporučení AI
+                        <span class="text-xl">💡</span> ${this.t('observer.suggestions')}
                     </h3>
                     <ul class="space-y-3">
                         ${(suggestions || []).map(s => html`

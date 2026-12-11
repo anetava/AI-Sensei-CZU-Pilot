@@ -45,7 +45,7 @@ export class ObservationView extends Localized(LitElement) {
             this._startTimer();
         } catch (e) {
             console.error("Failed to start observation", e);
-            alert("Failed to start observation");
+            alert(this.t('observation.start_failed'));
         }
     }
 
@@ -242,7 +242,7 @@ export class ObservationView extends Localized(LitElement) {
                 <div class="p-6 max-w-5xl mx-auto w-full space-y-6">
                     <!-- Header -->
                     <div class="flex justify-between items-center">
-                        <h2 class="text-2xl font-bold text-slate-800">Detail Náslechu</h2>
+                        <h2 class="text-2xl font-bold text-slate-800">${this.t('observation.detail_title')}</h2>
                         <div class="flex gap-2">
                              <button
                                 @click="${() => this.currentSession = null}"
@@ -316,7 +316,7 @@ export class ObservationView extends Localized(LitElement) {
                                                     <div class="flex-1 min-w-0">
                                                         <div class="flex justify-between items-baseline mb-1">
                                                             <span class="font-medium ${color} truncate">
-                                                                ${this.t(`observation.btn.${event.type}`) || event.type}
+                                                                ${this.t(`observation.btn.${event.type}`, this.t('common.other'))}
                                                             </span>
                                                             <span class="text-xs text-slate-400 font-mono">${time}</span>
                                                         </div>

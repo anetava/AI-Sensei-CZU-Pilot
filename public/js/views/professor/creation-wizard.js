@@ -94,7 +94,7 @@ export class CreationWizard extends Localized(BaseView) {
                 };
             } else if (this.selectedType === 'expedition') {
                 lessonData = {
-                    title: this._expeditionTopic || 'AI Expedition',
+                    title: this._expeditionTopic || this.t('wizard.type.expedition.title'),
                     topic: this._expeditionTopic,
                     type: 'EXPEDITION',
                     contentType: 'project', // Project view is likely used for Expedition
@@ -126,7 +126,7 @@ export class CreationWizard extends Localized(BaseView) {
         } catch (error) {
             console.error("Creation Error:", error);
             this.dispatchEvent(new CustomEvent('toast-message', {
-                detail: { message: this.t('common.error') + ': ' + error.message, type: 'error' },
+                detail: { message: this.t('common.save_failed'), type: 'error' },
                 bubbles: true,
                 composed: true
             }));
@@ -142,7 +142,7 @@ export class CreationWizard extends Localized(BaseView) {
         if (!file) return;
 
         if (file.type !== 'application/pdf') {
-            alert(this.t('common.error') + ': ' + (this.t('editor.pdf_only') || 'PDF only'));
+            alert(this.t('editor.pdf_only'));
             return;
         }
 
@@ -174,7 +174,7 @@ export class CreationWizard extends Localized(BaseView) {
         } catch (error) {
             console.error('Architect Upload Error:', error);
             this.dispatchEvent(new CustomEvent('toast-message', {
-                detail: { message: this.t('common.error') + ': ' + error.message, type: 'error' },
+                detail: { message: this.t('common.upload_error'), type: 'error' },
                 bubbles: true,
                 composed: true
             }));
@@ -442,18 +442,18 @@ export class CreationWizard extends Localized(BaseView) {
                 <div class="flex flex-col gap-6">
                     <!-- Scaffolding -->
                     <div class="bg-slate-50 p-4 rounded-xl border border-slate-100">
-                        <h4 class="font-bold text-slate-700 mb-4 text-sm uppercase tracking-wider">Scaffolding</h4>
+                        <h4 class="font-bold text-slate-700 mb-4 text-sm uppercase tracking-wider">${this.t('wizard.project_settings')}</h4>
                         <div class="grid grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-xs font-medium text-slate-500 mb-1">Duration (min)</label>
+                                <label class="block text-xs font-medium text-slate-500 mb-1">${this.t('wizard.duration_minutes')}</label>
                                 <input type="number" .value="${this._expeditionDuration}" @input="${e => this._expeditionDuration = e.target.value}" class="w-full p-2 rounded-lg border border-slate-200 text-sm">
                             </div>
                             <div>
-                                <label class="block text-xs font-medium text-slate-500 mb-1">Complexity</label>
+                                <label class="block text-xs font-medium text-slate-500 mb-1">${this.t('project_editor.complexity')}</label>
                                 <select .value="${this._expeditionComplexity}" @change="${e => this._expeditionComplexity = e.target.value}" class="w-full p-2 rounded-lg border border-slate-200 text-sm">
-                                    <option value="low">Low</option>
-                                    <option value="medium">Medium</option>
-                                    <option value="high">High</option>
+                                    <option value="low">${this.t('wizard.low')}</option>
+                                    <option value="medium">${this.t('wizard.medium')}</option>
+                                    <option value="high">${this.t('wizard.high')}</option>
                                 </select>
                             </div>
                             <div class="col-span-2">
@@ -516,15 +516,15 @@ export class CreationWizard extends Localized(BaseView) {
                 <h3 class="text-xl font-bold text-slate-800 mb-2">${this.t('wizard.step_3.title')}</h3>
                 <p class="text-slate-500 mb-8">
                     ${this.selectedType === 'standard'
-                        ? `Creating "${this._standardTitle}" (${this.t('wizard.type.standard.title')})`
-                        : `Creating "${this._expeditionTopic}" (${this.t('wizard.type.expedition.title')}) with AI Graph.`
+                        ? this.t('wizard.review_standard', { title: this._standardTitle })
+                        : this.t('wizard.review_expedition', { title: this._expeditionTopic })
                     }
                 </p>
 
                 <div class="bg-blue-50 text-blue-800 p-4 rounded-xl text-sm w-full">
                     ${this.selectedType === 'standard'
-                        ? "Standard module will be created as a draft. You can add content in the editor."
-                        : "AI Expedition will be initialized with the generated Knowledge Graph. You can further refine nodes and scaffolding in the Project Editor."
+                        ? this.t('wizard.review_draft')
+                        : this.t('wizard.review_graph')
                     }
                 </div>
             </div>

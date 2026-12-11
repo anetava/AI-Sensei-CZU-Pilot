@@ -3,8 +3,9 @@ import { ProfessorDataService } from "../../services/professor-data-service.js";
 import { collection, query, where, onSnapshot, orderBy, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db } from "../../firebase-init.js";
 import { SUBMISSION_STATUS, SUBMISSION_OUTCOME } from "../../shared-constants.js";
+import { Localized } from '../../utils/localization-mixin.js';
 
-export class PracticeView extends LitElement {
+export class PracticeView extends Localized(LitElement) {
     static properties = {
         groups: { type: Array },
         selectedGroupId: { type: String },
@@ -203,7 +204,7 @@ export class PracticeView extends LitElement {
         return html`
             <div data-tour="practice-start" class="max-w-7xl mx-auto p-6 space-y-8">
                 <div class="flex flex-col md:flex-row justify-between items-center gap-4">
-                    <h1 data-tour="practice-title" class="text-3xl font-extrabold text-slate-900 tracking-tight">Odborný Výcvik (AI Mistr)</h1>
+                    <h1 data-tour="practice-title" class="text-3xl font-extrabold text-slate-900 tracking-tight">Odborný výcvik (AI mistr)</h1>
                     <div class="relative">
                         <select @change="${e => this._selectGroup(e.target.value)}" class="appearance-none bg-white border border-slate-300 text-slate-700 py-2 px-4 pr-8 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent font-medium">
                             <option value="">Vyberte třídu</option>
@@ -232,6 +233,9 @@ export class PracticeView extends LitElement {
     }
 
     _renderSessionControl() {
+        const saved = this.saveStatus === 'Synced';
+        const saving = this.saveStatus === 'Saving...';
+        const saveLabel = saved ? this.t('common.saved') : saving ? this.t('common.saving') : this.t('teaching_practice.unsaved');
         const inputArea = html`
             <div class="flex gap-3 items-start">
                 <textarea
@@ -251,10 +255,11 @@ export class PracticeView extends LitElement {
                 ` : ''}
             </div>
             <div class="flex justify-between items-center mt-3">
-                 <div class="text-sm font-medium transition-colors flex items-center gap-2 ${this.saveStatus === 'Synced' ? 'text-green-600' : this.saveStatus === 'Saving...' ? 'text-amber-500' : 'text-slate-500'}">
-                    ${this.saveStatus === 'Synced' ? html`<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Uloženo` : this.saveStatus}
+                 <div role="status" class="text-sm font-medium transition-colors flex items-center gap-2 ${saved ? 'text-green-600' : saving ? 'text-amber-500' : 'text-slate-500'}">
+                    ${saved ? html`<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>` : ''}
+                    ${saveLabel}
                  </div>
-                 <button class="text-sm font-medium text-blue-600 hover:text-blue-800 disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1 rounded hover:bg-blue-50 transition-colors" ?disabled="${this.saveStatus === 'Synced' || this.saveStatus === 'Saving...'}" @click="${this._handleManualSave}">Uložit nyní</button>
+                 <button class="text-sm font-medium text-blue-600 hover:text-blue-800 disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1 rounded hover:bg-blue-50 transition-colors" ?disabled="${saved || saving}" @click="${this._handleManualSave}">Uložit nyní</button>
             </div>
         `;
 
