@@ -1,0 +1,106 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    // ANTE memberships are provisioned per institution. Global AI Sensei roles
+    // grant no access here. The first admin must be created by a trusted server.
+    match /institutions/{orgId} {
+      function memberPath(uid) {
+        return /databases/$(database)/documents/institutions/$(orgId)/members/$(uid);
+      }
+      function isMember() {
+        return isSignedIn() && exists(memberPath(request.auth.uid));
+      }
+      function member() {
+        return get(memberPath(request.auth.uid)).data;
+      }
+      function admin() {
+        return isMember() && member().role == 'admin';
+      }
+      function teacher() {
+        return isMember() && member().role == 'teacher';
+      }
+      function enrolled(classId) {
+        return isMember() && member().role == 'student' && classId in member().classIds;
+      }
+      function textField(value, maxLength) {
+        return value is string && value.size() > 0 && value.size() <= maxLength;
+      }
+
+      allow get: if isMember();
+      allow update: if admin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && textField(request.resource.data.name, 160);
+
+      match /members/{uid} {
+        function validMember() {
+          let data = request.resource.data;
+          return data.keys().hasOnly(['role', 'classIds', 'displayName'])
+            && data.role in ['admin', 'teacher', 'student']
+            && data.classIds is list && data.classIds.size() <= 100
+            && textField(data.displayName, 160);
+        }
+        allow get: if (isOwner(uid) && isMember()) || admin();
+        allow list: if admin();
+        allow create, update: if admin() && validMember()
+          && (uid != request.auth.uid || request.resource.data.role == 'admin');
+        allow delete: if admin() && uid != request.auth.uid;
+      }
+
+      match /classes/{classId} {
+        function classPath() {
+          return /databases/$(database)/documents/institutions/$(orgId)/classes/$(classId);
+        }
+        function teachesClass() {
+          return teacher() && get(classPath()).data.teacherId == request.auth.uid;
+        }
+        function managesWork() {
+          return admin() || teachesClass();
+        }
+        function validClass() {
+          let data = request.resource.data;
+          return data.keys().hasOnly(['title','teacherId'])
+            && textField(data.title, 160) && textField(data.teacherId, 128)
+            && get(memberPath(data.teacherId)).data.role in ['admin', 'teacher'];
+        }
+        allow read: if admin() || (teacher() && resource.data.teacherId == request.auth.uid)
+          || enrolled(classId);
+        allow create, update: if admin() && validClass();
+
+        match /assignments/{assignmentId} {
+          function validAssignment() {
+            let data = request.resource.data;
+            return data.keys().hasOnly(['title','instructions','published','lessonId'])
+              && textField(data.title, 160) && data.instructions is string
+              && data.instructions.size() <= 4000 && data.published is bool
+              && textField(data.lessonId, 100);
+          }
+          function openToStudent() {
+            return enrolled(classId)
+              && get(/databases/$(database)/documents/institutions/$(orgId)/classes/$(classId)/assignments/$(assignmentId)).data.published == true;
+          }
+          allow read: if managesWork() || (enrolled(classId) && resource.data.published == true);
+          allow create: if managesWork() && exists(classPath()) && validAssignment();
+          allow update: if managesWork() && validAssignment()
+            && (resource.data.published == false || request.resource.data == resource.data);
+
+          match /submissions/{uid} {
+            function validSubmission() {
+              let data = request.resource.data;
+              return data.keys().hasOnly(['response','submittedAt'])
+                && textField(data.response, 16000) && data.submittedAt == request.time;
+            }
+            allow get: if managesWork() || (isOwner(uid) && openToStudent());
+            allow list: if managesWork();
+            allow create: if isOwner(uid) && openToStudent() && validSubmission();
+          }
+        }
+      }
+    }
+  }
+}
