@@ -2046,18 +2046,22 @@ exports.joinClass = onCall({ region: DEPLOY_REGION, cors: true }, async (request
 });
 
 exports.registerUserWithRole = onCall({ region: DEPLOY_REGION }, async (request: CallableRequest) => {
-    logger.log("registerUserWithRole called", { data: request.data });
-    const { email, password, role, displayName } = request.data;
+    logger.info("Registration requested");
+    const { email, password, role, displayName } = request.data ?? {};
 
     // Validate role
     if (role !== "professor" && role !== "student") {
         throw new HttpsError("invalid-argument", "Role must be either \"professor\" or \"student\".");
     }
-    // Validate email and password
-    if (!email || !password) {
-        throw new HttpsError("invalid-argument", "Email and password are required.");
+    // Public registration is restricted to learner accounts. Existing staff use administrator provisioning.
+    if (role !== "student") {
+        throw new HttpsError("permission-denied", "Účet pedagoga zřizuje správce.");
+    }
+    if (typeof email !== "string" || !email.trim() || typeof password !== "string" || password.length < 6 || (displayName !== undefined && typeof displayName !== "string")) {
+        throw new HttpsError("invalid-argument", "Vyplňte platný e-mail, jméno a heslo.");
     }
 
+    let createdUserId: string | undefined;
     try {
         // 1. Create user
         const userRecord = await getAuth().createUser({
@@ -2066,6 +2070,7 @@ exports.registerUserWithRole = onCall({ region: DEPLOY_REGION }, async (request:
             displayName: displayName || ""
         });
         const userId = userRecord.uid;
+        createdUserId = userId;
 
         // 2. Set custom claim immediately
         await getAuth().setCustomUserClaims(userId, { role: role });
@@ -2082,15 +2087,13 @@ exports.registerUserWithRole = onCall({ region: DEPLOY_REGION }, async (request:
         });
 
         // 4. PRESERVE DUAL-WRITE: If role is 'student', create doc in 'students' collection
-        if (role === "student") {
-            const studentDocRef = db.collection("students").doc(userId);
-            batch.set(studentDocRef, {
-                email: email,
-                role: "student", // Redundant but kept for consistency
-                createdAt: FieldValue.serverTimestamp(),
-                name: displayName || "" // Save name to students collection
-            });
-        }
+        const studentDocRef = db.collection("students").doc(userId);
+        batch.set(studentDocRef, {
+            email: email,
+            role: "student",
+            createdAt: FieldValue.serverTimestamp(),
+            name: displayName || ""
+        });
 
         await batch.commit();
 
@@ -2098,14 +2101,19 @@ exports.registerUserWithRole = onCall({ region: DEPLOY_REGION }, async (request:
         return { success: true, userId: userId };
 
     } catch (error: any) {
-        logger.error("Error in registerUserWithRole:", error);
-        // Forward known auth errors to the client
-        if (error.code && error.code.startsWith("auth/")) {
-            throw new HttpsError("invalid-argument", error.message, { errorCode: error.code });
+        const errorCode = typeof error?.code === "string" ? error.code : "unknown";
+        logger.error("Registration failed", { code: errorCode });
+        if (createdUserId) {
+            try {
+                await getAuth().deleteUser(createdUserId);
+            } catch {
+                logger.error("Registration rollback requires administrator review", { uid: createdUserId });
+            }
         }
-        // Generic error for other issues
-        // Using 'aborted' instead of 'internal' to ensure the message is visible on the client side during debugging
-        throw new HttpsError("aborted", `DEBUG ERROR: ${error.message} (Code: ${error.code})`);
+        if (["auth/email-already-in-use", "auth/weak-password", "auth/invalid-email", "auth/invalid-password"].includes(errorCode)) {
+            throw new HttpsError("invalid-argument", "Účet nelze vytvořit. Zkontrolujte zadané údaje.", { errorCode });
+        }
+        throw new HttpsError("internal", "Registraci se nepodařilo dokončit.");
     }
 });
 
@@ -2151,7 +2159,8 @@ exports.onUserCreate = functions.firestore.document("users/{userId}").onCreate(a
         return;
     }
 
-    const role = data.role || "student"; // Default to 'student' if role is not set
+    // A user document is not an authoritative source of elevated privileges.
+    const role = "student";
     const userId = context.params.userId;
 
     try {
