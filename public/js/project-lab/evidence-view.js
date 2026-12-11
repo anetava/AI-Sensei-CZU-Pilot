@@ -9,11 +9,11 @@ import {
     runTransaction,
     serverTimestamp,
     setDoc,
-    updateDoc,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { auth, db } from '../firebase-init.js';
 import { Localized } from '../utils/localization-mixin.js';
 import { translationService } from '../utils/translation-service.js';
+import { rubricResult } from './revisions.js';
 import { projectText } from './text.mjs';
 
 const input = 'w-full p-3 border border-slate-200 rounded-xl bg-white text-slate-900';
@@ -30,6 +30,7 @@ class ProjectEvidence extends Localized(LitElement) {
         teacher: { type: Boolean },
         initialDraft: { attribute: false },
         rows: { state: true },
+        expanded: { state: true },
         loading: { state: true },
         notice: { state: true },
         busy: { state: true },
@@ -49,6 +50,7 @@ class ProjectEvidence extends Localized(LitElement) {
             this.scope = scope;
             this.unlisten?.();
             this.rows = [];
+            this.expanded = new Set();
             this.loading = true;
             this.notice = '';
             this.busy = false;
@@ -152,7 +154,12 @@ class ProjectEvidence extends Localized(LitElement) {
         this.busy = true;
         this.notice = '';
         try {
-            await updateDoc(doc(db, 'lessons', this.lesson.id, 'projectEvidence', row.id), { review });
+            const ref = doc(db, 'lessons', this.lesson.id, 'projectEvidence', row.id);
+            await runTransaction(db, async tx => {
+                const latest = (await tx.get(ref)).data();
+                if (!latest || latest.roundId || latest.review?.reviewedAt?.toMillis() !== row.review?.reviewedAt?.toMillis()) throw Error('stale');
+                tx.update(ref,{review});
+            });
             if (this.scope === scope) this.notice = l.reviewSaved;
         } catch {
             if (this.scope === scope) this.notice = l.reviewError;
@@ -185,12 +192,17 @@ class ProjectEvidence extends Localized(LitElement) {
     }
     teacherRow(row) {
         const l = this.labels;
-        return html`<details class="border-t border-slate-200 py-3">
+        return html`<details class="border-t border-slate-200 py-3" @toggle=${event => {
+            const expanded = new Set(this.expanded);
+            if (event.currentTarget.open) expanded.add(row.id);
+            else expanded.delete(row.id);
+            this.expanded = expanded;
+        }}>
             <summary class="cursor-pointer font-semibold">
-                ${row.studentName} · ${row.role} · ${row.review ? l.reviewed : l.pending}
+                ${row.studentName} · ${row.role} · ${row.roundId ? l.round + ' ' + row.roundCount : row.review ? l.reviewed : l.pending}
             </summary>
             ${this.readSubmission(row)}
-            <form class="mt-4 space-y-3" @submit=${(event) => this.review(event, row)}>
+            ${row.roundId ? html`<h3 class="font-bold">${l.firstReview}</h3>${rubricResult(l,row.review)}` : html`<form class="mt-4 space-y-3" @submit=${(event) => this.review(event, row)}>
                 <h3 class="font-bold">${l.review}</h3>
                 ${criteria.map(
                     (key, i) =>
@@ -216,7 +228,8 @@ class ProjectEvidence extends Localized(LitElement) {
                     ></textarea>
                 </label>
                 <button class=${button} ?disabled=${this.busy}>${l.reviewSave}</button>
-            </form>
+            </form>`}
+            ${row.review && this.expanded?.has(row.id) ? html`<project-revisions .row=${row} .lessonId=${this.lesson.id} .teacher=${true}></project-revisions>` : nothing}
         </details>`;
     }
     student() {
@@ -225,13 +238,9 @@ class ProjectEvidence extends Localized(LitElement) {
             lab = this.lesson.projectData.lab;
         if (row)
             return html`${this.readSubmission(row)}
-                <h3 class="font-bold">${row.review ? l.review : l.pending}</h3>
-                ${row.review
-                    ? html`<ul>
-                              ${criteria.map((key, i) => html`<li>${l.rubric[i]} · ${l.levels[row.review[key]]}</li>`)}
-                          </ul>
-                          <p class="whitespace-pre-wrap">${row.review.comment}</p>`
-                    : nothing}`;
+                <h3 class="font-bold">${row.roundId ? l.firstReview : row.review ? l.review : l.pending}</h3>
+                ${row.review ? rubricResult(l,row.review) : nothing}
+                ${row.roundId ? html`<project-revisions .row=${row} .lessonId=${this.lesson.id}></project-revisions>` : nothing}`;
         return html`<p>${lab.source}</p>
             <form class="space-y-4" @submit=${(event) => event.preventDefault()}>
                 <label class="block font-semibold"

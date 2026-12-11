@@ -15,6 +15,8 @@ import {
     getDocs,
     setDoc,
     updateDoc,
+    deleteDoc,
+    writeBatch,
     serverTimestamp,
     setLogLevel,
 } from 'firebase/firestore';
@@ -97,4 +99,52 @@ test('only an assigned learner can hand in their evidence and only the owning te
     const queue = query(collection(teacher.db, path, 'projectEvidence'), where('teacherId', '==', teacher.uid));
     assert.equal((await getDocs(queue)).size, 1);
     assert.equal((await getDoc(target(student))).get('review.comment'), review.comment);
+
+    const first = randomUUID(), second = randomUUID();
+    const round = (who,id) => doc(target(who),'revisions',id);
+    const draft = (who,id) => doc(who.db,'students',student.uid,'progress',lessonId,'projectRevisionDrafts',id);
+    const open = (who,id,number) => {
+        const batch = writeBatch(who.db);
+        batch.update(target(who),{roundId:id,roundCount:number});
+        batch.set(round(who,id),{number,instruction:'Porovnejte náklady obou variant.',requestedAt:serverTimestamp()});
+        return batch.commit();
+    };
+    await assert.rejects(updateDoc(target(teacher),{roundId:first,roundCount:1}),denied);
+    await assert.rejects(setDoc(round(teacher,first),{number:1,instruction:'A',requestedAt:serverTimestamp()}),denied);
+    await assert.rejects(open(student,first,1),denied);
+    await assert.rejects(open(otherTeacher,first,1),denied);
+    await assert.rejects(open(teacher,first,2),denied);
+    await open(teacher,first,1);
+    await assert.rejects(open(teacher,second,2),denied);
+    await assert.rejects(updateDoc(target(teacher),{review:{...review,comment:'Přepsat historii'}}),denied);
+    const privateDraft = {version:1,changes:'Doplnil jsem cenu.',defence:'Druhá expedice stojí 900 Kč.'};
+    await setDoc(draft(student,first),privateDraft);
+    await assert.rejects(getDoc(draft(teacher,first)),denied);
+    await assert.rejects(getDoc(draft(peer,first)),denied);
+    await assert.rejects(getDoc(round(peer,first)),denied);
+    await assert.rejects(getDocs(collection(target(otherTeacher),'revisions')),denied);
+    const answer = {changes:privateDraft.changes,defence:privateDraft.defence,submittedAt:serverTimestamp()};
+    await assert.rejects(updateDoc(round(teacher,first),{answer}),denied);
+    await assert.rejects(updateDoc(round(teacher,first),{review}),denied);
+    await assert.rejects(updateDoc(round(peer,first),{answer}),denied);
+    await store.doc('users/'+student.uid).update({memberOfGroups:[]});
+    await assert.rejects(updateDoc(round(student,first),{answer}),denied);
+    await assert.rejects(getDoc(round(student,first)),denied);
+    await store.doc('users/'+student.uid).update({memberOfGroups:[group]});
+    await assert.rejects(updateDoc(round(student,first),{answer:{...answer,changes:''}}),denied);
+    const submit = writeBatch(student.db);
+    submit.update(round(student,first),{answer});
+    submit.delete(draft(student,first));
+    await submit.commit();
+    assert.equal((await getDoc(draft(student,first))).exists(),false);
+    assert.equal((await getDoc(round(teacher,first))).get('answer.defence'),answer.defence);
+    await assert.rejects(setDoc(draft(student,first),privateDraft),denied);
+    await assert.rejects(updateDoc(round(student,first),{answer}),denied);
+    await assert.rejects(updateDoc(round(student,first),{review}),denied);
+    await updateDoc(round(teacher,first),{review});
+    await assert.rejects(updateDoc(round(teacher,first),{review:{...review,defence:2}}),denied);
+    await open(teacher,second,2);
+    await assert.rejects(deleteDoc(round(teacher,first)),denied);
+    assert.equal((await getDocs(collection(target(student),'revisions'))).size,2);
+    assert.equal((await getDoc(target(student))).get('defence'),submission.defence);
 });

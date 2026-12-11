@@ -50,6 +50,22 @@ service cloud.firestore {
       // Povol read/write pre subkolekciu progress pre vlastníka
       match /progress/{lessonId} {
         allow read, write: if isOwner(studentId);
+        match /projectRevisionDrafts/{roundId} {
+          function openRound() {
+            let lesson = get(/databases/$(database)/documents/lessons/$(lessonId)).data;
+            let evidence = /databases/$(database)/documents/lessons/$(lessonId)/projectEvidence/$(studentId);
+            return lesson.isPublished == true && lesson.assignedToGroups.hasAny(
+              get(/databases/$(database)/documents/users/$(studentId)).data.memberOfGroups)
+              && get(evidence).data.roundId == roundId
+              && !('answer' in get(/databases/$(database)/documents/lessons/$(lessonId)/projectEvidence/$(studentId)/revisions/$(roundId)).data);
+          }
+          allow get, delete: if isOwner(studentId) && isStudentRole();
+          allow create, update: if isOwner(studentId) && isStudentRole() && openRound()
+            && request.resource.data.keys().hasOnly(['changes','defence','version'])
+            && request.resource.data.changes is string && request.resource.data.changes.size() <= 1600
+            && request.resource.data.defence is string && request.resource.data.defence.size() <= 4000
+            && request.resource.data.version is int && request.resource.data.version >= 1;
+        }
         match /methodWork/{revision}/steps/{stepId} {
           function currentScenario() {
             let lesson = get(/databases/$(database)/documents/lessons/$(lessonId)).data;
@@ -236,8 +252,48 @@ service cloud.firestore {
         allow get: if (teacher() && resource.data.teacherId == request.auth.uid) || (isOwner(studentId) && enrolled());
         allow list: if teacher() && resource.data.teacherId == request.auth.uid;
         allow create: if isOwner(studentId) && enrolled() && validHandIn(request.resource.data);
-        allow update: if teacher() && resource.data.teacherId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['review'])
-          && validReview(request.resource.data.review);
+        function roundPath(id) {
+          return /databases/$(database)/documents/lessons/$(lessonId)/projectEvidence/$(studentId)/revisions/$(id);
+        }
+        function nextRound(d) {
+          let count = resource.data.get('roundCount',0);
+          return d.diff(resource.data).affectedKeys().hasOnly(['roundId','roundCount'])
+            && 'review' in resource.data && d.roundCount == count + 1
+            && d.roundId is string && d.roundId.matches('[0-9a-f-]{36}')
+            && (count == 0 || 'review' in get(roundPath(resource.data.roundId)).data)
+            && !exists(roundPath(d.roundId))
+            && getAfter(roundPath(d.roundId)).data.number == d.roundCount;
+        }
+        allow update: if teacher() && resource.data.teacherId == request.auth.uid
+          && ((resource.data.get('roundCount',0) == 0 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['review'])
+              && validReview(request.resource.data.review)) || nextRound(request.resource.data));
+
+        match /revisions/{roundId} {
+          function submissionPath() {
+            return /databases/$(database)/documents/lessons/$(lessonId)/projectEvidence/$(studentId);
+          }
+          function authorTeacher() {
+            return teacher() && get(submissionPath()).data.teacherId == request.auth.uid;
+          }
+          function validAnswer(a) {
+            return a is map && a.keys().hasOnly(['changes','defence','submittedAt'])
+              && textValue(a.changes,1600) && textValue(a.defence,4000) && a.submittedAt == request.time;
+          }
+          allow read: if authorTeacher() || (isOwner(studentId) && enrolled());
+          allow create: if authorTeacher() && lesson().isPublished == true
+            && lesson().assignedToGroups.hasAny(get(/databases/$(database)/documents/users/$(studentId)).data.memberOfGroups)
+            && getAfter(submissionPath()).data.roundId == roundId
+            && getAfter(submissionPath()).data.roundCount == request.resource.data.number
+            && request.resource.data.number == get(submissionPath()).data.get('roundCount',0) + 1
+            && request.resource.data.keys().hasOnly(['number','instruction','requestedAt'])
+            && textValue(request.resource.data.instruction,2000) && request.resource.data.requestedAt == request.time;
+          allow update: if get(submissionPath()).data.roundId == roundId && (
+            (isOwner(studentId) && enrolled() && !('answer' in resource.data)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer']) && validAnswer(request.resource.data.answer))
+            || (authorTeacher() && 'answer' in resource.data && !('review' in resource.data)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['review']) && validReview(request.resource.data.review))
+          );
+        }
       }
     }
 

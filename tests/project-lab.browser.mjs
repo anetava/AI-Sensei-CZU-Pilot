@@ -80,6 +80,34 @@ test(
         await expect(openReview.locator('[name=comment]')).toHaveValue('Doplňte prosím náklady na druhou expedici.');
         await openReview.getByRole('button', { name: 'Uložit posouzení' }).click();
         await expect(defence.getByText('Doplňte prosím náklady na druhou expedici.')).toBeVisible();
+        const teacherRounds = openReview.locator('project-revisions');
+        await teacherRounds.getByLabel('Co má student dopracovat?').fill('Vyčíslete druhou expedici a srovnejte ji s prostoji.');
+        await teacherRounds.getByRole('button',{name:'Vrátit k dopracování'}).click();
+        const learnerRounds = defence.locator('project-revisions');
+        await expect(learnerRounds).toContainText('Vyčíslete druhou expedici');
+        await learnerRounds.getByLabel('Upravená obhajoba').fill('Expedice navíc stojí 900 Kč, zpoždění by stálo 1 800 Kč.');
+        await learnerRounds.getByLabel(/Co jste změnili/).fill('Doplnil jsem srovnání obou nákladů.');
+        await learnerRounds.getByRole('button',{name:'Uložit rozepsanou práci'}).click();
+        await expect(learnerRounds.getByRole('status')).toContainText('byla uložena');
+        await expect(teacherRounds).not.toContainText('1 800 Kč');
+        await student.reload();
+        await student.getByText('Moje třídy',{exact:true}).first().click();
+        await student.locator('student-classes-view').getByText('Ukázková třída',{exact:true}).click();
+        await student.locator('student-class-detail').getByRole('heading',{name:title,exact:true}).click();
+        await expect(learnerRounds.getByLabel('Upravená obhajoba')).toHaveValue(/1 800 Kč/);
+        await learnerRounds.getByRole('button',{name:'Odevzdat dopracování'}).click();
+        await expect(teacherRounds.getByText(/Expedice navíc stojí/)).toBeVisible();
+        const revised = teacherRounds.locator('article').first();
+        for (const key of ['evidence','decision','defence'])
+            await revised.locator('select[name='+key+']').selectOption('2');
+        await revised.getByLabel('Slovní zpětná vazba').fill('Obě možnosti už můžete porovnat podle částek.');
+        await revised.getByRole('button',{name:'Uložit posouzení dopracování'}).click();
+        await expect(learnerRounds).toContainText('Obě možnosti už můžete porovnat podle částek.');
+        await teacherRounds.getByLabel('Co má student dopracovat?').fill('Prověřte také riziko poškození při dopravě.');
+        await teacherRounds.getByRole('button',{name:'Vrátit k dopracování'}).click();
+        await expect(learnerRounds.locator('article')).toHaveCount(2);
+        await expect(learnerRounds.locator('article').first()).toContainText('Obě možnosti už můžete porovnat');
+        await expect(learnerRounds.getByLabel('Upravená obhajoba')).toHaveValue(/1 800 Kč/);
         await teacher.getByLabel('Název projektu').fill('Neuložené poznámky');
         const pendingDownload = teacher.waitForEvent('download');
         await teacher.getByRole('button', { name: /Stáhnout zveřejněný projekt pro LMS/ }).click();
@@ -141,7 +169,7 @@ test(
         assert.match(contents.contents, /Obhajoba postupu/);
         assert.doesNotMatch(
             contents.contents,
-            /Neuložené poznámky|Sestavil jsem rozpis|Doplňte prosím náklady|preview-student|Ukázkový student/,
+            /Neuložené poznámky|Sestavil jsem rozpis|Doplňte prosím náklady|1 800 Kč|poškození při dopravě|preview-student|Ukázkový student/,
         );
         assert.deepEqual(errors, []);
     },
