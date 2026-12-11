@@ -105,7 +105,7 @@ test('only an assigned learner can hand in their evidence and only the owning te
     const draft = (who,id) => doc(who.db,'students',student.uid,'progress',lessonId,'projectRevisionDrafts',id);
     const open = (who,id,number) => {
         const batch = writeBatch(who.db);
-        batch.update(target(who),{roundId:id,roundCount:number});
+        batch.update(target(who),{roundId:id,roundCount:number,roundState:'requested'});
         batch.set(round(who,id),{number,instruction:'Porovnejte náklady obou variant.',requestedAt:serverTimestamp()});
         return batch.commit();
     };
@@ -132,19 +132,38 @@ test('only an assigned learner can hand in their evidence and only the owning te
     await assert.rejects(getDoc(round(student,first)),denied);
     await store.doc('users/'+student.uid).update({memberOfGroups:[group]});
     await assert.rejects(updateDoc(round(student,first),{answer:{...answer,changes:''}}),denied);
+    await assert.rejects(updateDoc(round(student,first),{answer}),denied);
+    await assert.rejects(updateDoc(target(student),{roundState:'submitted'}),denied);
     const submit = writeBatch(student.db);
     submit.update(round(student,first),{answer});
     submit.delete(draft(student,first));
+    submit.update(target(student),{roundState:'submitted'});
     await submit.commit();
     assert.equal((await getDoc(draft(student,first))).exists(),false);
     assert.equal((await getDoc(round(teacher,first))).get('answer.defence'),answer.defence);
     await assert.rejects(setDoc(draft(student,first),privateDraft),denied);
     await assert.rejects(updateDoc(round(student,first),{answer}),denied);
     await assert.rejects(updateDoc(round(student,first),{review}),denied);
-    await updateDoc(round(teacher,first),{review});
+    await assert.rejects(updateDoc(target(teacher),{roundState:'assessed'}),denied);
+    await assert.rejects(updateDoc(round(teacher,first),{review}),denied);
+    const assess = writeBatch(teacher.db);
+    assess.update(target(teacher),{roundState:'assessed'});
+    assess.update(round(teacher,first),{review});
+    await assess.commit();
     await assert.rejects(updateDoc(round(teacher,first),{review:{...review,defence:2}}),denied);
     await open(teacher,second,2);
     await assert.rejects(deleteDoc(round(teacher,first)),denied);
     assert.equal((await getDocs(collection(target(student),'revisions'))).size,2);
     assert.equal((await getDoc(target(student))).get('defence'),submission.defence);
+    const competingAnswer = text => {
+        const batch = writeBatch(student.db);
+        batch.update(round(student,second),{answer:{...answer,changes:text}});
+        batch.update(target(student),{roundState:'submitted'});
+        return batch.commit();
+    };
+    const competing = await Promise.allSettled([competingAnswer('Verze z první karty'),competingAnswer('Verze z druhé karty')]);
+    assert.deepEqual(competing.map(result=>result.status).sort(),['fulfilled','rejected']);
+    assert.equal((await getDoc(target(teacher))).get('roundState'),'submitted');
+    assert.equal((await getDoc(round(teacher,first))).get('answer.defence'),answer.defence);
+
 });

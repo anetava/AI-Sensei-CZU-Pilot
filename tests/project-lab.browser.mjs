@@ -85,17 +85,25 @@ test(
         await teacherRounds.getByRole('button',{name:'Vrátit k dopracování'}).click();
         const learnerRounds = defence.locator('project-revisions');
         await expect(learnerRounds).toContainText('Vyčíslete druhou expedici');
+        const statusFilter = assessment.getByLabel('Stav odevzdaných prací');
+        await expect(statusFilter.locator('option[value=waitingStudent]')).toHaveText('Čeká na studenta (1)');
+        await statusFilter.selectOption('waitingTeacher');
+        await expect(assessment.locator('summary')).toHaveCount(1);
+        await expect(assessment.locator('summary')).toHaveText(/Nově příchozí/);
         await learnerRounds.getByLabel('Upravená obhajoba').fill('Expedice navíc stojí 900 Kč, zpoždění by stálo 1 800 Kč.');
         await learnerRounds.getByLabel(/Co jste změnili/).fill('Doplnil jsem srovnání obou nákladů.');
         await learnerRounds.getByRole('button',{name:'Uložit rozepsanou práci'}).click();
         await expect(learnerRounds.getByRole('status')).toContainText('byla uložena');
-        await expect(teacherRounds).not.toContainText('1 800 Kč');
+        await expect(assessment).not.toContainText('1 800 Kč');
         await student.reload();
         await student.getByText('Moje třídy',{exact:true}).first().click();
         await student.locator('student-classes-view').getByText('Ukázková třída',{exact:true}).click();
         await student.locator('student-class-detail').getByRole('heading',{name:title,exact:true}).click();
         await expect(learnerRounds.getByLabel('Upravená obhajoba')).toHaveValue(/1 800 Kč/);
         await learnerRounds.getByRole('button',{name:'Odevzdat dopracování'}).click();
+        await expect(statusFilter.locator('option[value=waitingTeacher]')).toHaveText('K posouzení (2)');
+        await assessment.locator('summary').filter({hasText:'Ukázkový student'}).click();
+        await statusFilter.selectOption('all');
         await expect(teacherRounds.getByText(/Expedice navíc stojí/)).toBeVisible();
         const revised = teacherRounds.locator('article').first();
         for (const key of ['evidence','decision','defence'])
@@ -103,6 +111,9 @@ test(
         await revised.getByLabel('Slovní zpětná vazba').fill('Obě možnosti už můžete porovnat podle částek.');
         await revised.getByRole('button',{name:'Uložit posouzení dopracování'}).click();
         await expect(learnerRounds).toContainText('Obě možnosti už můžete porovnat podle částek.');
+        const comparison = learnerRounds.getByRole('table',{name:'Porovnání podle kritérií'});
+        const evidenceRow = comparison.getByRole('row').filter({hasText:'Práce s důkazy'});
+        await expect(evidenceRow.getByRole('cell')).toHaveText(['Splňuje kritérium','Překračuje kritérium']);
         await teacherRounds.getByLabel('Co má student dopracovat?').fill('Prověřte také riziko poškození při dopravě.');
         await teacherRounds.getByRole('button',{name:'Vrátit k dopracování'}).click();
         await expect(learnerRounds.locator('article')).toHaveCount(2);

@@ -1,4 +1,7 @@
 const cs = {
+    criterion: 'Kritérium', before: 'Předchozí verze', after: 'Tato verze', reviewComparison: 'Porovnání podle kritérií',
+    all: 'Všechny práce', waitingStudent: 'Čeká na studenta', waitingTeacher: 'K posouzení',
+    queueFilter: 'Stav odevzdaných prací', filteredEmpty: 'V tomto stavu není žádná práce.',
     round: 'Dopracování', roundHistory: 'Historie dopracování', firstReview: 'Posouzení první verze',
     instruction: 'Co má student dopracovat?', requestRevision: 'Vrátit k dopracování',
     returned: 'Požadavek na dopracování byl odeslán.', awaitRevision: 'Čeká na studenta',
@@ -78,6 +81,9 @@ const cs = {
     ],
 };
 const en = {
+    criterion: 'Criterion', before: 'Previous version', after: 'This version', reviewComparison: 'Comparison by criterion',
+    all: 'All submissions', waitingStudent: 'Awaiting the student', waitingTeacher: 'Ready for review',
+    queueFilter: 'Submission status', filteredEmpty: 'No submissions have this status.',
     round: 'Revision', roundHistory: 'Revision history', firstReview: 'First version assessment',
     instruction: 'What should the student revise?', requestRevision: 'Return for revision',
     returned: 'Revision request sent.', awaitRevision: 'Awaiting the student',

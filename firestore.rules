@@ -257,16 +257,25 @@ service cloud.firestore {
         }
         function nextRound(d) {
           let count = resource.data.get('roundCount',0);
-          return d.diff(resource.data).affectedKeys().hasOnly(['roundId','roundCount'])
+          return d.diff(resource.data).affectedKeys().hasOnly(['roundId','roundCount','roundState']) && d.roundState == 'requested'
             && 'review' in resource.data && d.roundCount == count + 1
             && d.roundId is string && d.roundId.matches('[0-9a-f-]{36}')
             && (count == 0 || 'review' in get(roundPath(resource.data.roundId)).data)
             && !exists(roundPath(d.roundId))
             && getAfter(roundPath(d.roundId)).data.number == d.roundCount;
         }
-        allow update: if teacher() && resource.data.teacherId == request.auth.uid
+        function advancesRound(before, after, phase) {
+          let current = resource.data;
+          let changed = request.resource.data;
+          return current.get('roundState','') == before && changed.roundState == after
+            && changed.diff(current).affectedKeys().hasOnly(['roundState'])
+            && !(phase in get(roundPath(current.roundId)).data) && phase in getAfter(roundPath(current.roundId)).data;
+        }
+        allow update: if (teacher() && resource.data.teacherId == request.auth.uid
           && ((resource.data.get('roundCount',0) == 0 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['review'])
-              && validReview(request.resource.data.review)) || nextRound(request.resource.data));
+              && validReview(request.resource.data.review)) || nextRound(request.resource.data)
+              || advancesRound('submitted','assessed','review')))
+          || (isOwner(studentId) && enrolled() && advancesRound('requested','submitted','answer'));
 
         match /revisions/{roundId} {
           function submissionPath() {
@@ -288,9 +297,9 @@ service cloud.firestore {
             && request.resource.data.keys().hasOnly(['number','instruction','requestedAt'])
             && textValue(request.resource.data.instruction,2000) && request.resource.data.requestedAt == request.time;
           allow update: if get(submissionPath()).data.roundId == roundId && (
-            (isOwner(studentId) && enrolled() && !('answer' in resource.data)
+            (isOwner(studentId) && enrolled() && getAfter(submissionPath()).data.roundState == 'submitted' && !('answer' in resource.data)
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer']) && validAnswer(request.resource.data.answer))
-            || (authorTeacher() && 'answer' in resource.data && !('review' in resource.data)
+            || (authorTeacher() && getAfter(submissionPath()).data.roundState == 'assessed' && 'answer' in resource.data && !('review' in resource.data)
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['review']) && validReview(request.resource.data.review))
           );
         }

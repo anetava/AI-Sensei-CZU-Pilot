@@ -12,6 +12,7 @@ V nabídce třídy najdete také badatelskou hodinu **Co vypovídají údaje o c
 2. Otevřete koncept v editoru a zvolte **Připravit scénář**. Vyberte metodu, upravte cíl nebo čas, sestavte návrh a schvalte jej. Po návratu do lekce vyberte **Ukázková třída** a přepněte stav **Koncept** na zveřejněnou lekci.
 3. Přes horní pruh otevřete studenta ve druhé kartě. V **Moje třídy** otevřete ukázkovou třídu, novou lekci a **Výukový scénář**. Student zvolí postup a uloží výstupy ke třem krokům. V náhledu si přečte, co předává, a zvolí **Odevzdat učiteli**. V učitelském editoru otevřete scénář a zvolte **Zobrazit odevzdané práce této verze**. Uvidíte tři odevzdané odpovědi.
 4. Pro hodnocení s rubrikou otevřete v učitelské kartě **Projektová výuka**. Zveřejněte projekt třídě. V druhé kartě student odevzdá rozhodnutí a vlastní obhajobu. V první kartě učitel uvidí podklady, zhodnotí kritéria a vrátí slovní zpětnou vazbu. Student ji uvidí u svého projektu.
+5. U posouzené obhajoby napište, co má student doplnit, a klikněte na **Vrátit k dopracování**. Student může soukromě uložit koncept, znovu jej otevřít a zvolit **Odevzdat dopracování**. V učitelském filtru **K posouzení** se práce objeví znovu. Po uložení nové rubriky uvidí učitel i student předchozí a současné posouzení každého kritéria. Další kolo můžete otevřít u stejné práce.
 
 ## Sestavení a kontrola
 

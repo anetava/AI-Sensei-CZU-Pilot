@@ -71,7 +71,7 @@ class ProjectRevisions extends Localized(LitElement) {
             if (previous && !(await tx.get(doc(collection(original,'revisions'),previous))).data()?.review) throw Error('stale');
             const number = (row.roundCount || 0) + 1;
             tx.set(ref,{number,instruction,requestedAt:serverTimestamp()});
-            tx.update(original,{roundId:ref.id,roundCount:number});
+            tx.update(original,{roundId:ref.id,roundCount:number,roundState:'requested'});
         }));
     }
 
@@ -80,7 +80,8 @@ class ProjectRevisions extends Localized(LitElement) {
         const data = new FormData(event.currentTarget.closest('form'));
         const changes = data.get('changes').trim(), defence = data.get('defence').trim();
         if (submit && (!changes || !defence)) { this.message = this.l.finishRevision; return; }
-        const draft = this.draftRef, round = doc(collection(this.submission,'revisions'),this.row.roundId);
+        const original = this.submission, draft = this.draftRef;
+        const round = doc(collection(original,'revisions'),this.row.roundId);
         const version = this.draft.version, scope = this.scope;
         return this.act(submit ? this.l.revisionSent : this.l.saved, async () => {
             await runTransaction(db,async tx => {
@@ -88,6 +89,7 @@ class ProjectRevisions extends Localized(LitElement) {
                 if ((previous.data()?.version || 0) !== version || !latest.exists() || latest.data().answer) throw Error('stale');
                 if (submit) {
                     tx.update(round,{answer:{changes,defence,submittedAt:serverTimestamp()}});
+                    tx.update(original,{roundState:'submitted'});
                     if (previous.exists()) tx.delete(draft);
                 } else tx.set(draft,{changes,defence,version:version+1});
             });
@@ -101,11 +103,13 @@ class ProjectRevisions extends Localized(LitElement) {
         const comment = data.get('comment').trim();
         if (!comment) { this.message = this.l.needComment; return; }
         const scores = Object.fromEntries(criteria.map(key => [key,Number(data.get(key))]));
-        const ref = doc(collection(this.submission,'revisions'),round.id);
+        const original = this.submission;
+        const ref = doc(collection(original,'revisions'),round.id);
         return this.act(this.l.reviewSaved,() => runTransaction(db,async tx => {
             const latest = (await tx.get(ref)).data();
             if (!latest?.answer || latest.review) throw Error('stale');
             tx.update(ref,{review:{...scores,comment,reviewedAt:serverTimestamp()}});
+            tx.update(original,{roundState:'assessed'});
         }));
     }
 
@@ -131,6 +135,18 @@ class ProjectRevisions extends Localized(LitElement) {
             <button class=${button} ?disabled=${this.busy}>${l.assessRevision}</button></form>`;
     }
 
+    comparedReview(review,previous) {
+        const l = this.l;
+        return html`<table class="w-full text-left text-sm">
+            <caption class="pb-2 text-left font-semibold">${l.reviewComparison}</caption>
+            <thead><tr><th scope="col" class="p-1">${l.criterion}</th><th scope="col" class="p-1">${l.before}</th>
+                <th scope="col" class="p-1">${l.after}</th></tr></thead>
+            <tbody>${criteria.map((key,i)=>html`<tr class="border-t border-slate-200">
+                <th scope="row" class="p-1">${l.rubric[i]}</th><td class="p-1">${l.levels[previous[key]]}</td>
+                <td class="p-1">${l.levels[review[key]]}</td></tr>`)}</tbody>
+            </table><p class="whitespace-pre-wrap">${review.comment}</p>`;
+    }
+
     roundPanel(round,previous,current) {
         const l = this.l;
         return html`<article class="space-y-3 rounded-xl border border-slate-200 p-4">
@@ -138,7 +154,7 @@ class ProjectRevisions extends Localized(LitElement) {
             <p class="whitespace-pre-wrap"><strong>${l.instruction}</strong><br>${round.instruction}</p>
             ${round.answer ? html`<p class="whitespace-pre-wrap"><strong>${l.revisedText}</strong><br>${round.answer.defence}</p>
                 <p class="whitespace-pre-wrap"><strong>${l.changes}</strong><br>${round.answer.changes}</p>` : nothing}
-            ${round.review ? html`<h5 class="font-semibold">${l.review}</h5>${rubricResult(l,round.review)}`
+            ${round.review ? html`<h5 class="font-semibold">${l.review}</h5>${this.comparedReview(round.review,previous?.review ?? this.row.review)}`
                 : !current ? nothing : this.teacher ? (round.answer ? this.reviewForm(round) : nothing) : (round.answer ? nothing : this.answerForm(previous))}
         </article>`;
     }

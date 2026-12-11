@@ -31,6 +31,7 @@ class ProjectEvidence extends Localized(LitElement) {
         initialDraft: { attribute: false },
         rows: { state: true },
         expanded: { state: true },
+        filter: { state: true },
         loading: { state: true },
         notice: { state: true },
         busy: { state: true },
@@ -51,6 +52,7 @@ class ProjectEvidence extends Localized(LitElement) {
             this.unlisten?.();
             this.rows = [];
             this.expanded = new Set();
+            this.filter = 'all';
             this.loading = true;
             this.notice = '';
             this.busy = false;
@@ -157,7 +159,8 @@ class ProjectEvidence extends Localized(LitElement) {
             const ref = doc(db, 'lessons', this.lesson.id, 'projectEvidence', row.id);
             await runTransaction(db, async tx => {
                 const latest = (await tx.get(ref)).data();
-                if (!latest || latest.roundId || latest.review?.reviewedAt?.toMillis() !== row.review?.reviewedAt?.toMillis()) throw Error('stale');
+                const reviewStamp = value => value?.reviewedAt?.toMillis?.() ?? value?.reviewedAt;
+                if (!latest || latest.roundId || reviewStamp(latest.review) !== reviewStamp(row.review)) throw Error('stale');
                 tx.update(ref,{review});
             });
             if (this.scope === scope) this.notice = l.reviewSaved;
@@ -190,6 +193,23 @@ class ProjectEvidence extends Localized(LitElement) {
             )}
         </div>`;
     }
+    queueState(row) {
+        if (row.roundState === 'requested') return 'waitingStudent';
+        if (row.roundState === 'submitted' || !row.review) return 'waitingTeacher';
+        return 'reviewed';
+    }
+    teacherQueue() {
+        const l = this.labels;
+        if (!this.rows.length) return l.empty;
+        const counts = {all:this.rows.length, waitingTeacher:0, waitingStudent:0, reviewed:0};
+        for (const row of this.rows) counts[this.queueState(row)]++;
+        const visible = this.rows.filter(row => this.filter === 'all' || this.queueState(row) === this.filter);
+        return html`<label class="block text-sm font-semibold">${l.queueFilter}
+            <select class=${input} @change=${e => {this.filter = e.target.value;}}>
+                ${Object.entries(counts).map(([state,count]) => html`<option value=${state} ?selected=${this.filter === state}>${l[state]} (${count})</option>`)}
+            </select></label>
+            ${visible.length ? repeat(visible,row=>row.id,row=>this.teacherRow(row)) : html`<p>${l.filteredEmpty}</p>`}`;
+    }
     teacherRow(row) {
         const l = this.labels;
         return html`<details class="border-t border-slate-200 py-3" @toggle=${event => {
@@ -199,7 +219,7 @@ class ProjectEvidence extends Localized(LitElement) {
             this.expanded = expanded;
         }}>
             <summary class="cursor-pointer font-semibold">
-                ${row.studentName} · ${row.role} · ${row.roundId ? l.round + ' ' + row.roundCount : row.review ? l.reviewed : l.pending}
+                ${row.studentName} · ${row.role} · ${row.roundId ? l.round + ' ' + row.roundCount + ' · ' : ''}${l[this.queueState(row)]}
             </summary>
             ${this.readSubmission(row)}
             ${row.roundId ? html`<h3 class="font-bold">${l.firstReview}</h3>${rubricResult(l,row.review)}` : html`<form class="mt-4 space-y-3" @submit=${(event) => this.review(event, row)}>
@@ -301,9 +321,7 @@ class ProjectEvidence extends Localized(LitElement) {
                 : this.failure
                   ? l.loadError
                   : this.teacher
-                    ? this.rows.length
-                        ? repeat(this.rows, (row) => row.id, (row) => this.teacherRow(row))
-                        : l.empty
+                    ? this.teacherQueue()
                     : this.student()}
             <p role="status" class="text-sm">${this.notice}</p>
         </section>`;
