@@ -28,5 +28,6 @@ V [soukromém testovacím kabinetu](https://ante-academy-kabinet-test.aneta-vado
 
 1. Připravit školní pilot na samostatném vzdáleném Firebase projektu. Ověřit více zařízení a různá skutečná přihlášení, obnovu ze zálohy, odvolání členství a přístupnost s učiteli. Sdílený školní pilot dosud neběží.
 2. Vyhodnotit odpovědi povoleného modelu na anonymních českých úlohách, kvalitu citací, cenu a pedagogický přínos. Současné testy pokrývají smlouvu poskytovatele, oprávnění a chování při chybě. Zbývají další specializovaní agenti a multimodální scénáře.
-3. Ověřit import Common Cartridge ve školním LMS. Propojení přes LTI, předávání známek, sdílené týmové dokumenty a vrstevnické hodnocení čekají na implementaci.
-4. Dokončit provozní a právní revizi se školou, včetně účelů zpracování, retenčních lhůt, exportu a výmazu dat, oprávnění starších modulů a podmínek komerčního nasazení.
+3. U původních kvízů a testů je klíč součástí výukové lekce dostupné studentovi. Pro zkoušky s utajeným klíčem je třeba oddělit jeho doručení od studentského obsahu.
+4. Ověřit import Common Cartridge ve školním LMS. Propojení přes LTI, předávání známek, sdílené týmové dokumenty a vrstevnické hodnocení čekají na implementaci.
+5. Dokončit provozní a právní revizi se školou, včetně účelů zpracování, retenčních lhůt, exportu a výmazu dat, oprávnění starších modulů a podmínek komerčního nasazení.
