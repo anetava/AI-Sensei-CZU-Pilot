@@ -552,6 +552,8 @@
     "no_subject": "Bez předmětu",
     "no_topic": "Bez tématu",
     "post": {
+      "write": "Napsat vlastní příspěvek",
+      "preview_label": "Náhled",
       "content_label": "Obsah příspěvku",
       "content_placeholder": "Napište něco...",
       "description": "Vytvořte příspěvek pro studenty.",
@@ -1128,6 +1130,8 @@
     "start_resume": "Začít / Pokračovat",
     "streak": "dní v řadě",
     "tabs": {
+      "post_read": "Přečteno",
+      "invalid_video": "Odkaz na video se nepodařilo otevřít.",
       "ai_assistant": "AI Asistent",
       "comic": "Komiks",
       "desc_ai_assistant": "Doučování",
@@ -1183,6 +1187,10 @@
     "view_profile": "Zobrazit profil"
   },
   "timeline": {
+    "drafts": "Koncepty",
+    "scheduled": "Naplánováno",
+    "live": "Aktivní",
+    "former_class": "Dříve přiřazená třída",
     "add_to_timeline_tooltip": "Přidat na konec osy",
     "added_to": "Lekce přidána na",
     "confirm_remove": "Odebrat tuto lekci z plánu?",

@@ -529,6 +529,8 @@
     "no_subject": "No subject",
     "no_topic": "No topic",
     "post": {
+      "write": "Write your own post",
+      "preview_label": "Preview",
       "content_label": "Post content",
       "content_placeholder": "Write a post…",
       "description": "Create a post for your students.",
@@ -1105,6 +1107,8 @@
     "start_resume": "Start or resume",
     "streak": "days in a row",
     "tabs": {
+      "post_read": "Mark as read",
+      "invalid_video": "This video link could not be opened.",
       "ai_assistant": "AI assistant",
       "comic": "Comic",
       "desc_ai_assistant": "Tutoring",
@@ -1160,6 +1164,10 @@
     "view_profile": "View profile"
   },
   "timeline": {
+    "drafts": "Drafts",
+    "scheduled": "Scheduled",
+    "live": "Active",
+    "former_class": "Previously assigned class",
     "add_to_timeline_tooltip": "Add to the end of the timeline",
     "added_to": "Lesson added to",
     "confirm_remove": "Remove this lesson from the schedule?",

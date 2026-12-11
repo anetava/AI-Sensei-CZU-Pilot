@@ -198,26 +198,19 @@ export class EditorViewPost extends Localized(LitElement) {
                                                             <div class="font-bold text-slate-900 text-sm">
                                                                 AI Sensei
                                                             </div>
-                                                            <div class="text-xs text-slate-400">Just now</div>
+                                                            <div class="text-xs text-slate-400">${this.t('editor.post.preview_label')}</div>
                                                         </div>
                                                     </div>
 
                                                     <!-- Post Content -->
                                                     <div class="px-4 pb-4 text-slate-800 text-sm leading-relaxed whitespace-pre-wrap">
-                                                        ${post.content || html`<span class="text-slate-300 italic">No content...</span>`}
+                                                        ${post.content || html`<span class="text-slate-300 italic">${this.t('editor.post.content_placeholder')}</span>`}
                                                         <div class="mt-2 text-blue-500 font-medium">
                                                             ${hashtagValue}
                                                         </div>
                                                     </div>
 
-                                                    <!-- Post Footer / Stats -->
-                                                    <div class="px-4 py-3 border-t border-slate-50 flex justify-between text-slate-400 text-xs">
-                                                        <div class="flex gap-4">
-                                                            <span class="flex items-center gap-1">❤️ 42</span>
-                                                            <span class="flex items-center gap-1">💬 5</span>
-                                                        </div>
-                                                        <span class="flex items-center gap-1">↗️ Share</span>
-                                                    </div>
+
                                                 </div>
                                             </div>
                                         </div>
@@ -238,6 +231,7 @@ export class EditorViewPost extends Localized(LitElement) {
                                 </button>
                             </div>
                         ` : html`
+                            <button class="mb-4 px-4 py-2 bg-white border rounded-xl font-semibold" @click=${()=>this._updatePost({platform:'Twitter',content:'',hashtags:[]})}>${this.t('editor.post.write')}</button>
                             <ai-generator-panel
                                 @ai-completion="${this._handleAiCompletion}"
                                 .lesson="${this.lesson}"

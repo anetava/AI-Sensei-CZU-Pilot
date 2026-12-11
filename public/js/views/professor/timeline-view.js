@@ -26,6 +26,7 @@ export class TimelineView extends LitElement {
     constructor() {
         super();
         this.lessons = [];
+        this.classNames = new Map();
         this.isLoading = true;
         this.dataService = new ProfessorDataService();
         this._draggedLessonId = null;
@@ -46,7 +47,9 @@ export class TimelineView extends LitElement {
 
     async _loadData() {
         this.isLoading = true;
-        this.lessons = await this.dataService.fetchLessons();
+        const [lessons,names]=await Promise.all([this.dataService.fetchLessons(),this.dataService.ownedClassNames().catch(()=>new Map())]);
+        this.classNames=names;
+        this.lessons=lessons.map(lesson=>({...lesson,availableFrom:lesson.availableFrom?.toDate?.() || lesson.availableFrom}));
         this.isLoading = false;
     }
 
@@ -397,7 +400,7 @@ export class TimelineView extends LitElement {
                         </div>
                         <div>
                             <div class="text-2xl font-bold text-slate-800 leading-none">${drafts}</div>
-                            <div class="text-xs font-bold text-slate-500 uppercase tracking-wider">Drafts</div>
+                            <div class="text-xs font-bold text-slate-500 uppercase tracking-wider">${translationService.t('timeline.drafts')}</div>
                         </div>
                     </div>
 
@@ -409,7 +412,7 @@ export class TimelineView extends LitElement {
                         </div>
                         <div>
                             <div class="text-2xl font-bold text-slate-800 leading-none">${scheduled}</div>
-                            <div class="text-xs font-bold text-slate-500 uppercase tracking-wider">Scheduled</div>
+                            <div class="text-xs font-bold text-slate-500 uppercase tracking-wider">${translationService.t('timeline.scheduled')}</div>
                         </div>
                     </div>
 
@@ -421,7 +424,7 @@ export class TimelineView extends LitElement {
                         </div>
                         <div>
                             <div class="text-2xl font-bold text-slate-800 leading-none">${live}</div>
-                            <div class="text-xs font-bold text-slate-500 uppercase tracking-wider">Active</div>
+                            <div class="text-xs font-bold text-slate-500 uppercase tracking-wider">${translationService.t('timeline.live')}</div>
                         </div>
                     </div>
                 </div>
@@ -658,7 +661,7 @@ export class TimelineView extends LitElement {
                     >
                         <option value="all">Všechny třídy</option>
                         ${uniqueGroups.map(group => html`
-                            <option value="${group}">${group}</option>
+                            <option value="${group}">${this.classNames.get(group) || translationService.t('timeline.former_class')}</option>
                         `)}
                     </select>
                 </div>
@@ -699,7 +702,7 @@ export class TimelineView extends LitElement {
                             <div class="flex items-start gap-2">
                                 <span class="text-xl">${this._getIconForTopic(lesson.topic)}</span>
                                 <div>
-                                    <div class="text-xs font-bold uppercase mb-0.5 opacity-70">${lesson.contentType || 'Lekce'}</div>
+                                    <div class="text-xs font-bold uppercase mb-0.5 opacity-70">${this.formatType(lesson)}</div>
                                     <div class="font-medium text-slate-800 text-sm line-clamp-2">${lesson.title}</div>
                                 </div>
                             </div>
@@ -708,6 +711,14 @@ export class TimelineView extends LitElement {
                 </div>
             </div>
         `;
+    }
+
+    formatType(lesson) {
+        const type=String(lesson.contentType || lesson.type || '').toLowerCase();
+        if(type==='project')return translationService.t('project_editor.title');
+        if(type==='expedition')return translationService.t('wizard.type.expedition.title');
+        const fallback=translationService.t('wizard.type.standard.title');
+        return translationService.t('content_types.'+type,fallback);
     }
 
     _getIconForTopic(topic) {

@@ -186,10 +186,9 @@ export class LessonEditor extends BaseView {
             this._selectedClassIds = newLesson.assignedToGroups || [];
             this._uploadedFiles = newLesson.files || [];
 
-            const wasDraft = oldLesson && !oldLesson.id;
             const isSameLesson = oldLesson && newLesson && oldLesson.id === newLesson.id;
 
-            if (!wasDraft && !isSameLesson) {
+            if (!isSameLesson) {
                 this._wizardMode = false;
             }
         } else {

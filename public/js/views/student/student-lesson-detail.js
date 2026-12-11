@@ -1,3 +1,4 @@
+import {podcastTranscript,readablePost,studyText} from '../../utils/lesson-materials.mjs';
 import './student-method-scenario.js';
 import {approvedScenario} from '../../pedagogy/method-engine.mjs';
 import {methodText} from '../../pedagogy/method-ui.js';
@@ -26,13 +27,16 @@ function normalizeLessonData(rawData) {
     const normalized = { ...rawData };
     normalized.youtube_link = rawData.youtube_link || rawData.videoUrl || null;
     normalized.presentation = rawData.presentation || rawData.presentationData || null;
-    normalized.podcast_script = rawData.podcast_script || rawData.post || rawData.postData || null;
-    normalized.text_content = rawData.text_content || rawData.content || null;
+    const legacyPost = rawData.post || rawData.postData;
+    normalized.social_post = readablePost(rawData.social_post || rawData.postContent || (legacyPost?.content && legacyPost));
+    normalized.podcast_script = rawData.podcast_script || (!legacyPost?.content && legacyPost) || null;
+    normalized.text_content = studyText(rawData.text_content || rawData.content);
     normalized.quiz = rawData.quiz || rawData.quizData || null;
     normalized.test = rawData.test || rawData.testData || null;
     normalized.flashcards = rawData.flashcards || null;
     normalized.mindmap = rawData.mindmap || null;
-    normalized.comic = rawData.comic || null; // Add Comic
+    const comic = rawData.comic || rawData.comic_script;
+    normalized.comic = Array.isArray(comic) ? comic : comic?.panels || null;
     normalized.files = rawData.files || [];
     return normalized;
 }
@@ -176,7 +180,7 @@ export class StudentLessonDetail extends LitElement {
         if (changedProperties.has('lessonData') && this.lessonData) {
             this.lessonData = normalizeLessonData(this.lessonData);
             this.isLoading = false;
-            if (!this.activeTabId) {
+            if (!this._getTabs().some(tab => tab.id === this.activeTabId)) {
                 this.activeTabId = this._getDefaultTab();
             }
         }
@@ -199,7 +203,7 @@ export class StudentLessonDetail extends LitElement {
             }
         }
 
-        if (this.activeTabId === 'presentation') {
+        if (this.activeTabId === 'presentation' && (changedProperties.has('activeTabId') || changedProperties.has('lessonData'))) {
             await this.updateComplete;
             const container = this.renderRoot.querySelector('#presentation-container');
             if (container && this.lessonData?.presentation) {
@@ -236,7 +240,7 @@ export class StudentLessonDetail extends LitElement {
                  console.log("DATA RECEIVED. Calling requestUpdate() manually...");
                  // this.requestUpdate();
 
-                 if (!this.activeTabId) {
+                 if (!this._getTabs().some(tab => tab.id === this.activeTabId)) {
                      this.activeTabId = this._getDefaultTab();
                  }
              } else {
@@ -255,15 +259,7 @@ export class StudentLessonDetail extends LitElement {
     }
 
     _getDefaultTab() {
-        if (!this.lessonData) return null;
-        if (this.lessonData.text_content) return 'study';
-        if (this.lessonData.podcast_script) return 'podcast';
-        if (this.lessonData.presentation) return 'presentation';
-        if (this.lessonData.quiz) return 'quiz';
-        if (this.lessonData.test) return 'test';
-        if (this.lessonData.comic) return 'comic'; // Add default comic tab
-        if (this.lessonData.isPublished && approvedScenario(this.lessonData.methodScenario)) return 'method-scenario';
-        return 'study';
+        return this._getTabs()[0]?.id || null;
     }
 
     _handleBackToList() {
@@ -286,12 +282,15 @@ export class StudentLessonDetail extends LitElement {
             tabs.push({ id: 'study', label: translationService.t('student.tabs.study'), icon: '📚', desc: translationService.t('student.tabs.desc_study') });
         }
         // 2. Podcast
-        if (ld.podcast_script) {
+        if (podcastTranscript(ld.podcast_script) || ld.podcast_audio_path) {
             tabs.push({ id: 'podcast', label: translationService.t('student.tabs.podcast'), icon: '🎙️', desc: translationService.t('student.tabs.desc_podcast') });
         }
         // 3. Presentation
         if (ld.presentation) {
             tabs.push({ id: 'presentation', label: translationService.t('student.tabs.presentation'), icon: '📊', desc: translationService.t('student.tabs.desc_presentation') });
+        }
+        if (ld.social_post) {
+            tabs.push({id:'post',label:translationService.t('content_types.post'),icon:'📰',desc:translationService.t('editor.post.title')});
         }
         // 4. Flashcards
         if (ld.flashcards) {
@@ -613,6 +612,14 @@ export class StudentLessonDetail extends LitElement {
                   : this._renderStudyRoom();
             case 'study':
                 return this._renderStudyRoom();
+            case 'post': {
+                const post=this.lessonData.social_post;
+                return post ? html`<article class="bg-white rounded-2xl p-6 space-y-3">
+                    <h2 class="text-xl font-bold">${translationService.t('content_types.post')} ${post.platform}</h2>
+                    <p class="whitespace-pre-wrap">${post.content}</p>
+                    ${post.hashtags.length?html`<p>${post.hashtags.join(' ')}</p>`:nothing}
+                    ${this._renderCompletionButton('post',translationService.t('student.tabs.post_read'))}</article>` : nothing;
+            }
             case 'podcast':
                 return html`
                     <student-podcast .podcastData=${this.lessonData.podcast_script} .audioPath=${this.lessonData.podcast_audio_path} @podcast-completed=${() => this._markSectionComplete('podcast')}></student-podcast>
@@ -671,44 +678,9 @@ export class StudentLessonDetail extends LitElement {
         }
     }
 
-    _getNormalizedContent(content) {
-        // Defensive Programming: Handle Null/Undefined
-        if (!content) {
-            return "";
-        }
-
-        // IF String: Proceed as normal
-        if (typeof content === 'string') {
-            return content;
-        }
-
-        // IF Object: Parse object back into a String
-        if (typeof content === 'object') {
-            // Scenario A: AI Schema (has sections array)
-            if (Array.isArray(content.sections)) {
-                return content.sections.map(section => {
-                    const title = section.title ? `## ${section.title}` : '';
-                    const body = section.content || '';
-                    return `${title}\n\n${body}`;
-                }).join('\n\n');
-            }
-
-            // Scenario B: Generic Object -> Safe Serialization
-            try {
-                return JSON.stringify(content, null, 2);
-            } catch (e) {
-                console.error("Error serializing content object:", e);
-                return "Error displaying content.";
-            }
-        }
-
-        // Fallback
-        return String(content);
-    }
-
     _renderStudyRoom() {
         // Content Normalization Layer
-        const safeContent = this._getNormalizedContent(this.lessonData.text_content);
+        const safeContent = this.lessonData.text_content;
 
         return html`
             <div class="space-y-8 max-w-4xl mx-auto">
@@ -737,7 +709,7 @@ export class StudentLessonDetail extends LitElement {
                                 const videoIdMatch = this.lessonData.youtube_link.match(/(?:v=|\/embed\/|\.be\/)([\w-]{11})/);
                                 return videoIdMatch && videoIdMatch[1]
                                     ? html`<iframe class="w-full h-full" src="https://www.youtube.com/embed/${videoIdMatch[1]}" frameborder="0" allowfullscreen></iframe>`
-                                    : html`<div class="flex items-center justify-center h-full text-white">Invalid Video URL</div>`;
+                                    : html`<div class="flex items-center justify-center h-full text-white">${translationService.t('student.tabs.invalid_video')}</div>`;
                             })()}
                         </div>
                     </div>

@@ -8,7 +8,7 @@ export class StudentComic extends LitElement {
     createRenderRoot() { return this; }
 
     _renderPanel(panel, index) {
-        if (!panel.image_prompt && !panel.text && !panel.imageUrl) return nothing;
+        if (!panel || (!panel.image_prompt && !panel.text && !panel.imageUrl)) return nothing;
 
         return html`
             <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col h-[320px] relative transition-transform hover:scale-[1.01]">
@@ -23,7 +23,7 @@ export class StudentComic extends LitElement {
                     ` : html`
                          <div class="w-full h-full flex flex-col items-center justify-center p-4 text-center">
                             <span class="text-2xl mb-2 opacity-30">🖼️</span>
-                            <p class="text-xs text-slate-400 italic line-clamp-3">"${panel.image_prompt}"</p>
+                            <p class="text-xs text-slate-400 italic line-clamp-3">${panel.image_prompt || 'Ilustrace není k dispozici.'}</p>
                         </div>
                     `}
                 </div>

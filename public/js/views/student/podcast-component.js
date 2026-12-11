@@ -1,3 +1,4 @@
+import {podcastTranscript} from '../../utils/lesson-materials.mjs';
 import { LitElement, html, css } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { getStorage, ref, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { translationService } from '../../utils/translation-service.js';
@@ -185,7 +186,7 @@ export class PodcastComponent extends LitElement {
 
     render() {
         const t = (key) => translationService.t(key);
-        const scriptContent = this.podcastData?.script || (typeof this.podcastData === 'string' ? this.podcastData : '');
+        const scriptContent = podcastTranscript(this.podcastData);
 
         if (this._isLoading && !this._error) {
              return html`

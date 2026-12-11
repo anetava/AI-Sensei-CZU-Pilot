@@ -41,12 +41,12 @@ export function renderPresentation(containerElement, presentationData) {
         return;
     }
 
-    if (presentationData && presentationData.slides && Array.isArray(presentationData.slides)) {
+    if (presentationData && presentationData.slides && Array.isArray(presentationData.slides) && presentationData.slides.some(s=>s && typeof s === 'object')) {
         const styleId = presentationData.styleId || 'default';
         const styles = getPresentationStyles(styleId);
 
         // Simple carousel UI
-        const slides = presentationData.slides;
+        const slides = presentationData.slides.filter(s=>s && typeof s==='object');
         let currentSlide = 0;
 
         const renderSlide = (index) => {
@@ -62,15 +62,13 @@ export function renderPresentation(containerElement, presentationData) {
                             ${index + 1} / ${slides.length}
                         </div>
 
-                        <h3 class="${styles.title}">
-                            ${slide.title || 'Bez názvu'}
-                        </h3>
+                        <h3 class="${styles.title}"></h3>
 
                         <ul class="${styles.list}">
-                             ${(Array.isArray(slide.points) ? slide.points : []).map(p => `
+                             ${(Array.isArray(slide.points) ? slide.points : []).map(() => `
                                 <li class="${styles.listItem}">
                                     <span class="${styles.bullet}">•</span>
-                                    <span>${p}</span>
+                                    <span></span>
                                 </li>
                              `).join('')}
                         </ul>
@@ -97,6 +95,10 @@ export function renderPresentation(containerElement, presentationData) {
             `;
 
             containerElement.innerHTML = content;
+
+            containerElement.querySelector('h3').textContent = typeof slide.title==='string' && slide.title || 'Bez názvu';
+            const points = containerElement.querySelectorAll('li > span:last-child');
+            points.forEach((point,i)=>{point.textContent=typeof slide.points[i]==='string' ? slide.points[i] : '';});
 
             const prevBtn = containerElement.querySelector('#prev-slide-btn');
             const nextBtn = containerElement.querySelector('#next-slide-btn');

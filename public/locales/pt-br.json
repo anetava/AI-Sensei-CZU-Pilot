@@ -490,6 +490,8 @@
     "no_subject": "Sem assunto",
     "no_topic": "Sem tópico",
     "post": {
+      "write": "Escrever uma publicação",
+      "preview_label": "Prévia",
       "content_label": "Conteúdo da Postagem",
       "content_placeholder": "Escreva algo...",
       "description": "Crie uma postagem para os alunos.",
@@ -1039,6 +1041,8 @@
     "start_resume": "Iniciar / Continuar",
     "streak": "dias",
     "tabs": {
+      "post_read": "Marcar como lido",
+      "invalid_video": "Não foi possível abrir o link do vídeo.",
       "ai_assistant": "Assistente IA",
       "comic": "História em Quadrinhos",
       "desc_ai_assistant": "Tire dúvidas",
@@ -1093,6 +1097,10 @@
     "view_profile": "Perfil"
   },
   "timeline": {
+    "drafts": "Rascunhos",
+    "scheduled": "Agendadas",
+    "live": "Ativas",
+    "former_class": "Turma atribuída anteriormente",
     "add_to_timeline_tooltip": "Adicionar à linha do tempo",
     "added_to": "Adicionado em",
     "confirm_remove": "Remover?",
