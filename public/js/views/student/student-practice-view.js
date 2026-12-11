@@ -1,5 +1,5 @@
 import { LitElement, html } from "https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js";
-import { collection, query, where, onSnapshot, orderBy, limit, addDoc, serverTimestamp, doc, getDoc, updateDoc, arrayUnion, getDocs, setDoc, documentId } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, query, where, onSnapshot, addDoc, serverTimestamp, doc, getDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { db, auth, storage } from "../../firebase-init.js";
 import { SUBMISSION_STATUS, SUBMISSION_OUTCOME } from "../../shared-constants.js";
@@ -14,7 +14,6 @@ export class StudentPracticeView extends LitElement {
         isProcessing: { type: Boolean },
         uploadError: { type: String },
         hasNoGroups: { type: Boolean },
-        isAutoJoining: { type: Boolean },
         userGroups: { type: Array }
     };
 
@@ -30,7 +29,6 @@ export class StudentPracticeView extends LitElement {
         this.isProcessing = false;
         this.uploadError = null;
         this.hasNoGroups = false;
-        this.isAutoJoining = false;
         this.userGroups = [];
         this._unsubscribeSession = null;
         this._unsubscribeSubmission = null;
@@ -47,18 +45,13 @@ export class StudentPracticeView extends LitElement {
         if (this._unsubscribeSubmission) this._unsubscribeSubmission();
     }
 
-    async _fetchActiveSession(injectedGroups = null) {
+    async _fetchActiveSession() {
         const user = auth.currentUser;
         if (!user) return;
 
         try {
-            let groups = injectedGroups;
-            const userDocRef = doc(db, 'students', user.uid);
-
-            if (!groups) {
-                const userDoc = await getDoc(userDocRef);
-                groups = userDoc.exists() ? (userDoc.data().memberOfGroups || []) : [];
-            }
+            const userDoc = await getDoc(doc(db, 'students', user.uid));
+            let groups = userDoc.data()?.memberOfGroups || [];
 
             try {
                 const ownedGroupsQuery = query(collection(db, 'groups'), where('ownerId', '==', user.uid));
@@ -72,47 +65,6 @@ export class StudentPracticeView extends LitElement {
             this.userGroups = groups;
 
             if (groups.length === 0) {
-                this.isAutoJoining = true;
-                try {
-                    const qAny = query(
-                        collection(db, 'practical_sessions'),
-                        where('status', '==', 'active'),
-                        orderBy('startTime', 'desc'),
-                        limit(1)
-                    );
-                    const snapshot = await getDocs(qAny);
-
-                    if (!snapshot.empty) {
-                        const sessionData = snapshot.docs[0].data();
-                        if (sessionData.groupId) {
-                            try {
-                                await updateDoc(userDocRef, {
-                                    memberOfGroups: arrayUnion(sessionData.groupId)
-                                });
-                            } catch (err) {
-                                if (err.code === 'not-found') {
-                                    console.warn("Ghost User detected. Initiating profile recovery...");
-                                    await setDoc(userDocRef, {
-                                        email: user.email,
-                                        role: 'student',
-                                        memberOfGroups: [sessionData.groupId],
-                                        createdAt: serverTimestamp(),
-                                        updatedAt: serverTimestamp()
-                                    });
-                                } else {
-                                    throw err;
-                                }
-                            }
-
-                            this.isAutoJoining = false;
-                            return this._fetchActiveSession([sessionData.groupId]);
-                        }
-                    }
-                } catch (e) {
-                    console.error("Auto-enrollment failed:", e);
-                }
-
-                this.isAutoJoining = false;
                 this.hasNoGroups = true;
                 this.activeSession = null;
                 this.submission = null;
@@ -313,20 +265,6 @@ export class StudentPracticeView extends LitElement {
     }
 
     render() {
-        if (this.isAutoJoining) {
-            return html`
-                <div class="max-w-2xl mx-auto p-6 h-screen flex flex-col justify-center items-center">
-                    <div class="bg-white rounded-2xl shadow-xl p-8 text-center animate-pulse border border-slate-100">
-                        <div class="mx-auto w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mb-4">
-                            <svg class="w-8 h-8 text-blue-600 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                        </div>
-                        <h2 class="text-xl font-bold text-slate-800">Připojování k výcviku...</h2>
-                        <p class="text-slate-500 mt-2">Hledáme aktivní lekci vaší třídy.</p>
-                    </div>
-                </div>
-            `;
-        }
-
         if (this.hasNoGroups) {
              return html`
                 <div class="max-w-2xl mx-auto p-6 mt-12">

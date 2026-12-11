@@ -66,6 +66,35 @@ service cloud.firestore {
       allow delete: if isPlatformAdmin();
     }
 
+    // Two-step original vocational scenarios. Each saved attempt stays with its author.
+    match /users/{userId}/decisionAttempts/{attemptId} {
+      function validChoice(answer, options, sources) {
+        return answer is map && answer.keys().hasOnly(['choice', 'source', 'reason'])
+          && answer.choice in options && answer.source in sources
+          && answer.reason is string && answer.reason.size() > 0 && answer.reason.size() <= 1500;
+      }
+      function validPath(data) {
+        let workshop = data.caseId == 'workshop';
+        let sources = workshop ? ['board', 'card', 'request'] : ['client', 'offers', 'course'];
+        let first = data.decisions[0];
+        let second = data.decisions[1];
+        return validChoice(first, workshop ? ['inspect', 'booked'] : ['explore', 'training'], sources)
+          && validChoice(second, workshop
+            ? (first.choice == 'inspect' ? ['notify', 'wait'] : ['diagnose', 'promise'])
+            : (first.choice == 'explore' ? ['check', 'assume'] : ['compare', 'enrol']), sources);
+      }
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && attemptId.matches('[a-f0-9-]{36}')
+        && request.resource.data.keys().hasOnly(['version','caseId','decisions','reflection','finishedAt'])
+        && request.resource.data.version == 1
+        && request.resource.data.caseId in ['workshop', 'guidance']
+        && request.resource.data.finishedAt == request.time
+        && request.resource.data.reflection is string
+        && request.resource.data.reflection.size() > 0 && request.resource.data.reflection.size() <= 1500
+        && request.resource.data.decisions is list && request.resource.data.decisions.size() == 2
+        && validPath(request.resource.data);
+    }
+
     // Lekcie
     match /lessons/{lessonId} {
       allow read: if (resource.data.ownerId == request.auth.uid) || isProfessor() || 

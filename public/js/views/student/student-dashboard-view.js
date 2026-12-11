@@ -23,6 +23,7 @@ import './student-lesson-list.js';
 import './student-lesson-detail.js';
 import './student-class-detail.js';
 import './student-practice-view.js';
+import { decisionLabLabel } from '../shared/decision-lab-view.js';
 import '../../views/professor/pedagogical-practice/pedagogical-practice-view.js';
 
 class StudentDashboard extends Localized(LitElement) {
@@ -94,6 +95,13 @@ class StudentDashboard extends Localized(LitElement) {
             this.selectedClassId = classId;
             this.selectedLessonId = lessonId;
             this.currentView = 'lessons';
+            return;
+        }
+
+        if (hash === '#student/decision-lab') {
+            this.currentView = 'decision-lab';
+            this.selectedLessonId = null;
+            this.selectedClassId = null;
             return;
         }
 
@@ -215,6 +223,7 @@ class StudentDashboard extends Localized(LitElement) {
                                 ${this.renderNavItem('dashboard', this.t('student.overview') || 'Přehled', 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6')}
                                 ${this.renderNavItem('lessons', this.t('student.my_lessons') || 'Moje lekce', 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253')}
                                 ${this.renderNavItem('classes', this.t('student.my_classes') || 'Moje třídy', 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4')}
+                                ${this.renderNavItem('decision-lab', decisionLabLabel(translationService.currentLanguage), 'M4 5h6v5H4z M14 14h6v5h-6z M7 10v6h7 M10 7h7v7')}
                                 ${this.renderNavItem('practice', this.t('student.practice') || 'Odborný výcvik', 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10')}
                                 ${this.renderNavItem('pedagogical-practice', 'Praxe', 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4')}
                             </div>
@@ -353,14 +362,22 @@ class StudentDashboard extends Localized(LitElement) {
         }
     }
 
+    _openStudentView(id) {
+        this.currentView = id;
+        this.selectedLessonId = null;
+        this.selectedClassId = null;
+        if (id === 'decision-lab') window.location.hash = 'student/decision-lab';
+        else if (window.location.hash === '#student/decision-lab') {
+            history.replaceState(history.state, '', window.location.pathname + window.location.search);
+        }
+    }
+
     renderNavItem(id, label, iconPath) {
         const isActive = this.currentView === id;
         return html`
             <button
                 @click="${() => {
-                    this.currentView = id;
-                    this.selectedLessonId = null;
-                    this.selectedClassId = null;
+                    this._openStudentView(id);
                 }}"
                 class="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 active:scale-95 transform ${
                     isActive
@@ -381,9 +398,7 @@ class StudentDashboard extends Localized(LitElement) {
         return html`
             <button
                 @click="${() => {
-                    this.currentView = id;
-                    this.selectedLessonId = null;
-                    this.selectedClassId = null;
+                    this._openStudentView(id);
                 }}"
                 class="flex flex-col items-center justify-center w-full h-full space-y-1 active:scale-90 transition-transform duration-200"
             >
@@ -440,8 +455,10 @@ class StudentDashboard extends Localized(LitElement) {
                         }}">
                     </student-classes-view>
                 `;
+            case 'decision-lab':
+                return html`<decision-lab-view></decision-lab-view>`;
             case 'practice':
-                return html`<student-practice-view></student-practice-view>`;
+                return html`<a href="#student/decision-lab" @click=${()=>{this.currentView='decision-lab';}} class="inline-flex mb-4 font-semibold text-indigo-700">${decisionLabLabel(translationService.currentLanguage)} →</a><student-practice-view></student-practice-view>`;
             case 'pedagogical-practice':
                 return html`<pedagogical-practice-view .studentId="${this.user.uid}"></pedagogical-practice-view>`;
             case 'profile':
