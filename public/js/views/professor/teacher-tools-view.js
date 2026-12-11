@@ -40,6 +40,7 @@ class TeacherToolsView extends Localized(LitElement) {
         const demo = new URL(demoBase, window.location.href);
         demo.searchParams.set('demo', this._demoRole);
         demo.searchParams.set('theme', 'ante');
+        const externalDemo = new URL(demo.search, adaptio);
         const framePermissions = demo.origin === window.location.origin ? 'allow-scripts' : 'allow-scripts allow-same-origin';
         return html`
             <div class="grid gap-4 lg:grid-cols-2">
@@ -68,7 +69,7 @@ class TeacherToolsView extends Localized(LitElement) {
                     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <h2 id="adaptio-demo-title" tabindex="-1" class="text-xl font-bold text-slate-900">${this.t('teacher_tools.embed_title')}</h2>
                         <div class="flex flex-wrap gap-2">
-                            ${this._externalLink(demo.href, this.t('teacher_tools.embed_fallback'), secondary)}
+                            ${this._externalLink(externalDemo.href, this.t('teacher_tools.embed_fallback'), secondary)}
                             <button type="button" class=${secondary} @click=${() => this._setDemoOpen(false)}>${this.t('teacher_tools.embed_close')}</button>
                         </div>
                     </div>

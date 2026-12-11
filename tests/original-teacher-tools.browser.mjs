@@ -112,6 +112,8 @@ test('private Adaptio companion opens its actual teacher plan inside an isolated
     await tools.getByRole('button', {name: 'Vyzkoušet Adaptio v kabinetu'}).click();
     const iframe = tools.locator('iframe');
     await expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
+    await expect(tools.getByRole('link', {name: /Otevřít Adaptio v nové kartě/}))
+        .toHaveAttribute('href', adaptio + '/?demo=mentor&theme=ante');
     const demo = page.frameLocator('iframe');
     await expect(demo.getByLabel('Role v naplněném demu')).toHaveValue('mentor');
     await demo.getByRole('button', {name: 'Plán a měsíční výkaz'}).click();
