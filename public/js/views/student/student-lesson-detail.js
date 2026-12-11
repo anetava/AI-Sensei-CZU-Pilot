@@ -222,7 +222,7 @@ export class StudentLessonDetail extends LitElement {
                  console.log("Lesson data:", docSnap.data());
 
                  const oldData = this.lessonData;
-                 const newData = docSnap.data();
+                 const newData = { ...docSnap.data(), id: docSnap.id };
                  if (oldData === newData) {
                      console.log("⚠️ IDENTITY CHECK: Data objects are IDENTICAL.");
                  } else {

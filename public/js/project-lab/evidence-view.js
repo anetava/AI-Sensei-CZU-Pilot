@@ -1,0 +1,302 @@
+import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import {
+    collection,
+    doc,
+    query,
+    where,
+    onSnapshot,
+    runTransaction,
+    serverTimestamp,
+    setDoc,
+    updateDoc,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { auth, db } from '../firebase-init.js';
+import { Localized } from '../utils/localization-mixin.js';
+import { translationService } from '../utils/translation-service.js';
+import { projectText } from './text.mjs';
+
+const input = 'w-full p-3 border border-slate-200 rounded-xl bg-white text-slate-900';
+const button = 'px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold';
+const secondary = 'px-4 py-2 rounded-xl border border-slate-200 font-semibold';
+const card = 'space-y-4 rounded-2xl bg-white border border-slate-200 p-5';
+const fields = ['evidence', 'reason', 'defence'];
+const criteria = ['evidence', 'decision', 'defence'];
+
+class ProjectEvidence extends Localized(LitElement) {
+    static properties = {
+        lesson: { attribute: false },
+        roleTitle: { attribute: false },
+        teacher: { type: Boolean },
+        initialDraft: { attribute: false },
+        rows: { state: true },
+        loading: { state: true },
+        notice: { state: true },
+        busy: { state: true },
+        failure: { state: true },
+        choice: { state: true },
+    };
+    createRenderRoot() {
+        return this;
+    }
+    get labels() {
+        return projectText(translationService.currentLanguage);
+    }
+    willUpdate() {
+        const actor = auth.currentUser?.uid;
+        const scope = JSON.stringify([actor, this.lesson?.id, Boolean(this.teacher)]);
+        if (scope !== this.scope) {
+            this.scope = scope;
+            this.unlisten?.();
+            this.rows = [];
+            this.loading = true;
+            this.notice = '';
+            this.busy = false;
+            this.failure = false;
+            this.choice = this.initialDraft?.choice ?? '';
+            if (!actor || !this.lesson?.id) {
+                this.loading = false;
+                this.failure = true;
+                return;
+            }
+            const list = collection(db, 'lessons', this.lesson.id, 'projectEvidence');
+            this.unlisten = onSnapshot(
+                this.teacher ? query(list, where('teacherId', '==', actor)) : doc(list, actor),
+                (snapshot) => {
+                    if (scope !== this.scope) return;
+                    this.rows = this.teacher
+                        ? snapshot.docs.map((item) => ({ ...item.data(), id: item.id }))
+                        : snapshot.exists()
+                          ? [snapshot.data()]
+                          : [];
+                    this.loading = false;
+                    this.failure = false;
+                },
+                () => {
+                    if (scope === this.scope) {
+                        this.failure = true;
+                        this.loading = false;
+                    }
+                },
+            );
+        }
+    }
+    disconnectedCallback() {
+        this.unlisten?.();
+        this.scope = null;
+        super.disconnectedCallback();
+    }
+    async save(event, handIn) {
+        const form = event.currentTarget.closest('form'),
+            l = this.labels;
+        if (this.busy || !auth.currentUser?.uid) return;
+        const entry = Object.fromEntries(fields.map((key) => [key, form.elements[key].value.trim()]));
+        const index = this.choice;
+        if (handIn && (!['0', '1'].includes(index) || fields.some((key) => !entry[key]))) {
+            this.notice = l.complete;
+            return;
+        }
+        const scope = this.scope,
+            uid = auth.currentUser.uid,
+            lesson = this.lesson;
+        const name = (auth.currentUser.displayName || uid).slice(0, 160),
+            role = (this.roleTitle || l.role).slice(0, 160);
+        this.busy = true;
+        this.notice = '';
+        try {
+            if (handIn) {
+                const option = lesson.projectData.lab.options[Number(index)];
+                const ref = doc(db, 'lessons', lesson.id, 'projectEvidence', uid);
+                await runTransaction(db, async (tx) => {
+                    const existing = await tx.get(ref);
+                    if (existing.exists()) return;
+                    tx.set(ref, {
+                        ...entry,
+                        studentId: uid,
+                        teacherId: lesson.ownerId,
+                        studentName: name,
+                        role,
+                        choice: option.label,
+                        consequence: option.consequence,
+                        question: lesson.projectData.lab.question,
+                        submittedAt: serverTimestamp(),
+                    });
+                });
+            } else {
+                await setDoc(
+                    doc(db, 'students', uid, 'progress', lesson.id),
+                    { projectLabDraft: { ...entry, choice: index } },
+                    { merge: true },
+                );
+            }
+            if (this.scope === scope) this.notice = handIn ? l.submitted : l.saved;
+        } catch {
+            if (this.scope === scope) this.notice = l.failure;
+        } finally {
+            if (this.scope === scope) this.busy = false;
+        }
+    }
+    async review(event, row) {
+        event.preventDefault();
+        if (this.busy || !event.currentTarget.reportValidity()) return;
+        const l = this.labels,
+            form = event.currentTarget,
+            scope = this.scope;
+        const review = Object.fromEntries(criteria.map((key) => [key, Number(form.elements[key].value)]));
+        review.comment = form.elements.comment.value.trim();
+        if (!review.comment) {
+            this.notice = l.complete;
+            return;
+        }
+        review.reviewedAt = serverTimestamp();
+        this.busy = true;
+        this.notice = '';
+        try {
+            await updateDoc(doc(db, 'lessons', this.lesson.id, 'projectEvidence', row.id), { review });
+            if (this.scope === scope) this.notice = l.reviewSaved;
+        } catch {
+            if (this.scope === scope) this.notice = l.reviewError;
+        } finally {
+            if (this.scope === scope) this.busy = false;
+        }
+    }
+    rubric() {
+        const l = this.labels;
+        return html`<details class="text-sm">
+            <summary class="font-semibold cursor-pointer">${l.criteria}</summary>
+            <ul class="space-y-2 mt-2">
+                ${criteria.map((_key, i) => html`<li><strong>${l.rubric[i]}</strong> · ${l.standards[i]}</li>`)}
+            </ul>
+        </details>`;
+    }
+    readSubmission(row) {
+        const l = this.labels;
+        return html`<div class="space-y-3">
+            <strong>${row.question}</strong>
+            <p>${row.choice} · ${row.consequence}</p>
+            ${fields.map(
+                (key) =>
+                    html`<div>
+                        <p class="font-semibold">${l[key]}</p>
+                        <p class="whitespace-pre-wrap">${row[key]}</p>
+                    </div>`,
+            )}
+        </div>`;
+    }
+    teacherRow(row) {
+        const l = this.labels;
+        return html`<details class="border-t border-slate-200 py-3">
+            <summary class="cursor-pointer font-semibold">
+                ${row.studentName} · ${row.role} · ${row.review ? l.reviewed : l.pending}
+            </summary>
+            ${this.readSubmission(row)}
+            <form class="mt-4 space-y-3" @submit=${(event) => this.review(event, row)}>
+                <h3 class="font-bold">${l.review}</h3>
+                ${criteria.map(
+                    (key, i) =>
+                        html`<label class="block"
+                            >${l.rubric[i]}<select required name=${key} class=${input}>
+                                <option value="" ?selected=${row.review?.[key] == null}>${l.score}</option>
+                                ${l.levels.map(
+                                    (label, level) =>
+                                        html`<option value=${level} ?selected=${row.review?.[key] === level}>
+                                            ${label}
+                                        </option>`,
+                                )}
+                            </select></label
+                        >`,
+                )}
+                <label class="block"
+                    >${l.comment}<textarea
+                        name="comment"
+                        required
+                        maxlength="2000"
+                        class=${input}
+                        .value=${row.review?.comment || ''}
+                    ></textarea>
+                </label>
+                <button class=${button} ?disabled=${this.busy}>${l.reviewSave}</button>
+            </form>
+        </details>`;
+    }
+    student() {
+        const l = this.labels,
+            row = this.rows[0],
+            lab = this.lesson.projectData.lab;
+        if (row)
+            return html`${this.readSubmission(row)}
+                <h3 class="font-bold">${row.review ? l.review : l.pending}</h3>
+                ${row.review
+                    ? html`<ul>
+                              ${criteria.map((key, i) => html`<li>${l.rubric[i]} · ${l.levels[row.review[key]]}</li>`)}
+                          </ul>
+                          <p class="whitespace-pre-wrap">${row.review.comment}</p>`
+                    : nothing}`;
+        return html`<p>${lab.source}</p>
+            <form class="space-y-4" @submit=${(event) => event.preventDefault()}>
+                <label class="block font-semibold"
+                    >${lab.question}<select
+                        name="choice"
+                        class=${input}
+                        @change=${(e) => (this.choice = e.target.value)}
+                    >
+                        <option value="" ?selected=${this.choice === ''}>${l.choice}</option>
+                        ${lab.options.map(
+                            (o, i) =>
+                                html`<option value=${i} ?selected=${this.choice === String(i)}>${o.label}</option>`,
+                        )}
+                    </select></label
+                >
+                ${this.choice !== '' && lab.options[Number(this.choice)]
+                    ? html`<p class="text-indigo-700">
+                          <strong>${l.consequence}</strong> · ${lab.options[Number(this.choice)].consequence}
+                      </p>`
+                    : nothing}
+                ${fields.map(
+                    (key) =>
+                        html`<label class="block"
+                            >${l[key]}<textarea
+                                name=${key}
+                                maxlength="2000"
+                                rows="3"
+                                class=${input}
+                                .value=${this.initialDraft?.[key] || ''}
+                            ></textarea>
+                        </label>`,
+                )}
+                ${this.rubric()}
+                <p class="text-sm text-slate-600">${l.handInNote}</p>
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        class=${secondary}
+                        ?disabled=${this.busy}
+                        @click=${(e) => this.save(e, false)}
+                    >
+                        ${l.draft}
+                    </button>
+                    <button type="button" class=${button} ?disabled=${this.busy} @click=${(e) => this.save(e, true)}>
+                        ${l.submit}
+                    </button>
+                </div>
+            </form>`;
+    }
+    render() {
+        const l = this.labels;
+        return html`<section class=${card}>
+            <h2 class="text-xl font-bold">
+                ${this.teacher ? l.reviewTitle : this.rows?.length ? l.submitted : l.portfolio}
+            </h2>
+            ${this.loading
+                ? l.waiting
+                : this.failure
+                  ? l.loadError
+                  : this.teacher
+                    ? this.rows.length
+                        ? this.rows.map((row) => this.teacherRow(row))
+                        : l.empty
+                    : this.student()}
+            <p role="status" class="text-sm">${this.notice}</p>
+        </section>`;
+    }
+}
+customElements.define('project-evidence', ProjectEvidence);

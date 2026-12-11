@@ -6,11 +6,17 @@ import { db, auth, functions } from '../../firebase-init.js';
 import confetti from 'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/+esm';
 import { showToast } from '../../utils/utils.js';
 
+import { currentMilestone, validLab } from '../../project-lab/catalog.mjs';
+import { projectText } from '../../project-lab/text.mjs';
+import { translationService } from '../../utils/translation-service.js';
+import '../../project-lab/evidence-view.js';
+
 export class StudentProjectView extends Localized(LitElement) {
     static properties = {
         lesson: { type: Object },
         _progress: { state: true },
         _loading: { state: true },
+        _loadError: {state:true},
         _activeCrisis: { state: true },
         _isResolvingCrisis: { state: true }
     };
@@ -28,61 +34,28 @@ export class StudentProjectView extends Localized(LitElement) {
 
     createRenderRoot() { return this; }
 
-    connectedCallback() {
-        super.connectedCallback();
-        if (this.lesson && this.lesson.id) {
-            this._initProgressTracking();
-            this._initCrisisListener();
-        }
-    }
+    get labels() { return projectText(translationService.currentLanguage); }
 
-    willUpdate(changedProperties) {
-        if (changedProperties.has('lesson') && this.lesson && this.lesson.id) {
-            if (!this._unsubscribe) {
-                this._initProgressTracking();
-            }
-            if (!this._crisisUnsubscribe) {
-                this._initCrisisListener();
-            }
-        }
+    willUpdate() {
+        const uid=auth.currentUser?.uid, id=this.lesson?.id;
+        const scope=JSON.stringify([uid,id]);
+        if (this._scope===scope) return;
+        this._scope=scope;
+        this._unsubscribe?.(); this._crisisUnsubscribe?.();
+        this._loading=Boolean(uid && id); this._loadError=!this._loading; this._progress=null; this._activeCrisis=null;
+        if (!this._loading) return;
+        this._unsubscribe=onSnapshot(doc(db,'students',uid,'progress',id), snapshot=>{
+            if (this._scope!==scope) return;
+            this._progress=snapshot.data() || {selectedRole:null,completedTasks:[]};
+            this._loading=false; this._loadError=false;
+        },()=>{ if (this._scope===scope) {this._loading=false; this._loadError=true;} });
+        this._crisisUnsubscribe=onSnapshot(doc(db,'lessons',id), snapshot=>{
+            if (this._scope===scope) this._activeCrisis=snapshot.data()?.activeCrisis || null;
+        });
     }
 
     disconnectedCallback() {
-        super.disconnectedCallback();
-        if (this._unsubscribe) this._unsubscribe();
-        if (this._crisisUnsubscribe) this._crisisUnsubscribe();
-    }
-
-    _initProgressTracking() {
-        const user = auth.currentUser;
-        if (!user || !this.lesson) return;
-
-        const progressRef = doc(db, `students/${user.uid}/progress/${this.lesson.id}`);
-        this._unsubscribe = onSnapshot(progressRef, (docSnap) => {
-            if (docSnap.exists()) {
-                this._progress = docSnap.data();
-            } else {
-                this._progress = { selectedRole: null, completedTasks: [] };
-            }
-            this._loading = false;
-        });
-    }
-
-    _initCrisisListener() {
-        if (!this.lesson || !this.lesson.id) return;
-        const lessonRef = doc(db, 'lessons', this.lesson.id);
-        this._crisisUnsubscribe = onSnapshot(lessonRef, (docSnap) => {
-            if (docSnap.exists()) {
-                const data = docSnap.data();
-                this._activeCrisis = data.activeCrisis || null;
-
-                // Optional: Play sound if crisis just appeared
-                if (this._activeCrisis && !this._previousCrisisState) {
-                    // console.log("Crisis started!");
-                }
-                this._previousCrisisState = !!this._activeCrisis;
-            }
-        });
+        this._scope=null; this._unsubscribe?.(); this._crisisUnsubscribe?.(); super.disconnectedCallback();
     }
 
     async _selectRole(roleId) {
@@ -91,14 +64,10 @@ export class StudentProjectView extends Localized(LitElement) {
 
         const progressRef = doc(db, `students/${user.uid}/progress/${this.lesson.id}`);
 
-        // Optimistic update
-        this._progress = { ...this._progress, selectedRole: roleId };
-
-        await setDoc(progressRef, {
-            selectedRole: roleId,
-            startedAt: new Date().toISOString()
-        }, { merge: true });
-
+        try {
+            await setDoc(progressRef,{selectedRole:roleId, startedAt:this._progress?.startedAt || new Date().toISOString()}, {merge:true});
+        } catch { showToast(this.labels.failure, 'error'); return; }
+        if (!roleId) return;
         confetti({
             particleCount: 100,
             spread: 70,
@@ -131,7 +100,7 @@ export class StudentProjectView extends Localized(LitElement) {
     }
 
     _handleChangeRole() {
-        if (confirm("Are you sure you want to change your role?")) {
+        if (confirm(this.labels.confirmRole)) {
              this._selectRole(null);
         }
     }
@@ -149,10 +118,10 @@ export class StudentProjectView extends Localized(LitElement) {
                 origin: { y: 0.6 },
                 colors: ['#22c55e', '#ffffff'] // Green and White
             });
-            showToast("Great job! Crisis averted.", false);
+            showToast(this.labels.crisisDone, 'success');
         } catch (error) {
             console.error("Failed to resolve crisis:", error);
-            showToast("Failed to resolve crisis. Try again.", true);
+            showToast(this.labels.crisisError, 'error');
         } finally {
             this._isResolvingCrisis = false;
         }
@@ -163,8 +132,9 @@ export class StudentProjectView extends Localized(LitElement) {
             return html`<div class="flex justify-center items-center h-64"><div class="spinner border-4 border-indigo-600 border-t-transparent rounded-full w-10 h-10 animate-spin"></div></div>`;
         }
 
-        const projectData = this.lesson.projectData;
-        if (!projectData) return html`<div class="p-8 text-center text-red-500">Project data missing.</div>`;
+        if (this._loadError) return html`<p role="alert">${this.labels.loadError}</p>`;
+        const projectData = this.lesson?.projectData;
+        if (!projectData) return html`<div class="p-8 text-center text-red-500">${this.labels.missing}</div>`;
 
         return html`
             ${this._renderCrisisOverlay()}
@@ -231,6 +201,7 @@ export class StudentProjectView extends Localized(LitElement) {
                     <p class="text-slate-500">${this.t('roles.selection_desc')}</p>
                 </div>
 
+                ${this.lesson.projectData.lab ? html`<p class="mb-6">${this.lesson.projectData.lab.brief}</p>` : nothing}
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     ${roles.map(role => html`
                         <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col h-full group cursor-pointer"
@@ -266,19 +237,20 @@ export class StudentProjectView extends Localized(LitElement) {
         const roleTasks = projectData.role_tasks || {};
         const completedTasks = this._progress.completedTasks || [];
 
+        const activeMilestone=currentMilestone(projectData,roleId,completedTasks);
         return html`
             <div class="max-w-6xl mx-auto py-8 px-4 space-y-8">
                 <!-- Header -->
                 <div class="flex justify-between items-center bg-indigo-600 rounded-3xl p-8 text-white shadow-lg relative overflow-hidden">
                     <div class="relative z-10">
                         <div class="inline-flex items-center gap-2 px-3 py-1 bg-white/20 backdrop-blur-sm rounded-full text-xs font-bold mb-3">
-                            <span>🎭</span> ${role?.title || 'Team Member'}
+                            <span>🎭</span> ${role?.title || this.labels.role}
                         </div>
                         <h1 class="text-3xl font-extrabold mb-2">${this.lesson.title}</h1>
-                        <p class="text-indigo-100 max-w-2xl text-sm opacity-90">${this.lesson.description || 'Welcome to your project dashboard.'}</p>
+                        <p class="text-indigo-100 max-w-2xl text-sm opacity-90">${projectData.lab?.brief || this.lesson.description || ''}</p>
                     </div>
 
-                    <button @click="${this._handleChangeRole}" class="relative z-10 p-2 bg-white/10 hover:bg-white/20 rounded-xl transition-colors" title="Change Role">
+                    <button @click="${this._handleChangeRole}" class="relative z-10 p-2 bg-white/10 hover:bg-white/20 rounded-xl transition-colors" title=${this.labels.change}>
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
                     </button>
 
@@ -286,11 +258,12 @@ export class StudentProjectView extends Localized(LitElement) {
                     <div class="absolute right-0 top-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none"></div>
                 </div>
 
+                ${validLab(projectData.lab) ? html`<project-evidence .lesson=${this.lesson} .roleTitle=${role?.title} .initialDraft=${this._progress.projectLabDraft}></project-evidence>` : nothing}
                 <!-- Timeline & Tasks -->
                 <div class="space-y-8">
                     ${milestones.map((milestone, idx) => {
                         const tasks = roleTasks[milestone.id]?.[roleId] || [];
-                        const isCurrent = idx === 0; // Simplified "current" logic for MVP
+                        const isCurrent = idx === activeMilestone;
 
                         return html`
                             <div class="flex gap-4 md:gap-8 group">
@@ -311,7 +284,7 @@ export class StudentProjectView extends Localized(LitElement) {
                                                 <h3 class="text-xl font-bold text-slate-800">${milestone.title}</h3>
                                                 <p class="text-slate-500 text-sm">${milestone.description}</p>
                                             </div>
-                                            ${isCurrent ? html`<span class="px-2 py-1 bg-green-100 text-green-700 text-xs font-bold rounded-md">Active Phase</span>` : ''}
+                                            ${isCurrent ? html`<span class="px-2 py-1 bg-green-100 text-green-700 text-xs font-bold rounded-md">${this.labels.phase}</span>` : ''}
                                         </div>
 
                                         <div class="space-y-3">
@@ -331,7 +304,7 @@ export class StudentProjectView extends Localized(LitElement) {
                                                         </span>
                                                     </label>
                                                 `;
-                                            }) : html`<div class="text-slate-400 text-sm italic">No specific tasks for this phase.</div>`}
+                                            }) : html`<div class="text-slate-400 text-sm italic">${this.labels.noTasks}</div>`}
                                         </div>
                                     </div>
                                 </div>

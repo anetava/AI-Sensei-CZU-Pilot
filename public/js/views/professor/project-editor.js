@@ -1,10 +1,14 @@
 import { LitElement, html, css, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
-import { collection, doc, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, doc, setDoc, updateDoc, getDocs, query, where, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { functions, db, auth } from '../../firebase-init.js';
 import { translationService } from '../../utils/translation-service.js';
 import { showToast } from '../../utils/utils.js';
 import { Localized } from '../../utils/localization-mixin.js';
+
+import { projectExamples, createExample, validLab } from '../../project-lab/catalog.mjs';
+import { projectText } from '../../project-lab/text.mjs';
+import '../../project-lab/evidence-view.js';
 
 export class ProjectEditor extends Localized(LitElement) {
     static properties = {
@@ -15,6 +19,7 @@ export class ProjectEditor extends Localized(LitElement) {
         _isGenerating: { state: true },
         _projectData: { state: true },
         _isSaving: { state: true },
+        _groups: {state:true}, _group: {state:true}, _groupError:{state:true},
         _isTriggeringCrisis: { state: true }
     };
 
@@ -27,6 +32,7 @@ export class ProjectEditor extends Localized(LitElement) {
         this._isGenerating = false;
         this._projectData = null; // { roles: [], milestones: [], role_tasks: {} }
         this._isSaving = false;
+        this._groups=[]; this._group='';
         this._isTriggeringCrisis = false;
     }
 
@@ -34,14 +40,35 @@ export class ProjectEditor extends Localized(LitElement) {
 
     connectedCallback() {
         super.connectedCallback();
-        if (this.lesson) {
-            this._topic = this.lesson.topic || this.lesson.title || '';
-            this._projectData = this.lesson.projectData || null;
-            if (this.lesson.projectParams) {
-                this._duration = this.lesson.projectParams.duration || '4 weeks';
-                this._complexity = this.lesson.projectParams.complexity || 'Intermediate';
-            }
-        }
+        this._loadGroups();
+    }
+
+    willUpdate(changed) {
+        if (!changed.has('lesson') || this._loadedId === (this.lesson?.id || null)) return;
+        this._loadedId = this.lesson?.id || null;
+        this._topic = this.lesson?.topic || this.lesson?.title || '';
+        this._projectData = this.lesson?.projectData || null;
+        this._duration = this.lesson?.projectParams?.duration || '4 weeks';
+        this._complexity = this.lesson?.projectParams?.complexity || 'Intermediate';
+        this._group = '';
+    }
+
+    get labels() { return projectText(translationService.currentLanguage); }
+
+    async _loadGroups() {
+        this._groupError = false;
+        const uid = auth.currentUser?.uid;
+        if (!uid) return;
+        try {
+            const result = await getDocs(query(collection(db,'groups'), where('ownerId','==',uid)));
+            if (auth.currentUser?.uid === uid && this.isConnected) this._groups = result.docs.map(item=>({id:item.id, title:item.data().name || item.data().title || item.id}));
+        } catch { this._groupError = true; }
+    }
+
+    _useExample(example) {
+        this._topic = example.title;
+        this._projectData = createExample(example);
+        this._duration = '2 weeks';
     }
 
     async _handleGenerate() {
@@ -60,6 +87,7 @@ export class ProjectEditor extends Localized(LitElement) {
             });
 
             console.log("Project Editor received:", result.data);
+            if (!Array.isArray(result.data?.roles) || !Array.isArray(result.data?.milestones) || !result.data?.role_tasks) throw Error('Invalid project output');
             this._projectData = result.data;
             showToast(this.t('project_editor.generated'), 'success');
         } catch (error) {
@@ -89,7 +117,10 @@ export class ProjectEditor extends Localized(LitElement) {
         }
     }
 
-    async _handleSave() {
+    async _handleSave(publish = false) {
+        if (this._isSaving) return;
+        if (publish && !this._groups.some(group => group.id === this._group)) return;
+        if (this._projectData?.lab && !validLab(this._projectData.lab)) { showToast(this.labels.invalid, 'error'); return; }
         if (!this._projectData) return;
         if (!this._topic) {
             showToast(this.t('project_editor.title_required'), 'error');
@@ -111,21 +142,33 @@ export class ProjectEditor extends Localized(LitElement) {
                     duration: this._duration,
                     complexity: this._complexity
                 },
-                ownerId: user.uid,
+                ownerId: this.lesson?.ownerId || user.uid,
                 updatedAt: new Date().toISOString(),
                 language: translationService.currentLanguage || 'cs'
             };
 
+            if (publish) {
+                lessonData.status='published';
+                lessonData.isPublished=true;
+                lessonData.assignedToGroups=this.lesson?.id ? arrayUnion(this._group) : [this._group];
+            }
             if (this.lesson && this.lesson.id) {
-                await updateDoc(doc(db, 'lessons', this.lesson.id), lessonData);
-                showToast(this.t('project_editor.saved'), 'success');
+                const original = this.lesson;
+                const group = this._group;
+                await updateDoc(doc(db, 'lessons', original.id), lessonData);
+                if (this.lesson?.id !== original.id || auth.currentUser?.uid !== user.uid) return;
+                if (publish) this.lesson = {...this.lesson,...lessonData, assignedToGroups:[...new Set([...(this.lesson.assignedToGroups || []),group])]};
+                showToast(publish ? this.labels.published : this.t('project_editor.saved'), 'success');
             } else {
                 lessonData.createdAt = new Date().toISOString();
-                lessonData.status = 'draft';
+                if (!publish) { lessonData.status = 'draft'; lessonData.isPublished = false; lessonData.assignedToGroups=[]; }
                 const docRef = doc(collection(db, 'lessons'));
                 await setDoc(docRef, lessonData);
+                if (this.lesson?.id || !this.isConnected || auth.currentUser?.uid !== user.uid) return;
+                this._loadedId = docRef.id;
                 this.lesson = { id: docRef.id, ...lessonData }; // Update local state
-                showToast(this.t('project_editor.created'), 'success');
+                window.location.hash = 'project-editor/' + encodeURIComponent(docRef.id);
+                showToast(publish ? this.labels.published : this.t('project_editor.created'), 'success');
             }
 
             // Navigate back or refresh? For now stay here.
@@ -148,18 +191,14 @@ export class ProjectEditor extends Localized(LitElement) {
     _updateRole(index, field, value) {
         if (!this._projectData) return;
         const newRoles = [...this._projectData.roles];
-        if (field === 'skills') {
-            newRoles[index][field] = value.split(',').map(s => s.trim());
-        } else {
-            newRoles[index][field] = value;
-        }
+        newRoles[index] = {...newRoles[index], [field]: field === 'skills' ? value.split(',').map(s => s.trim()).filter(Boolean) : value};
         this._projectData = { ...this._projectData, roles: newRoles };
     }
 
     _updateMilestone(index, field, value) {
         if (!this._projectData) return;
         const newMilestones = [...this._projectData.milestones];
-        newMilestones[index][field] = value;
+        newMilestones[index] = {...newMilestones[index], [field]:value};
         this._projectData = { ...this._projectData, milestones: newMilestones };
     }
 
@@ -187,7 +226,7 @@ export class ProjectEditor extends Localized(LitElement) {
                         ` : nothing}
 
                         ${this._projectData ? html`
-                            <button data-tour="project-save-btn" @click="${this._handleSave}" ?disabled="${this._isSaving}" class="px-6 py-2 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 transition-colors flex items-center gap-2 disabled:opacity-50">
+                            <button data-tour="project-save-btn" @click="${() => this._handleSave()}" ?disabled="${this._isSaving}" class="px-6 py-2 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 transition-colors flex items-center gap-2 disabled:opacity-50">
                                 ${this._isSaving ? html`<div class="spinner w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>` : '💾'}
                                 ${this.t('project_editor.save')}
                             </button>
@@ -198,7 +237,13 @@ export class ProjectEditor extends Localized(LitElement) {
                 <!-- Main Content -->
                 <div class="flex-1 overflow-y-auto p-8 custom-scrollbar">
 
-                    ${!this._projectData ? this._renderInputForm() : this._renderCanvas()}
+                    ${!this._projectData ? html`
+                        <section class="max-w-3xl mx-auto space-y-3"><h2 class="text-xl font-bold">${this.labels.examples}</h2>
+                        <div class="grid gap-3 md:grid-cols-3">${projectExamples.map(example=>html`
+                            <button type="button" class="p-4 rounded-xl border border-slate-200 bg-white text-left hover:border-indigo-500"
+                                @click=${()=>this._useExample(example)}>
+                                <small class="block text-indigo-700">${example.audience}</small><strong>${example.title}</strong>
+                            </button>`)}</div></section>${this._renderInputForm()}` : this._renderCanvas()}
 
                 </div>
             </div>
@@ -261,10 +306,48 @@ export class ProjectEditor extends Localized(LitElement) {
         `;
     }
 
+    _renderLabFields() {
+        const lab = this._projectData.lab, l=this.labels;
+        if (!lab) return html`<button class="px-4 py-2 rounded-xl border border-slate-200 bg-white font-semibold" @click=${() => {
+            this._projectData = {...this._projectData, lab:{brief:this._topic, source:'', question:'',
+                options:[{label:'',consequence:''},{label:'',consequence:''}]}};
+        }}>${l.addDefence}</button>`;
+        const input = 'block w-full mt-1 p-2 rounded-xl border border-slate-200';
+        const change = (key,value) => { this._projectData={...this._projectData,lab:{...this._projectData.lab,[key]:value}}; };
+        const optionField=(i,key,value) => change('options',this._projectData.lab.options.map((o,index)=>index===i ? {...o,[key]:value} : o));
+        return html`<section class="p-5 bg-white border border-slate-200 rounded-xl space-y-4">
+            <h2 class="text-xl font-bold">${l.examples}</h2>
+            <label class="block">${l.topic}<input class=${input} maxlength="200" .value=${this._topic} @input=${e=>this._topic=e.target.value}></label>
+            ${['brief','source','question'].map(key=>html`<label class="block">${l[key]}<textarea rows="2" class=${input} maxlength=${key==='question' ? 1000 : 2000} .value=${lab[key]} @input=${e=>change(key,e.target.value)}></textarea></label>`)}
+            <div class="grid gap-4 md:grid-cols-2">${lab.options.map((option,i)=>html`<div class="space-y-2">
+                <label class="block">${l.variant} ${i+1}<input maxlength="500" class=${input} .value=${option.label} @input=${e=>optionField(i,'label',e.target.value)}></label>
+                <label class="block">${l.consequence}<textarea maxlength="1000" class=${input} .value=${option.consequence} @input=${e=>optionField(i,'consequence',e.target.value)}></textarea></label></div>`)}</div>
+            <details><summary>${l.criteria}</summary><ul>${l.rubric.map((c,i)=>html`<li><strong>${c}</strong> · ${l.standards[i]}</li>`)}</ul></details>
+        </section>`;
+    }
+
+    _renderPublication() {
+        const l=this.labels;
+        if (this.lesson?.ownerId && this.lesson.ownerId!==auth.currentUser?.uid) return nothing;
+        return html`<section class="p-5 bg-white border border-slate-200 rounded-xl space-y-3">
+            <label class="block font-semibold">${l.class}
+                <select aria-label=${l.class} class="block mt-1 p-2 rounded-xl border border-slate-200" @change=${e=>this._group=e.target.value}>
+                    <option value="">${l.selectClass}</option>${this._groups.map(group=>html`<option value=${group.id}>${group.title}</option>`)}</select>
+            </label>
+            ${this._groupError ? html`<p>${l.groupsFailed} <button type="button" @click=${this._loadGroups}>${l.retry}</button></p>` : this._groups.length===0 ? html`<p>${l.noClass}</p>` : nothing}
+            <button type="button" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold disabled:opacity-50"
+                ?disabled=${!this._group || this._isSaving} @click=${()=>this._handleSave(true)}>${l.publish}</button>
+            ${this.lesson?.assignedToGroups?.includes(this._group) ? html`<p role="status">${l.groupAdded}</p>` : nothing}
+        </section>`;
+    }
+
     _renderCanvas() {
         return html`
             <div class="space-y-8 animate-fade-in-up" data-tour="project-canvas">
 
+                ${this._renderLabFields()}
+                ${this._renderPublication()}
+                ${this.lesson?.id && this.lesson.ownerId===auth.currentUser?.uid && this._projectData?.lab ? html`<project-evidence .lesson=${this.lesson} teacher></project-evidence>` : nothing}
                 <!-- Roles Section -->
                 <div>
                     <h3 class="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2">
@@ -308,7 +391,7 @@ export class ProjectEditor extends Localized(LitElement) {
                                         <input type="text" .value="${milestone.title}" @change="${e => this._updateMilestone(idx, 'title', e.target.value)}"
                                             class="font-bold text-lg text-slate-800 bg-transparent border-none focus:ring-0 p-0 w-full" />
                                     </div>
-                                    <p class="text-slate-500 text-sm mb-4">${milestone.description}</p>
+                                    <textarea class="w-full text-slate-600 text-sm mb-4" aria-label=${milestone.title} .value=${milestone.description || ''} @change=${e=>this._updateMilestone(idx, 'description',e.target.value)}></textarea>
 
                                     <div class="border-t border-slate-100 pt-3">
                                         <h4 class="text-xs font-bold uppercase text-slate-400 mb-2">${this.t('project_editor.tasks')}</h4>
@@ -318,7 +401,12 @@ export class ProjectEditor extends Localized(LitElement) {
                                                 return html`
                                                     <div class="text-sm">
                                                         <span class="font-semibold text-indigo-600">${role.title}:</span>
-                                                        <span class="text-slate-600 ml-1">${tasks.join(', ')}</span>
+                                                        <textarea class="block w-full rounded border border-slate-200 p-2" aria-label=${role.title+' · '+milestone.title}
+                                                            .value=${tasks.join('\n')} @change=${e=>{
+                                                                const all=this._projectData.role_tasks || {};
+                                                                const edited=e.target.value.split('\n').map(task=>task.trim()).filter(Boolean);
+                                                                this._projectData={...this._projectData,role_tasks:{...all,[milestone.id]:{...all[milestone.id],[role.id]:edited}}};
+                                                            }}></textarea>
                                                     </div>
                                                 `;
                                             })}
