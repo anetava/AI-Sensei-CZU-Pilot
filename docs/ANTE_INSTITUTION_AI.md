@@ -9,6 +9,12 @@ Institucionální funkce `suggestInstitutionInstructions` v codebase `institutio
 3. Pro danou instituci musí důvěryhodný operátor nastavit `aiDraftsEnabled: true` na dokumentu její instituce. Uživatelský účet potřebuje roli `teacher` v téže instituci a musí být pověřeným vyučujícím dané třídy. Zadání musí být v konceptu a mít `lessonId: overovani-zdroju`.
 4. Vzdálená zkouška vyžaduje dostupnost modelu `gemini-3.5-flash-lite` v evropském multiregionu `eu` pro daný účet. Funkce používá pevný endpoint `aiplatform.eu.rep.googleapis.com`, jeden výstup, nejvýše 700 výstupních tokenů a minimální úroveň uvažování. Náklady závisí na skutečném využití a cenách zvoleného projektu.
 
+Po splnění podmínek lze nasadit pouze institucionální funkci. Původní funkce AI Sensei používají jiný konfigurační soubor a jiný codebase.
+
+```sh
+npx firebase deploy --project ante-institution-stage --config firebase.institutions.json --only functions:institution-ai
+```
+
 ## Limity a místní ověření
 
 Server přijímá nejvýše 4 000 znaků vstupu a vrací nejvýše 3 500 znaků. Transakce ve Firestore povolí osm zahájených požadavků na uživatele napříč institucemi a čtyřicet na instituci za jeden den UTC. Současně může běžet jeden požadavek daného uživatele a dva požadavky dané instituce. Neúspěšný pokus spotřebuje jednu položku denního limitu. Rezervace při přerušení procesu vyprší po 90 sekundách. Po návratu modelu funkce opět kontroluje oprávnění a stav konceptu.

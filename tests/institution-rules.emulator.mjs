@@ -138,6 +138,7 @@ test('admin manages the roster and class owner within the institution', async ()
   await deleteDoc(doc(admin, apprentice));
   await updateDoc(doc(admin, org), { name: 'Updated school' });
   await deny(updateDoc(doc(admin, org), { billingPlan: 'free' }));
+  await deny(updateDoc(doc(admin, org), { aiDraftsEnabled: true }));
 });
 
 test('teachers manage their own classes and assignments', async () => {
