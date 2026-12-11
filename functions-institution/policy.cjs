@@ -52,7 +52,7 @@ function checkDraft([org, member, group, assignment], uid) {
   if (!org.exists || member.get('role') !== 'teacher' || group.get('teacherId') !== uid || !assignment.exists) {
     throw new HttpsError('permission-denied', 'Pro tuto třídu nemáte oprávnění vyučujícího.');
   }
-  if (org.get('aiDraftsEnabled') !== true || assignment.get('published') !== false ||
+  if (org.get('aiDraftsEnabled') !== true || org.get('teaching')?.paused === true || assignment.get('published') !== false ||
       assignment.get('lessonId') !== LESSON) {
     throw new HttpsError('failed-precondition', 'Návrh je dostupný pro povolenou instituci a rozpracovanou lekci.');
   }

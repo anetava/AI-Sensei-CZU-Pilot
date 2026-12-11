@@ -181,3 +181,9 @@ textarea.aw-input { min-height: 110px; resize: vertical; }
 .aw-proposal h3 { font-size: 1rem; margin: 0 0 8px; }
 .aw-proposal-text { color: var(--aw-text); font-size: .95rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .aw-proposal .aw-actions { justify-content: flex-start; margin-top: 13px; }
+
+.aw-shell[data-accent=indigo] { --aw-deep: #35316f; --aw-lime: #e2ddff; }
+.aw-shell[data-accent=sea] { --aw-deep: #124e68; --aw-lime: #b6e9f2; }
+.aw-monogram { padding: .3em .55em; border-radius: .3em; background: var(--aw-deep); color: #fff; }
+.aw-preferences { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--aw-line); }
+.aw-preferences .aw-field, .aw-preferences .aw-check { margin-block: .8rem; }

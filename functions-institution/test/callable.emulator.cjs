@@ -107,3 +107,14 @@ test('rechecks draft and membership after generation', async () => {
     return 'Návrh';
   } }), { code: 'permission-denied' });
 });
+
+test('a school can pause licensed model drafts before or during a request', async () => {
+  const { org, requests: [request] } = await seed();
+  await org.update({teaching: {paused: true}});
+  await assert.rejects(suggest(request, {db, simulated: true, generate: () => assert.fail('paused before generation')}), {code: 'failed-precondition'});
+  await org.update({teaching: {paused: false}});
+  await assert.rejects(suggest(request, {db, simulated: true, generate: async () => {
+    await org.update({teaching: {paused: true}});
+    return 'Návrh';
+  }}), {code: 'failed-precondition'});
+});

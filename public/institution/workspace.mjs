@@ -1,3 +1,4 @@
+import { accents, teachingPreferences } from './data.mjs';
 import { LESSON, lessonResult, mountLesson, restoreProgress } from './lesson.mjs';
 
 const roles = { teacher: 'Učitel', student: 'Student', admin: 'Správce' };
@@ -111,6 +112,7 @@ function studentDashboard(snapshot) {
 
 function adminDashboard(snapshot) {
   const { institution, members = [], classRoom } = snapshot;
+  const prefs = teachingPreferences(institution.teaching);
   const rows = members.map(person => `<li><span class="aw-avatar" aria-hidden="true">${html(initials(person.displayName))}</span>
     <div class="aw-row-main"><b>${html(person.displayName)}</b><small>${html(roles[person.role] || person.role)}</small></div>
     ${person.role === 'student' && classRoom ? `<label class="aw-check"><input type="checkbox" data-enrollment="${html(person.id)}"
@@ -122,7 +124,14 @@ function adminDashboard(snapshot) {
     </section><section class="aw-panel">${panelHeading('Nastavení instituce')}
     <form data-form="rename"><label class="aw-field" for="aw-name">Název instituce</label>
     <input class="aw-input" id="aw-name" name="name" required maxlength="160" value="${html(institution.name)}">
-    <div class="aw-actions"><button type="submit" class="aw-btn aw-btn-primary">Uložit název</button></div></form></section></div>`;
+    <div class="aw-actions"><button type="submit" class="aw-btn aw-btn-primary">Uložit název</button></div></form>
+    <form data-form="teaching" class="aw-preferences"><h3>Vzhled a nástroje výuky</h3>
+      <label class="aw-field">Zkratka instituce<input class="aw-input" name="monogram" maxlength="6" value="${html(prefs.monogram)}"></label>
+      <label class="aw-field">Barva instituce<select class="aw-input" name="accent">${Object.entries(accents).map(([id,label]) => `<option value="${id}" ${id === prefs.accent ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+      <label class="aw-check"><input type="checkbox" name="paused" ${prefs.paused ? 'checked' : ''}>Pozastavit AI návrhy zadání pro tuto instituci</label>
+      <p class="aw-detail">Návrhy s modelem vyžadují také povolení provozovatele.</p>
+      <div class="aw-actions"><button class="aw-btn aw-btn-primary">Uložit nastavení výuky</button></div>
+    </form></section></div>`;
 }
 
 function roleHeader(snapshot, demo, signOut) {
@@ -131,7 +140,7 @@ function roleHeader(snapshot, demo, signOut) {
     ${Object.entries(roles).map(([id, label]) => `<button type="button" class="aw-role" data-role="${id}" aria-pressed="${id === role}">${label}</button>`).join('')}</div>` : `<span class="aw-mode aw-signed">${html(snapshot.me.displayName)} · ${html(roles[role])}</span>${signOut ? '<button type="button" data-act="signout" class="aw-quiet">Odhlásit se</button>' : ''}`;
   return `<header class="aw-header"><div class="aw-header-inner"><div class="aw-unit">
     <div class="aw-brand" aria-label="ANTE Academy"><span class="aw-mark" aria-hidden="true"></span><span class="aw-word"><strong>ANTE</strong><small>ACADEMY</small></span></div>
-    <span class="aw-org">${html(snapshot.institution.name)}</span></div><div class="aw-header-tools">${tools}</div></div></header>`;
+    <span class="aw-org">${snapshot.institution.teaching?.monogram ? `<b class="aw-monogram">${html(snapshot.institution.teaching.monogram)}</b> ` : ''}${html(snapshot.institution.name)}</span></div><div class="aw-header-tools">${tools}</div></div></header>`;
 }
 
 function roleIntro(snapshot) {
@@ -241,7 +250,7 @@ export async function mountWorkspace(store, container, { demo = false, initialDe
     if (!Object.hasOwn(roles, role)) throw new Error('Účet nemá přidělenou podporovanou roli.');
     const dashboard = role === 'teacher' ? teacherDashboard(snapshot) : role === 'admin' ? adminDashboard(snapshot) : studentDashboard(snapshot);
     const addAdminPanel = !demo && role === 'admin' && typeof mountAdminPanel === 'function';
-    container.innerHTML = `<div class="aw-shell"><a class="aw-skip" href="#aw-main">Přejít na obsah</a>
+    container.innerHTML = `<div class="aw-shell" data-accent="${html(teachingPreferences(snapshot.institution.teaching).accent)}"><a class="aw-skip" href="#aw-main">Přejít na obsah</a>
       ${roleHeader(snapshot, demo, onSignOut)}<main id="aw-main" tabindex="-1" class="aw-body"><div class="aw-status" role="status" aria-live="polite"></div>
       <div data-content>${roleIntro(snapshot)}${dashboard}${addAdminPanel ? '<section class="aw-panel aw-admin-extension" data-admin-extension></section>' : ''}</div></main>
       <footer class="aw-foot"><div class="aw-foot-inner"><span>ANTE Academy · AI Sensei</span><div class="aw-foot-tools">${demo ? '<span>Fiktivní data v tomto prohlížeči</span><button type="button" class="aw-quiet" data-act="reset">Obnovit ukázku</button>' : '<span>Pracovní prostředí instituce</span>'}</div></div></footer></div>`;
@@ -395,6 +404,10 @@ export async function mountWorkspace(store, container, { demo = false, initialDe
           break;
         case 'publish': await store.publishAssignment(); message = 'Lekce byla zadána třídě.'; break;
         case 'instructions': await store.updateInstructions(String(data.get('instructions')).trim()); message = 'Pokyny k zadání byly uloženy.'; break;
+        case 'teaching':
+          await store.setTeachingPreferences({monogram: String(data.get('monogram') ?? ''), accent: String(data.get('accent')), paused: data.has('paused')});
+          message = 'Nastavení výuky bylo uloženo.';
+          break;
         case 'rename': await store.renameInstitution(String(data.get('name')).trim()); message = 'Název instituce byl uložen.'; break;
         default: return;
       }

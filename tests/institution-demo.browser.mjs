@@ -52,6 +52,12 @@ test('packaged Linhart preview completes and recovers a student journey', async 
   await role('Správce');
   await enrollment.check();
   await page.getByText('Student byl zařazen do třídy.').waitFor();
+  await page.getByLabel('Zkratka instituce').fill('AK');
+  await page.getByLabel('Barva instituce').selectOption('indigo');
+  await page.getByRole('checkbox', {name:'Pozastavit AI návrhy zadání pro tuto instituci'}).check();
+  await button('Uložit nastavení výuky').click();
+  await page.getByText('Nastavení výuky bylo uloženo.').waitFor();
+  await page.locator('.aw-shell[data-accent="indigo"] .aw-monogram').getByText('AK').waitFor();
   await page.getByLabel('Název instituce').fill('Škola Linhart');
   await button('Uložit název').click();
   await page.getByText('Název instituce byl uložen.').waitFor();

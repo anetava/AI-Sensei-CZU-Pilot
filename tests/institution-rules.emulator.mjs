@@ -192,3 +192,20 @@ test('revoking enrollment and membership takes effect for existing clients', asy
   await deleteDoc(doc(admin, org + '/members/peer'));
   await deny(getDoc(doc(peer, org)));
 });
+
+test('institution teaching settings require a matching admin audit entry in the same commit', async () => {
+  const ref = doc(collection(admin, org + '/teachingEvents'));
+  const preferences = {accent: 'sea', monogram: 'EDU', paused: true};
+  const receipt = {...preferences, actor:'manager', changedAt: serverTimestamp()};
+  await deny(setDoc(ref, receipt));
+  await deny(updateDoc(doc(admin, org), {teaching:{...preferences,eventId:ref.id}}));
+  await deny(getDocs(collection(teacher, org + '/teachingEvents')));
+  await deny(getDocs(collection(outsider, org + '/teachingEvents')));
+  const batch = lite.writeBatch(admin);
+  batch.update(doc(admin, org), {teaching:{...preferences, eventId:ref.id}});
+  batch.set(ref, receipt);
+  await batch.commit();
+  assert.equal((await getDoc(ref)).data().monogram,'EDU');
+  await deny(updateDoc(ref,{monogram:'OLD'}));
+  await deny(deleteDoc(ref));
+});

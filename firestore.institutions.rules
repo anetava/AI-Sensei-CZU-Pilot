@@ -45,6 +45,28 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
         && textField(request.resource.data.name, 160);
 
+      function validTeaching(p) {
+        return p is map && p.keys().hasOnly(['accent','monogram','paused','eventId'])
+          && p.accent in ['forest','indigo','sea'] && p.monogram is string && p.monogram.size() <= 6
+          && p.paused is bool && p.eventId is string && p.eventId.matches('[a-zA-Z0-9]{20}');
+      }
+      function teachingEventPath(id) {
+        return /databases/$(database)/documents/institutions/$(orgId)/teachingEvents/$(id);
+      }
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teaching'])
+        && validTeaching(request.resource.data.teaching)
+        && !exists(teachingEventPath(request.resource.data.teaching.eventId))
+        && getAfter(teachingEventPath(request.resource.data.teaching.eventId)).data.actor == request.auth.uid;
+      match /teachingEvents/{eventId} {
+        function paired(p, e) {
+          return validTeaching(p) && p.eventId == eventId && e.accent == p.accent && e.monogram == p.monogram && e.paused == p.paused;
+        }
+        allow read: if admin();
+        allow create: if admin() && request.resource.data.keys().hasOnly(['accent','monogram','paused','actor','changedAt'])
+          && request.resource.data.actor == request.auth.uid && request.resource.data.changedAt == request.time
+          && paired(getAfter(/databases/$(database)/documents/institutions/$(orgId)).data.teaching, request.resource.data);
+      }
+
       match /members/{uid} {
         function validMember() {
           let data = request.resource.data;

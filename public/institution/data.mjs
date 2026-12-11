@@ -26,6 +26,15 @@ export function institutionName(value) {
   return value.trim();
 }
 
+export const accents = Object.freeze({ forest: 'Lesní zelená', indigo: 'Indigová', sea: 'Mořská modrá' });
+
+export function teachingPreferences({ accent = 'forest', monogram = '', paused = false } = {}) {
+  if (!Object.hasOwn(accents, accent) || typeof monogram !== 'string' || monogram.trim().length > 6 || typeof paused !== 'boolean') {
+    throw new Error('Zkontrolujte barvu, zkratku a nastavení AI.');
+  }
+  return { accent, monogram: monogram.trim(), paused };
+}
+
 export function assignmentInstructions(value) {
   if (typeof value !== 'string' || value.trim().length > 4000) throw new Error('Pokyny mohou mít nejvýše 4 000 znaků.');
   return value.trim();
@@ -101,7 +110,7 @@ export function createDemoWorkspace({ storage = globalThis.localStorage, locks =
         instructions: state.instructions, published: state.published
       };
       return {
-        institution: { id: DEMO_SCOPE.institutionId, name: state.name },
+        institution: { id: DEMO_SCOPE.institutionId, name: state.name, teaching: teachingPreferences(state.teaching) },
         me: roster.find(member => member.role === role),
         classRoom: canSeeClass ? { id: classId, title: 'Digitální gramotnost', teacherId: actors.teacher.id } : null,
         assignment: !canSeeClass ? null : role === 'student' && !state.published ? waitingAssignment(assignment.id) : assignment,
@@ -133,6 +142,9 @@ export function createDemoWorkspace({ storage = globalThis.localStorage, locks =
           result: validatedResult(result), submittedAt: new Date().toISOString()
         };
       });
+    },
+    setTeachingPreferences(input) {
+      return write('admin', state => { state.teaching = teachingPreferences(input); });
     },
     renameInstitution(value) {
       return write('admin', state => { state.name = institutionName(value); });

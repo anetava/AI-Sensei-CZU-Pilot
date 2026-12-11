@@ -1,6 +1,6 @@
 // The isolated Firebase entry injects the modular SDK and an authenticated app.
 // This module is never imported by the browser-local demonstration.
-import { LESSON_ID, assignmentInstructions, institutionName, validatedProgress, validatedResult, waitingAssignment } from './data.mjs';
+import { LESSON_ID, assignmentInstructions, institutionName, teachingPreferences, validatedProgress, validatedResult, waitingAssignment } from './data.mjs';
 
 export function assertInstitutionEnvironment(db, auth, hostname) {
   const project = db?.app?.options?.projectId;
@@ -81,7 +81,7 @@ export function createFirebaseWorkspace({
         throw new Error('Role neodpovídá přihlášenému účtu.');
       }
       const view = {
-        institution: { name: org.data().name, id: org.id, aiDraftsEnabled: org.data().aiDraftsEnabled === true }, me,
+        institution: { name: org.data().name, id: org.id, teaching: teachingPreferences(org.data().teaching), aiDraftsEnabled: org.data().aiDraftsEnabled === true && org.data().teaching?.paused !== true }, me,
         classRoom: null, assignment: null, submissions: [], members: [], progress: null, unreadableSubmissionCount: 0
       };
       if (me.role === 'admin') {
@@ -150,6 +150,16 @@ export function createFirebaseWorkspace({
         if (!student.exists()) throw new Error('Členství v instituci nebylo nalezeno.');
         tx.set(target, { response, studentDisplayName: student.data().displayName, submittedAt: sdk.serverTimestamp() });
       });
+    },
+    async setTeachingPreferences(input) {
+      const { uid } = actor('admin');
+      const prefs = teachingPreferences(input);
+      const event = sdk.doc(sdk.collection(institution, 'teachingEvents'));
+      const stamp = sdk.serverTimestamp();
+      const batch = sdk.writeBatch(db);
+      batch.update(institution, { teaching: { ...prefs, eventId: event.id } });
+      batch.set(event, { ...prefs, actor: uid, changedAt: stamp });
+      await batch.commit();
     },
     async renameInstitution(value) {
       actor('admin');

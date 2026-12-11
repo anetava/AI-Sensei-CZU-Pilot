@@ -61,6 +61,17 @@ test('live adapter handles enrollment, draft privacy, retry-safe publication and
   await assert.rejects(learner.submitResult(result));
   assert.equal((await admin.load()).members.length, 4);
   await admin.renameInstitution('Linhart · zkušební škola');
+  const preferences = {accent:'indigo', monogram:'IV', paused:true};
+  await admin.setTeachingPreferences(preferences);
+  const updatedSchool = (await learner.load()).institution;
+  assert.deepEqual(updatedSchool.teaching, preferences);
+  assert.equal(updatedSchool.aiDraftsEnabled, false);
+  await assert.rejects(learner.setTeachingPreferences({...preferences, paused:false}));
+  const receipts = await org.collection('teachingEvents').get();
+  assert.equal(receipts.size, 1);
+  assert.equal(receipts.docs[0].get('actor'), 'admin');
+  assert.equal(receipts.docs[0].get('paused'), true);
+
   await admin.setEnrollment('participant', false);
   assert.equal((await learner.load()).classRoom, null);
   await admin.setEnrollment('participant', true);
