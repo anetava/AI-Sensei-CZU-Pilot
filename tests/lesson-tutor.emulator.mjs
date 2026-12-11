@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {deleteApp,initializeApp} from 'firebase-admin/app';
+import {getFirestore} from 'firebase-admin/firestore';
+assert.match(process.env.FIRESTORE_EMULATOR_HOST || '',/^127\.0\.0\.1:\d+$/);
+assert.match(process.env.GCLOUD_PROJECT || '',/^demo-/);
+const projectId=process.env.GCLOUD_PROJECT;
+process.env.FIREBASE_CONFIG=JSON.stringify({projectId});
+const {getAiAssistantResponse}=createRequire(import.meta.url)('../functions/lib/index.js');
+test('the real tutor callable rechecks membership and the exact passage when opening an old citation',async t=>{
+  const app=initializeApp({projectId},randomUUID()), db=getFirestore(app), id=randomUUID(),uid=randomUUID(),other=randomUUID(),group=randomUUID();
+  t.after(()=>deleteApp(app));
+  const lesson=db.doc('lessons/'+id),profile=db.doc('users/'+uid);
+  await Promise.all([lesson.set({ownerId:'teacher',isPublished:true,assignedToGroups:[group],text_content:'Tvrzení bylo zveřejněno ve dvou redakcích.'}),
+    profile.set({memberOfGroups:[group]}),db.doc('users/'+other).set({memberOfGroups:[]})]);
+  const call=(student, data)=>getAiAssistantResponse.run({auth:{uid:student,token:{role:'student'}},data:{lessonId:id,...data}});
+  const seed={mode:'lesson-source-hint',userQuestion:'Kdo tvrzení zveřejnil?'};
+  const reply=await call(uid,seed);
+  assert.equal(reply.mode,'source-prompt');
+  const lookup={mode:'lesson-reference',referenceId:reply.reference.id};
+  assert.equal((await call(uid,lookup)).passage.text,'Tvrzení bylo zveřejněno ve dvou redakcích.');
+  await assert.rejects(call(other,lookup),{code:'permission-denied'});
+  await assert.rejects(call(other,seed),{code:'permission-denied'});
+  await lesson.update({text_content:'Obsah lekce se změnil.'});
+  await assert.rejects(call(uid,lookup),{code:'not-found'});
+  await lesson.update({isPublished:false});
+  await assert.rejects(call(uid,seed),{code:'permission-denied'});
+});

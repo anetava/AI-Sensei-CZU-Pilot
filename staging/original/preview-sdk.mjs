@@ -1,3 +1,4 @@
+import {lessonPassages,lessonTutor} from '../../functions/src/lesson-tutor.ts';
 import { sampleCourses } from './sample-courses.mjs';
 
 // Local test accounts and documents for the private original-UI preview only.
@@ -482,6 +483,22 @@ export function httpsCallable(_functions, name) {
   return async (data) => {
     requireUser();
     const { role } = auth.currentUser;
+    if (name === 'getAiAssistantResponse' && data?.mode !== 'simulation' && typeof data?.lessonId === 'string' &&
+        data.lessonId && !['general','guide-bot'].includes(data.lessonId)) {
+      const records = loadDocuments(), lesson = records['lessons/'+data.lessonId];
+      const user = auth.currentUser;
+      const groups = records['users/'+user.uid]?.memberOfGroups || [];
+      if (lesson?.isPublished !== true || !(lesson.ownerId === user.uid ||
+          (role === 'student' && lesson.assignedToGroups?.some(id=>groups.includes(id))))) throw Error('K této lekci nemáte přístup.');
+      if (data.mode === 'lesson-reference') {
+        const passage = lessonPassages(lesson).find(item=>item.id === data.referenceId);
+        if (!passage) throw Error('Tato verze úryvku již není dostupná.');
+        return {data:{passage}};
+      }
+      if (typeof data.userQuestion !== 'string' || !data.userQuestion.trim() || data.userQuestion.length>5000) throw Error('Zadejte kratší otázku.');
+      return {data:await lessonTutor(lesson,data.userQuestion,data.language || 'cs')};
+    }
+
     if (name === 'joinClass' || name === 'leaveClass') return updateClassMembership(name, data);
     if (
       (name === 'sendMessageToStudent' &&

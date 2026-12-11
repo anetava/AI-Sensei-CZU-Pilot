@@ -1,3 +1,4 @@
+import {tutorLabel} from './lesson-source-reference.js';
 import { renderLessonMarkdown } from '../../utils/lesson-markdown.mjs';
 // Súbor: public/js/student/chat-panel.js
 
@@ -163,6 +164,8 @@ export class ChatPanel extends LitElement {
                     ${this._renderChatHistory()}
                 </div>
                 <div class="bg-white p-3 border-t flex-shrink-0">
+                    ${this.lessonId && !['general','guide-bot'].includes(this.lessonId) ? html`<button type="button" class="mb-2 text-sm font-semibold text-indigo-700"
+                        @click=${() => this._sendMessage('lesson-source-hint')}>${tutorLabel('local')}</button>` : ''}
                     <div class="flex items-center">
                         <input type="text" id="chat-input" placeholder="${translationService.t('chat.placeholder_message')}" class="flex-grow bg-gray-100 rounded-full px-4 py-2 focus:outline-none focus:ring-2 focus:ring-[#56A0D3]" @keypress=${this._handleKeypress}>
                         <button id="send-chat-btn" class="ml-2 w-10 h-10 bg-[#56A0D3] text-white rounded-full flex items-center justify-center hover:bg-[#4396C8] transition-colors" @click=${this._sendMessage}>
@@ -217,7 +220,9 @@ export class ChatPanel extends LitElement {
         }
 
         // Mapujeme pole správ na HTML elementy
-        return this.chatHistory.map(msg => this._renderChatMessage(msg));
+        return this.chatHistory.map(msg => msg.sender === 'ai' && ['model','source-prompt','no-material'].includes(msg.tutorMode)
+            ? html`<lesson-source-reference .lessonId=${this.lessonId} .referenceId=${msg.reference?.id} .number=${msg.reference?.number}
+                .mode=${msg.tutorMode} .answer=${msg.text}></lesson-source-reference>` : this._renderChatMessage(msg));
     }
 
     _renderChatMessage(data) {
@@ -383,7 +388,7 @@ export class ChatPanel extends LitElement {
         }
     }
 
-    async _sendMessage() {
+    async _sendMessage(mode) {
         // Guard Clause: Prevent identity loss crash
         if (!this.currentUserData || !this.currentUserData.id) {
             console.warn("ChatPanel: Cannot send message - Missing currentUserData identity.");
@@ -394,43 +399,52 @@ export class ChatPanel extends LitElement {
         // Pôvodná logika z `sendMessage`
         const inputEl = this.querySelector('#chat-input');
         if (!inputEl) return;
-        const text = inputEl.value.trim();
+        const localHint = mode === 'lesson-source-hint';
+        const text = inputEl.value.trim() || (localHint ? tutorLabel('sample') : '');
+        const lessonId = this.lessonId, actor = this.currentUserData.id, type = this.type;
+        const current = () => this.isConnected && this.lessonId === lessonId && firebaseInit.auth.currentUser?.uid === actor && this.currentUserData?.id === actor;
+        if (firebaseInit.auth.currentUser?.uid !== actor) return;
         if (!text) return;
 
         inputEl.value = ''; // Vyčistíme input hneď
 
         const messageData = { 
-            lessonId: this.lessonId, 
+            lessonId,
             text: text,
             sender: 'student',
-            type: this.type,
+            type,
             timestamp: serverTimestamp() 
         };
 
         try {
-             const messageRef = collection(firebaseInit.db, `conversations/${this.currentUserData.id}/messages`);
+             const messageRef = collection(firebaseInit.db, `conversations/${actor}/messages`);
              await addDoc(messageRef, messageData);
              console.log(`Student message saved to DB for type: ${this.type}`);
              // Zobrazenie v UI rieši onSnapshot
 
-             if (this.type === 'ai') {
+             if (firebaseInit.auth.currentUser?.uid !== actor) return;
+             if (type === 'ai') {
                 // Deklaratívne pridáme "typing" indikátor
-                this.chatHistory = [...this.chatHistory, { sender: 'ai-typing', text: translationService.t('chat.typing') }];
+                if (current()) this.chatHistory = [...this.chatHistory, { sender: 'ai-typing', text: translationService.t('chat.typing') }];
 
                 try {
                     const getAiAssistantResponse = httpsCallable(firebaseInit.functions, 'getAiAssistantResponse');
                     const result = await getAiAssistantResponse({
-                        lessonId: this.lessonId,
-                        userQuestion: text
+                        lessonId,
+                        userQuestion:text, language:translationService.currentLanguage,
+                        ...(localHint ? {mode:'lesson-source-hint'} : {})
                     });
                     const response = result.data;
+                    if (firebaseInit.auth.currentUser?.uid !== actor) return;
                     
                     let aiResponseText = response.error ? `${translationService.t('chat.error_ai')} ${response.error}` : (response.answer || translationService.t('guide_bot.error_response'));
 
                     // Uloženie odpovede AI do DB
                      await addDoc(messageRef, {
-                         lessonId: this.lessonId,
+                         lessonId,
                          text: aiResponseText,
+                         ...(response.mode ? {tutorMode: response.mode} : {}),
+                         ...(response.reference ? {reference: response.reference} : {}),
                          sender: 'ai',
                          type: 'ai',
                          timestamp: serverTimestamp()
@@ -440,9 +454,10 @@ export class ChatPanel extends LitElement {
 
                 } catch (aiError) {
                     console.error("Error getting AI response:", aiError);
+                    if (firebaseInit.auth.currentUser?.uid !== actor) return;
                     const errorText = `${translationService.t('guide_bot.error_generic')} ${aiError.message || aiError}`;
                     await addDoc(messageRef, {
-                         lessonId: this.lessonId,
+                         lessonId,
                          text: errorText,
                          sender: 'ai',
                          type: 'ai',
@@ -450,7 +465,7 @@ export class ChatPanel extends LitElement {
                     });
                 } finally {
                     // Odstránime "typing" indikátor
-                    this.chatHistory = this.chatHistory.filter(m => m.sender !== 'ai-typing');
+                    if (current()) this.chatHistory = this.chatHistory.filter(m => m.sender !== 'ai-typing');
                 }
 
             } else { // type === 'professor'
