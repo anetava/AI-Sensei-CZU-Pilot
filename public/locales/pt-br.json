@@ -14,7 +14,7 @@
     "school_body": "O espaço da escola reúne metas, encontros e portfólio de acordo com sua função. Para entrar no Adaptio, use o login com ChatGPT.",
     "school_open": "Entrar no Adaptio da escola",
     "demo_title": "Demonstração do período de integração",
-    "demo_body": "Escolha o papel de professor iniciante, mentor ou gestor escolar para explorar um exemplo fictício.",
+    "demo_body": "Explore o plano, os encontros e o portfólio da escola fictícia pelo perfil escolhido.",
     "demo_open": "Ver demonstração do Adaptio",
     "new_tab": "Abre em uma nova aba.",
     "feedback_intro": "Escolha o material com o qual deseja trabalhar.",
@@ -23,7 +23,10 @@
     "reflexe_open": "Abrir feedback",
     "portfolio_title": "Reflexão sobre a prática docente",
     "portfolio_body": "Revise observações de aula e práticas de ensino, registre sua reflexão ou solicite feedback sobre seu próprio portfólio.",
-    "portfolio_open": "Abrir reflexão sobre a prática"
+    "portfolio_open": "Abrir reflexão sobre a prática",
+    "demo_role": "Perfil na demonstração",
+    "role_beginner": "Professor iniciante",
+    "role_mentor": "Professor mentor"
   },
   "admin": {
     "settings": {
@@ -581,7 +584,10 @@
       "crisis_alert": "⚠️ CRISE ATIVA",
       "phase_label": "Fase",
       "no_role": "Observador",
-      "no_objective": "Sem objetivo secreto"
+      "no_objective": "Sem objetivo secreto",
+      "crisis_missing": "Situação de crise",
+      "briefing_missing": "Os detalhes ainda não estão disponíveis.",
+      "use_chat": "Proponha uma solução no chat da missão."
     }
   },
   "header": {

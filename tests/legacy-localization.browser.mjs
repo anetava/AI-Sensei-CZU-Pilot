@@ -13,10 +13,14 @@ test('legacy components keep the selected language with Czech fallbacks and inte
     if (origin !== 'http://locale.test') return route.abort();
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
     if (!files.has(pathname)) return route.fulfill({ status: 404 });
-    return route.fulfill({
-      contentType: pathname.endsWith('.json') ? 'application/json' : 'text/javascript',
-      body: await readFile(new URL('../public' + pathname, import.meta.url))
-    });
+    const body = await readFile(new URL('../public' + pathname, import.meta.url), 'utf8');
+    if (pathname === '/locales/pt-br.json') {
+      // Model a partially translated catalog even if this label is added to Portuguese later.
+      const catalog = JSON.parse(body);
+      if (catalog.observation) delete catalog.observation.new_btn;
+      return route.fulfill({ json: catalog });
+    }
+    return route.fulfill({ contentType: pathname.endsWith('.json') ? 'application/json' : 'text/javascript', body });
   });
   await page.goto('http://locale.test/');
   const result = await page.evaluate(async () => {

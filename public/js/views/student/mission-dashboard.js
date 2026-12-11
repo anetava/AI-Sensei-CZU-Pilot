@@ -78,7 +78,7 @@ export class MissionDashboard extends LitElement {
                             .currentUserData=${this.currentUserData}
                             .activeCrisis=${this.activeCrisis}
                             .role=${userRole}
-                            .topic=${this.lessonData.title || 'Misia'}
+                            .topic=${this.lessonData.title || translationService.t('mission.student_toggle_mission')}
                             .missionStarted=${this.progress?.has_started_mission || false}
                             class="h-full w-full block">
                         </mission-comms>
@@ -100,16 +100,16 @@ export class MissionDashboard extends LitElement {
 
                                 <div>
                                     <h4 class="text-lg font-black text-white leading-tight mb-1">
-                                        ${this.activeCrisis?.title || 'Unknown Crisis'}
+                                        ${this.activeCrisis?.title || translationService.t('mission.dashboard.crisis_missing')}
                                     </h4>
                                     <p class="text-xs text-red-200 font-medium leading-relaxed">
-                                        ${this.activeCrisis?.description || 'No briefing available.'}
+                                        ${this.activeCrisis?.description || translationService.t('mission.dashboard.briefing_missing')}
                                     </p>
                                 </div>
 
                                 <div class="bg-black/40 rounded-lg p-2 border border-red-500/30">
                                     <p class="text-xs text-red-300 font-bold text-center">
-                                        ⚠️ Použijte chat k vyřešení situace!
+                                        ⚠️ ${translationService.t('mission.dashboard.use_chat')}
                                     </p>
                                 </div>
                             </div>

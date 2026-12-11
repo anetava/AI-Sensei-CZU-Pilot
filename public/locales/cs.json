@@ -10,7 +10,7 @@
     "school_body": "Ve školním prostoru najdete cíle, setkání a portfolio podle své role. Pro vstup do Adaptia použijte přihlášení přes ChatGPT.",
     "school_open": "Vstoupit do školního Adaptia",
     "demo_title": "Ukázka adaptačního období",
-    "demo_body": "Vyberte si roli začínajícího učitele, uvádějícího učitele nebo vedení školy a projděte fiktivní příklad.",
+    "demo_body": "Prohlédněte si plán, setkání a portfolio ve fiktivní škole z pohledu vybrané role.",
     "demo_open": "Prohlédnout ukázku Adaptia",
     "new_tab": "Otevře se v nové kartě.",
     "feedback_intro": "Vyberte si podklad, se kterým chcete pracovat.",
@@ -23,7 +23,10 @@
     "embed_open": "Vyzkoušet Adaptio v kabinetu",
     "embed_close": "Zavřít ukázku",
     "embed_title": "Ukázka Adaptia",
-    "embed_fallback": "Otevřít Adaptio v nové kartě"
+    "embed_fallback": "Otevřít Adaptio v nové kartě",
+    "demo_role": "Pohled v ukázce",
+    "role_beginner": "Začínající učitel",
+    "role_mentor": "Uvádějící učitel"
   },
   "admin": {
     "settings": {
@@ -356,7 +359,7 @@
   },
   "editor": {
     "tabs": {
-      "mission": "Misia"
+      "mission": "Mise"
     },
     "ai": {
       "alert_error": "AI nevrátila žádná data.",
@@ -438,7 +441,7 @@
       "subtitle": "Napište scénář pro podcast. Použijte tagy pro označení mluvčích.",
       "success_generated": "Audio bylo úspěšně vygenerováno!",
       "text_placeholder": "Zadejte text pro převod na řeč...",
-      "title": "Audio Editor",
+      "title": "Editor zvukové nahrávky",
       "toast_error": "Chyba generování audia",
       "toast_no_script": "Prosím napište nejdříve scénář.",
       "toast_success": "Audio bylo úspěšně vygenerováno!"
@@ -515,12 +518,12 @@
       "docs": "Dokumentace",
       "error_syntax": "Chyba syntaxe",
       "manual_btn": "Psát kód ručně",
-      "manual_placeholder": "Nebo začněte s prázdnou plátnem",
+      "manual_placeholder": "Nebo začněte s prázdným plátnem",
       "preview_header": "Náhled",
       "reset_btn": "Smazat a začít znovu",
       "status_current": "Aktuální",
       "subtitle": "Vytvořte strukturu lekce pomocí diagramu.",
-      "syntax_header": "Mermaid.js Syntax",
+      "syntax_header": "Syntaxe diagramů Mermaid",
       "title": "Mentální Mapa"
     },
     "no_subject": "Bez předmětu",
@@ -537,7 +540,7 @@
     },
     "presentation": {
       "add_slide": "Přidat snímek",
-      "ai_description": "Zadejte téma a počet slidů. Můžete vybrat dokumenty (RAG).",
+      "ai_description": "Zadejte téma a počet snímků. Můžete připojit podklady z knihovny.",
       "ai_placeholder": "Např. Klíčové momenty Římské republiky",
       "ai_suggestion_prefix": "🖼️ AI Návrh:",
       "ai_title": "AI Prezentace",
@@ -548,8 +551,8 @@
       "new_slide_title": "Nový snímek",
       "no_visual_suggestion": "(Žádný vizuální návrh)",
       "placeholder": "Např. Klíčové momenty Římské republiky",
-      "slide_count": "Počet slidů",
-      "slide_n": "Slide",
+      "slide_count": "Počet snímků",
+      "slide_n": "Snímek",
       "slide_title_placeholder": "Nadpis snímku",
       "style": "Styl prezentace:",
       "style_default": "Výchozí (Zelená)",
@@ -592,7 +595,7 @@
       "delete_question": "Odebrat otázku",
       "difficulty": "Obtížnost",
       "option_placeholder": "Možnost",
-      "paper_header": "Examination Paper",
+      "paper_header": "Zadání testu",
       "question_count": "Počet otázek",
       "question_placeholder": "Zformulujte otázku...",
       "question_type": "Typ otázek",
@@ -601,8 +604,8 @@
       "topic": "Téma",
       "type": "Typ otázek",
       "type_mc": "Výběr z možností",
-      "type_mix": "Mix",
-      "untitled": "Untitled Exam"
+      "type_mix": "Kombinace typů",
+      "untitled": "Test bez názvu"
     },
     "text": {
       "description": "Zadejte AI prompt a vygenerujte hlavní studijní text. Můžete vybrat dokumenty (RAG).",
@@ -667,16 +670,19 @@
       "phase_label": "Fáze",
       "no_role": "Pozorovatel",
       "no_objective": "Žádný tajný cíl",
-      "system_nominal": "SYSTEM NOMINAL",
-      "unknown": "Neznámý"
+      "system_nominal": "Mise probíhá bez krizové situace",
+      "unknown": "Fáze zatím nebyla určena",
+      "crisis_missing": "Krizová situace",
+      "briefing_missing": "Podrobnosti zatím nejsou k dispozici.",
+      "use_chat": "Navrhněte řešení v chatu mise."
     },
     "onboarding": {
-      "title": "🕵️‍♂️ PŘÍSNĚ TAJNÉ / MISSION BRIEFING",
+      "title": "Tajné pokyny k misi",
       "role_label": "VAŠE KRYCÍ IDENTITA:",
       "objective_label": "PRIMÁRNÍ OPERAČNÍ CÍL:",
       "accept_btn": "PŘIJMOUT MISI A SPOJIT SE S VELENÍM",
-      "loading": "Navazuji šifrované spojení...",
-      "encrypted": "ENCRYPTED::AES-256",
+      "loading": "Otevírám misi…",
+      "encrypted": "Simulace",
       "no_objective": "---"
     },
     "crisis_started_toast": "Krize spuštěna: {name}",
@@ -839,7 +845,7 @@
     "timeline": "Plánovač",
     "logout": "Odhlásit se",
     "media": "Média & Soubory",
-    "new_module": "Nový Modul",
+    "new_module": "Nový modul",
     "organization": "Organizace",
     "practice": "Odborný výcvik",
     "settings": "Nastavení",
@@ -1164,12 +1170,12 @@
     },
     "type": {
       "standard": {
-        "title": "Standardní Modul",
-        "desc": "Pasivní obsah, přednášky, materiály a kvízy."
+        "title": "Standardní modul",
+        "desc": "Lekce s výukovými materiály a kvízy."
       },
       "expedition": {
-        "title": "AI Expedice",
-        "desc": "AI řízená PBL výuka, role, milníky a simulace."
+        "title": "Expedice s AI",
+        "desc": "Projektová výuka s rolemi, milníky a simulacemi."
       }
     },
     "step_2": {
