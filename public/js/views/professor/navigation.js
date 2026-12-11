@@ -1,5 +1,5 @@
 import { isPlatformAdmin } from '../../utils/legacy-access.mjs';
-import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import * as firebaseInit from '../../firebase-init.js';
 import { Localized } from '../../utils/localization-mixin.js';
 
@@ -42,6 +42,7 @@ export class ProfessorNavigation extends Localized(LitElement) {
                 @click=${() => this._handleNav(id)}
                 class="${classes}"
                 data-view="${id}"
+                aria-current=${isActive ? 'page' : nothing}
             >
                 <span class="text-xl mr-3 relative z-10 group-hover:scale-110 transition-transform duration-200">${icon}</span>
                 <span class="text-sm font-medium relative z-10">${label}</span>
@@ -53,7 +54,7 @@ export class ProfessorNavigation extends Localized(LitElement) {
         const isProduction = ['www.ante.academy', 'ante.academy'].includes(window.location.hostname);
 
         return html`
-            <div data-tour="navigation-start" class="hidden md:flex w-64 h-full flex-col border-r border-slate-100 bg-white flex-shrink-0 z-50">
+            <div data-tour="navigation-start" class="flex w-full h-full flex-col border-r border-slate-100 bg-white flex-shrink-0 z-50">
                 <div class="h-20 flex items-center justify-start px-6 cursor-pointer group flex-shrink-0 border-b border-transparent"
                      @click=${() => this._handleNav('dashboard')}>
                     <div class="w-8 h-8 bg-indigo-600 text-white rounded-lg flex items-center justify-center shadow-md shadow-indigo-200 font-bold text-lg flex-shrink-0 group-hover:scale-105 transition-transform">
@@ -78,6 +79,8 @@ export class ProfessorNavigation extends Localized(LitElement) {
                     ${this._renderNavItem('analytics', '📊', this.t('nav.analytics'))}
                     ${this._renderNavItem('practice', '🛠️', this.t('nav.practice') || 'Odborný výcvik')}
                     ${this._renderNavItem('pedagogical-practice', '🎓', 'Pedagogická praxe')}
+                    ${this._renderNavItem('adaptio', '🌱', this.t('teacher_tools.adaptio'))}
+                    ${this._renderNavItem('feedback', '🗣️', this.t('teacher_tools.feedback'))}
 
                     <div class="my-4 border-t border-slate-100 mx-3"></div>
 

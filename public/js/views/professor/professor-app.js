@@ -1,8 +1,10 @@
-import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { collection, getDocs, query, orderBy, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // Importy komponentov
 import './professor-header.js';
+import './teacher-tools-view.js';
+import { Localized } from '../../utils/localization-mixin.js';
 import './lesson-library.js';
 import './timeline-view.js';
 import './professor-library-view.js';
@@ -37,7 +39,7 @@ import { showToast } from '../../utils/utils.js';
 // Import Data Service
 import { ProfessorDataService } from '../../services/professor-data-service.js';
 
-export class ProfessorApp extends LitElement {
+export class ProfessorApp extends Localized(LitElement) {
     static properties = {
         _currentView: { state: true, type: String },
         _currentData: { state: true },
@@ -54,6 +56,8 @@ export class ProfessorApp extends LitElement {
 
         // Inicializácia služby
         this.dataService = new ProfessorDataService();
+        this._desktop = window.matchMedia('(min-width: 768px)');
+        this._onBreakpoint = () => { if (this._desktop.matches) this._closeMenu(); };
     }
 
     // DÔLEŽITÉ: Používame Light DOM, aby sme sa vyhli problémom s dedením štýlov a accessom
@@ -70,6 +74,7 @@ export class ProfessorApp extends LitElement {
         this._boundHandleHashChange = this._handleHashChange.bind(this);
 
         this.addEventListener('navigate', this._boundHandleNavigation);
+        this._desktop.addEventListener('change', this._onBreakpoint);
         document.addEventListener('add-lesson-to-timeline', this._boundHandleAddToTimeline);
         window.addEventListener('hashchange', this._boundHandleHashChange);
         
@@ -80,6 +85,7 @@ export class ProfessorApp extends LitElement {
     disconnectedCallback() {
         super.disconnectedCallback();
         this.removeEventListener('navigate', this._boundHandleNavigation);
+        this._desktop.removeEventListener('change', this._onBreakpoint);
         document.removeEventListener('add-lesson-to-timeline', this._boundHandleAddToTimeline);
         window.removeEventListener('hashchange', this._boundHandleHashChange);
         window.removeEventListener('navigate', this._boundHandleNavigation);
@@ -92,7 +98,20 @@ export class ProfessorApp extends LitElement {
         this._handleHashChange();
     }
 
+    async _openMenu() {
+        if (this._desktop.matches || this._sidebarVisible) return;
+        this._sidebarVisible = true;
+        await this.updateComplete;
+        const dialog = this.querySelector('#teacher-mobile-menu');
+        if (dialog && !dialog.open) dialog.showModal();
+    }
+
+    _closeMenu() {
+        this.querySelector('#teacher-mobile-menu[open]')?.close();
+    }
+
     async _handleHashChange() {
+        this._closeMenu();
         const hash = window.location.hash.slice(1);
         const [view, id] = hash.split('/');
 
@@ -113,7 +132,7 @@ export class ProfessorApp extends LitElement {
         if (view) {
             this._currentView = view;
             if (view !== 'editor') {
-                this._currentData = null;
+                this._currentData = view === 'pedagogical-practice' && id === 'portfolio' ? { activeTab: id } : null;
             }
             this._updateBotContext(view);
         } else {
@@ -128,6 +147,7 @@ export class ProfessorApp extends LitElement {
     }
 
     _handleNavigation(e) {
+        this._closeMenu();
         const { view, ...data } = e.detail;
         
         if (!view && e.type === 'navigate') return; 
@@ -192,16 +212,28 @@ export class ProfessorApp extends LitElement {
         return html`
             <div data-tour="app-start" class="flex h-screen bg-slate-50 overflow-hidden">
                 <div class="w-64 flex-shrink-0 bg-white border-r border-slate-200 hidden md:block z-20">
-                    <professor-navigation 
-                        .activeView="${this._currentView}"
-                        @navigate="${this._handleNavigation}">
-                    </professor-navigation>
+                    <professor-navigation .currentView=${this._currentView}></professor-navigation>
                 </div>
+
+                <dialog id="teacher-mobile-menu" aria-label=${this.t('teacher_tools.menu')}
+                    class="shadow-xl"
+                    @close=${() => { this._sidebarVisible = false; }}>
+                    ${this._sidebarVisible ? html`<div class="flex h-full flex-col bg-white">
+                        <button type="button" class="p-3 text-indigo-700 font-semibold" @click=${this._closeMenu}>
+                            ${this.t('teacher_tools.close_menu')}
+                        </button>
+                        <div class="flex-1 overflow-hidden">
+                            <professor-navigation .currentView=${this._currentView}></professor-navigation>
+                        </div>
+                    </div>` : nothing}
+                </dialog>
 
                 <div class="flex-1 flex flex-col h-full overflow-hidden relative">
                     
                     <professor-header 
                         .user="${firebaseInit.auth.currentUser}"
+                        .menuOpen=${this._sidebarVisible}
+                        @open-teacher-menu=${this._openMenu}
                         class="flex-shrink-0 z-10 bg-white border-b border-slate-200 shadow-sm">
                     </professor-header>
 
@@ -260,7 +292,10 @@ export class ProfessorApp extends LitElement {
             case 'practice':
                 return html`<practice-view></practice-view>`;
             case 'pedagogical-practice':
-                return html`<pedagogical-practice-view></pedagogical-practice-view>`;
+                return html`<pedagogical-practice-view .activeTab=${this._currentData?.activeTab || 'observations'}></pedagogical-practice-view>`;
+            case 'adaptio':
+            case 'feedback':
+                return html`<teacher-tools-view .tool=${this._currentView}></teacher-tools-view>`;
             case 'architect':
                 return html`<architect-view></architect-view>`;
             case 'observer':

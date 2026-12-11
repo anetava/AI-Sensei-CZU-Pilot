@@ -1,11 +1,12 @@
-import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { handleLogout } from '../../auth.js';
 import { auth } from '../../firebase-init.js';
 import { Localized } from '../../utils/localization-mixin.js';
 
 export class ProfessorHeader extends Localized(LitElement) {
     static properties = {
-        userEmail: { state: true }
+        userEmail: { state: true },
+        menuOpen: { type: Boolean }
     };
 
     constructor() {
@@ -29,7 +30,9 @@ export class ProfessorHeader extends Localized(LitElement) {
                 <header class="bg-white border-b border-slate-200 sticky top-0 z-30 h-16 flex-shrink-0">
                     <div class="h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between">
                         <div class="flex items-center gap-4">
-                            <button @click="${() => document.dispatchEvent(new CustomEvent('toggle-sidebar'))}"
+                            <button type="button" @click=${() => this.dispatchEvent(new CustomEvent('open-teacher-menu', { bubbles: true }))}
+                                    aria-label=${this.t('teacher_tools.menu')} aria-haspopup="dialog"
+                                    aria-controls="teacher-mobile-menu" aria-expanded=${String(Boolean(this.menuOpen))}
                                     class="md:hidden p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-lg">
                                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
