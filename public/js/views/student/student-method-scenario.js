@@ -1,3 +1,4 @@
+import {submissionReceipt,submitMethodWork} from '../../pedagogy/method-handin.js';
 import {LitElement, html, nothing} from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import {doc, getDoc, runTransaction} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -7,7 +8,7 @@ import {methodText as label} from '../../pedagogy/method-ui.js';
 import {Localized} from '../../utils/localization-mixin.js';
 
 class StudentMethodScenario extends Localized(LitElement) {
-  static properties = {scenario:{type:Object}, lessonId:{type:String}, actor:{state:true}, busy:{state:true}, loading:{state:true}, loadError:{state:true}, saved:{state:true}, messages:{state:true}};
+  static properties = {scenario:{type:Object}, lessonId:{type:String}, actor:{state:true}, busy:{state:true}, loading:{state:true}, loadError:{state:true}, saved:{state:true}, messages:{state:true}, submitted:{state:true}, sending:{state:true}, handinError:{state:true}};
   createRenderRoot() { return this; }
 
   connectedCallback() {
@@ -27,21 +28,22 @@ class StudentMethodScenario extends Localized(LitElement) {
     return doc(db,'students',scope.actor,'progress',scope.lessonId,'methodWork',scope.revision,'steps',stepId);
   }
   async load() {
-    const scope = {actor:this.actor, lessonId:this.lessonId, revision:this.scenario?.revision};
+    const scope = {actor:this.actor, lessonId:this.lessonId, revision:this.scenario?.revision,teacher:this.scenario?.approvedBy};
     this.scope = scope;
     this.saved = {};
     this.busy = {};
     this.messages = {};
+    this.submitted=false; this.sending=false; this.handinError='';
     this.loadError = false;
     this.loading = false;
     if (!scope.actor || !scope.lessonId || !approvedScenario(this.scenario)) return;
     this.loading = true;
     try {
-      const rows = await Promise.all(this.scenario.steps.map(async step => {
+      const [receipt,rows] = await Promise.all([submissionReceipt(scope),Promise.all(this.scenario.steps.map(async step => {
         const snap = await getDoc(this.ref(scope,step.id));
         return [step.id, snap.exists() ? snap.data() : null];
-      }));
-      if (this.scope === scope) this.saved = Object.fromEntries(rows);
+      }))]);
+      if (this.scope === scope) {this.saved = Object.fromEntries(rows);this.submitted=receipt.exists();}
     } catch { if (this.scope === scope) this.loadError = true; }
     finally { if (this.scope === scope) this.loading = false; }
   }
@@ -76,6 +78,17 @@ class StudentMethodScenario extends Localized(LitElement) {
       if (this.scope === scope) this.messages = {...this.messages,[id]:e.message === 'conflict' ? 'workConflict' : 'error'};
     } finally { if (this.scope === scope) this.busy = {...this.busy,[id]:false}; }
   }
+  async handIn(){
+    if (this.sending || this.submitted || !this.scope || Object.values(this.busy || {}).some(Boolean)) return;
+    const scope=this.scope,preview=this.saved;
+    if (!['p1','p2','p3'].every(id=>preview?.[id]?.text)) return;
+    this.sending=true;this.handinError='';
+    try{
+      await submitMethodWork(scope,preview);
+      if(this.scope===scope && auth.currentUser?.uid===scope.actor) this.submitted=true;
+    } catch(e){if(this.scope===scope) this.handinError=e.message==='changed'?'handinChanged':'error';}
+    finally{if(this.scope===scope) this.sending=false;}
+  }
   render() {
     const s = this.scenario;
     if (!approvedScenario(s)) return nothing;
@@ -105,6 +118,15 @@ class StudentMethodScenario extends Localized(LitElement) {
           ${this.messages?.[step.id] === 'workConflict' ? html`<button type="button" class="text-indigo-700" @click=${() => this.load()}>${label('reload')}</button>` : nothing}
         </form>` : nothing}
       </article>`)}
+      ${this.submitted ? html`<p role="status" class="rounded-lg bg-indigo-50 p-4 font-semibold text-indigo-900">${label('handinDone')}</p>`
+       :this.saved?.p1?.text && this.saved?.p2?.text && this.saved?.p3?.text ? html`<details class="rounded-xl border border-slate-200 bg-white p-5">
+         <summary class="cursor-pointer font-bold text-slate-900">${label('handinPreview')}</summary>
+         <p class="my-3">${label('handinInfo')}</p>
+         ${s.steps.map(step=>html`<div class="my-2"><h4 class="font-semibold">${step.title}</h4><p class="whitespace-pre-wrap">${this.saved[step.id].text}</p>
+           ${step.id==='p1' && selected ? html`<p>${selected.label}</p>`:nothing}</div>`)}
+         <button type="button" class="mt-3 rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white" ?disabled=${this.sending || Object.values(this.busy || {}).some(Boolean)} @click=${this.handIn}>${label('submit')}</button>
+         ${this.handinError?html`<p role="alert">${label(this.handinError)}</p><button class="text-indigo-700" @click=${()=>this.load()}>${label('reload')}</button>`:nothing}
+       </details>`:nothing}
     </section>`;
   }
 }

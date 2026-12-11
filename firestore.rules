@@ -180,6 +180,38 @@ service cloud.firestore {
         && keepsScenarioOwner();
       allow delete: if isOwner(resource.data.ownerId);
 
+      match /methodOwners/{teacherId}/methodRevisions/{revision}/submissions/{studentId} {
+        function lesson() { return get(/databases/$(database)/documents/lessons/$(lessonId)).data; }
+        function teacher() { return isProfessor() && isOwner(teacherId) && lesson().ownerId == teacherId; }
+        function enrolled() {
+          let current = lesson();
+          return isOwner(studentId) && current.ownerId == teacherId && current.isPublished == true
+            && current.methodScenario.approvedBy == teacherId && current.methodScenario.revision == revision
+            && inAssignedClass(current);
+        }
+        function savedStep(stepId) {
+          return get(/databases/$(database)/documents/students/$(studentId)/progress/$(lessonId)/methodWork/$(revision)/steps/$(stepId)).data;
+        }
+        function validStep(step, first) {
+          return step is map && step.text is string && step.text.size() > 0 && step.text.size() <= 3000
+            && (step.keys().hasOnly(['text']) || (first && step.keys().hasOnly(['text','choice']) && step.choice in ['a','b']));
+        }
+        function validSubmission(d) {
+          let parts = d.steps;
+          let scenario = lesson().methodScenario;
+          let studentName = get(/databases/$(database)/documents/users/$(studentId)).data.get('name', '');
+          return d.keys().hasOnly(['studentName','steps','submittedAt']) && d.submittedAt == request.time
+            && (d.studentName == studentId || (d.studentName == studentName && d.studentName is string && d.studentName.size() > 0 && d.studentName.size() <= 160))
+            && parts is map && parts.keys().hasOnly(['p1','p2','p3'])
+            && validStep(parts.p1,true) && validStep(parts.p2,false) && validStep(parts.p3,false)
+            && (scenario.get('pathway',null) == null || parts.p1.get('choice','') in ['a','b'])
+            && parts.p1 == savedStep('p1') && parts.p2 == savedStep('p2') && parts.p3 == savedStep('p3');
+        }
+        allow list: if teacher();
+        allow get: if teacher() || enrolled();
+        allow create: if enrolled() && validSubmission(request.resource.data);
+      }
+
       match /projectEvidence/{studentId} {
         function lesson() {
           return get(/databases/$(database)/documents/lessons/$(lessonId)).data;

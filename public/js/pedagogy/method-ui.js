@@ -1,6 +1,13 @@
 import {translationService} from '../utils/translation-service.js';
 
 const labels = {
+  handins:['Odevzdané práce','Submitted work'],showHandins:['Zobrazit odevzdané práce této verze','Show submissions for this version'],
+  closeHandins:['Skrýt odevzdané práce','Hide submitted work'],handinCount:['Počet odevzdaných prací','Submissions received'],
+  handinLoadError:['Odevzdané práce se nepodařilo načíst.','Could not load submissions.'],
+  handinPreview:['Náhled odevzdání učiteli','Preview submission to your teacher'],
+  handinInfo:['Odevzdáním zpřístupníte učiteli této lekce své jméno, tři uvedené výstupy a zvolenou možnost.','Submitting shares your name, the three responses shown below and your choice with the teacher of this lesson.'],
+  submit:['Odevzdat učiteli','Submit to teacher'],handinDone:['Odevzdáno učiteli. Další úpravy zůstanou ve vašich poznámkách.','Submitted to your teacher. Later edits stay in your private notes.'],
+  handinChanged:['Uložené odpovědi se mezitím změnily. Načtěte je znovu a zkontrolujte náhled.','Your saved responses changed. Reload them and review the preview.'],
   fork: ['Rozhodnutí po prvním kroku', 'Decision after step one'], choice:['Možnost', 'Option'], routeTask:['Navazující činnost', 'Follow-up activity'],
   choiceNeeded:['Nejprve uložte výstup a zvolenou možnost v prvním kroku.', 'First save your response and choice in step one.'],
   title: ['Výukový scénář', 'Teaching scenario'], editor: ['Scénář výuky', 'Lesson scenario'],

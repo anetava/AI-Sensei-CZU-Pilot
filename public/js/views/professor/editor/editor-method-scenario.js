@@ -1,3 +1,4 @@
+import './method-submissions.js';
 import {LitElement, html, nothing} from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import {doc, runTransaction} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {auth, db} from '../../../firebase-init.js';
@@ -89,6 +90,8 @@ class EditorMethodScenario extends Localized(LitElement) {
     return html`<section class="max-w-4xl mx-auto p-4 sm:p-8 space-y-6">
       <button type="button" class="font-semibold text-indigo-700" @click=${() => this.dispatchEvent(new Event('back'))}>← ${label('back')}</button>
       <h2 class="text-3xl font-bold text-slate-900">${label('editor')}</h2>
+      ${approvedScenario(initial) && source.ownerId===auth.currentUser?.uid
+         ? html`<method-submissions .lessonId=${source.id} .scenario=${initial}></method-submissions>` : nothing}
       <form class="space-y-4 rounded-xl border border-slate-200 bg-white p-5" @submit=${this.build}
          @input=${() => { this.changedSettings = Boolean(this.draft); this.message = ''; }}>
         <label class=${fieldLabel}>${label('topic')}<input class=${fieldClass} name="topic" required maxlength="300" .value=${initial.topic || source.topic || source.title || ''}></label>

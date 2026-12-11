@@ -62,5 +62,31 @@ test('teacher transforms a lesson and approves its branching method before a stu
   await openScenario();
   await expect(work.getByLabel('Váš výstup').first()).toHaveValue('Dopis byl napsán až po události.');
   await expect(work.getByRole('radio',{name:'Nezávislý pozorovatel'})).toBeChecked();
+  await editor.getByRole('button',{name:'Zobrazit odevzdané práce této verze'}).click();
+  const handins=editor.locator('method-submissions');
+  await expect(handins).toContainText('Počet odevzdaných prací · 0');
+  await expect(work.getByText('Náhled odevzdání učiteli')).toHaveCount(0);
+  for(const [index,text] of [[1,'Obě výpovědi popisují tutéž událost.'],[2,'Druhý svědek původní tvrzení nepotvrzuje.']]){
+    const article=work.locator('article').nth(index);
+    await article.getByLabel('Váš výstup').fill(text);
+    await article.getByRole('button',{name:'Uložit výstup'}).click();
+    await expect(article).toContainText('Výstup uložen.');
+  }
+  await expect(handins).toContainText('Počet odevzdaných prací · 0');
+  await work.getByText('Náhled odevzdání učiteli').click();
+  await expect(work.locator('details')).toContainText('Dopis byl napsán až po události.');
+  await work.getByRole('button',{name:'Odevzdat učiteli'}).click();
+  await expect(work).toContainText('Odevzdáno učiteli.');
+  await expect(handins).toContainText('Počet odevzdaných prací · 1');
+  await handins.locator('summary').click();
+  await expect(handins).toContainText('Druhý svědek původní tvrzení nepotvrzuje.');
+  const finalStep=work.locator('article').last();
+  await finalStep.getByLabel('Váš výstup').fill('Další soukromá poznámka.');
+  await finalStep.getByRole('button',{name:'Uložit výstup'}).click();
+  await expect(finalStep).toContainText('Výstup uložen.');
+  await expect(handins).not.toContainText('Další soukromá poznámka.');
+  await student.reload(); await openScenario();
+  await expect(work).toContainText('Odevzdáno učiteli.');
+  await expect(work.locator('article').last().getByLabel('Váš výstup')).toHaveValue('Další soukromá poznámka.');
   assert.deepEqual(errors,[]);
 });
