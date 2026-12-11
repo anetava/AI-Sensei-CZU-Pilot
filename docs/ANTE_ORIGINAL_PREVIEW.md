@@ -6,12 +6,11 @@ Dokumenty a jejich změny jsou uložené v `localStorage` daného původu. Přih
 
 ## Sestavení a kontrola
 
-Spusťte z kořenového adresáře projektu. Cílový adresář musí být nový. Příkazy nevytvářejí nasazení.
+Spusťte z kořenového adresáře projektu. Sestavení přebírá styly původní aplikace z verzovaného souboru `public/styles.css`. Cílový adresář musí být nový. Příkazy nevytvářejí nasazení.
 
 ```sh
 npm ci
 npm ci --prefix staging/original --ignore-scripts
-npm run build:css
 node tools/build-original-preview.mjs /tmp/ante-original-preview
 node --test tests/original-preview-data.test.mjs tests/original-preview.browser.mjs
 ```
