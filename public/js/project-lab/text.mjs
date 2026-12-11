@@ -1,5 +1,10 @@
 const cs = {
     examples: 'Projektová laboratoř',
+    exportCartridge: 'Stáhnout zveřejněný projekt pro LMS (.imscc)',
+    exportError: 'Soubor pro LMS se nepodařilo vytvořit.',
+    worksheet: 'Pracovní list pro rozhodnutí a obhajobu',
+    roles: 'Projektové role',
+    stages: 'Milníky a úkoly',
     addDefence: 'Přidat rozhodnutí a obhajobu',
     choose: 'Vybrat projekt',
     template: 'Otevřít zadání',
@@ -64,6 +69,11 @@ const cs = {
 };
 const en = {
     examples: 'Project Lab',
+    exportCartridge: 'Download the published project for your LMS (.imscc)',
+    exportError: 'Could not create the LMS cartridge.',
+    worksheet: 'Decision and defence worksheet',
+    roles: 'Project roles',
+    stages: 'Milestones and tasks',
     addDefence: 'Add a decision and defence',
     choose: 'Choose a project',
     template: 'Open project brief',

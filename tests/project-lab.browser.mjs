@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, expect } from '@playwright/test';
@@ -34,7 +34,7 @@ test(
         await expect(teacher.locator('professor-dashboard-view')).toBeVisible();
         await teacher.goto(origin + '/#project-editor');
         await teacher.getByRole('button', { name: /Zakázka v dílně/ }).click();
-        const title = 'Zakázka – společná obhajoba';
+        const title = 'Zakázka & dílna – společná obhajoba';
         await teacher.getByLabel('Název projektu').fill(title);
         await teacher.getByLabel('Třída', { exact: true }).selectOption('ukazkova-trida');
         await teacher.getByRole('button', { name: 'Schválit a zveřejnit ve třídě' }).click();
@@ -65,6 +65,69 @@ test(
         await assessment.locator('[name=comment]').fill('Doplňte prosím náklady na druhou expedici.');
         await assessment.getByRole('button', { name: 'Uložit posouzení' }).click();
         await expect(defence.getByText('Doplňte prosím náklady na druhou expedici.')).toBeVisible();
+        await teacher.getByLabel('Název projektu').fill('Neuložené poznámky');
+        const pendingDownload = teacher.waitForEvent('download');
+        await teacher.getByRole('button', { name: /Stáhnout zveřejněný projekt pro LMS/ }).click();
+        const download = await pendingDownload;
+        assert.match(download.suggestedFilename(), /\.imscc$/);
+        const bytes = await readFile(await download.path());
+        const contents = await teacher.evaluate(
+            async ({ base64, title }) => {
+                const zip = await window.JSZip.loadAsync(base64, { base64: true, checkCRC32: true });
+                const manifest = await zip.file('imsmanifest.xml').async('string');
+                const parsed = new DOMParser().parseFromString(manifest, 'application/xml');
+                const resources = [...parsed.querySelectorAll('resource')],
+                    items = [...parsed.querySelectorAll('item[identifierref]')];
+                const resolved = await Promise.all(
+                    items.map(async (item) => {
+                        const target = resources.find(
+                            (r) =>
+                                r.id === item.getAttribute('identifierref') ||
+                                r.getAttribute('identifier') === item.getAttribute('identifierref'),
+                        );
+                        const path = target?.getAttribute('href');
+                        if (
+                            !target ||
+                            target.getAttribute('type') !== 'webcontent' ||
+                            target.querySelector('file').getAttribute('href') !== path
+                        )
+                            throw Error('Unresolved resource');
+                        const source = await zip.file(path).async('string');
+                        const doc = new DOMParser().parseFromString(source, 'text/html');
+                        if (doc.querySelector('script, [src], link, form, iframe'))
+                            throw Error('Unexpected dependency');
+                        return doc.body.textContent;
+                    }),
+                );
+                return {
+                    names: Object.keys(zip.files).sort(),
+                    ns: parsed.documentElement.namespaceURI,
+                    rootErrors: parsed.querySelectorAll('parsererror').length,
+                    version: parsed.querySelector('schemaversion').textContent,
+                    validTitle:
+                        parsed.getElementsByTagNameNS('http://ltsc.ieee.org/xsd/imsccv1p1/LOM/manifest', 'string')[0]
+                            ?.textContent === title,
+                    contents: resolved.join('\n'),
+                };
+            },
+            { base64: bytes.toString('base64'), title },
+        );
+        assert.deepEqual(contents.names, [
+            'imsmanifest.xml',
+            'web_resources/project.html',
+            'web_resources/worksheet.html',
+        ]);
+        assert.equal(contents.ns, 'http://www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1');
+        assert.equal(contents.version, '1.1.0');
+        assert.equal(contents.rootErrors, 0);
+        assert.ok(contents.validTitle);
+        assert.match(contents.contents, /Plánovač/);
+        assert.match(contents.contents, /Milníky/);
+        assert.match(contents.contents, /Obhajoba postupu/);
+        assert.doesNotMatch(
+            contents.contents,
+            /Neuložené poznámky|Sestavil jsem rozpis|Doplňte prosím náklady|preview-student|Ukázkový student/,
+        );
         assert.deepEqual(errors, []);
     },
 );

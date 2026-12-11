@@ -15,3 +15,9 @@ Průzkum z 11. prosince 2026 vychází z dokumentace výrobců a ze singapurské
 ## Změny v ANTE
 
 V původním projektovém editoru učitel zvolí zadání pro školní dvůr, odbornou dílnu nebo poradenské pracoviště. Upraví podklady, varianty a jejich důsledky a zveřejní projekt ve své třídě. Každá role má vlastní úkoly ve třech milnících. Rozpracovanou obhajobu vidí pouze student. Odevzdanou verzi posoudí učitel podle tří kritérií a připojí komentář. Student jej uvidí u stejné práce. Učitel hodnotí doložení závěru, srovnání variant a vlastní postup. Ukázkové důsledky voleb jsou autorské scénáře s předem stanoveným výsledkem. Vzájemné hodnocení spolužáků a souběžná práce v týmovém dokumentu zůstávají dalšími kroky.
+
+## Přenos do jiného LMS
+
+Učitel, který projekt zveřejnil, může stáhnout soubor Common Cartridge 1.1 (.imscc). Archiv obsahuje poslední uložené zadání a pracovní list k rozhodnutí a obhajobě jako dvě místní HTML stránky. Export vychází pouze ze zadání a rolí. Individuální práce, posudky a identifikátory účtů se do souboru nenačítají. V cílovém LMS učitel vybere import Common Cartridge. Po importu může stránku s pracovním listem využít také k tisku. Odevzdávání a hodnocení si nastaví v cílovém LMS.
+
+Kořenový `imsmanifest.xml` používá jmenný prostor `http://www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1`, manifestová metadata LOM, jednu hierarchii s nepojmenovaným kořenovým prvkem a typ zdroje `webcontent`. Kontrola zahrnuje XSD profilu a jeho čtyři importy i otevření skutečně staženého ZIP v prohlížeči. Testy ověřují vazby položek na soubory a oddělení uloženého zadání od odevzdání a učitelské zpětné vazby. Certifikace a zkouška v konkrétní provozní instalaci LMS zůstávají samostatné. [Profil 1EdTech](https://www.imsglobal.org/cc/ccv1p1/imscc_profilev1p1-Implementation.html) · [Manifestové XSD](https://www.imsglobal.org/profile/cc/ccv1p1/ccv1p1_imscp_v1p2_v1p0.xsd)

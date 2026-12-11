@@ -7,6 +7,7 @@ import { showToast } from '../../utils/utils.js';
 import { Localized } from '../../utils/localization-mixin.js';
 
 import { projectExamples, createExample, validLab } from '../../project-lab/catalog.mjs';
+import { downloadProjectCartridge } from '../../project-lab/cartridge.mjs';
 import { projectText } from '../../project-lab/text.mjs';
 import '../../project-lab/evidence-view.js';
 
@@ -157,7 +158,8 @@ export class ProjectEditor extends Localized(LitElement) {
                 const group = this._group;
                 await updateDoc(doc(db, 'lessons', original.id), lessonData);
                 if (this.lesson?.id !== original.id || auth.currentUser?.uid !== user.uid) return;
-                if (publish) this.lesson = {...this.lesson,...lessonData, assignedToGroups:[...new Set([...(this.lesson.assignedToGroups || []),group])]};
+                this.lesson = {...original, ...lessonData, assignedToGroups:publish
+                    ? [...new Set([...(original.assignedToGroups || []),group])] : (original.assignedToGroups || [])};
                 showToast(publish ? this.labels.published : this.t('project_editor.saved'), 'success');
             } else {
                 lessonData.createdAt = new Date().toISOString();
@@ -326,6 +328,16 @@ export class ProjectEditor extends Localized(LitElement) {
         </section>`;
     }
 
+    async _downloadCartridge() {
+        const saved = this.lesson;
+        if (saved?.ownerId !== auth.currentUser?.uid || !saved?.isPublished || !validLab(saved?.projectData?.lab)) return;
+        try {
+            await downloadProjectCartridge(saved.title, saved.projectData, saved.language);
+        } catch {
+            showToast(this.labels.exportError, 'error');
+        }
+    }
+
     _renderPublication() {
         const l=this.labels;
         if (this.lesson?.ownerId && this.lesson.ownerId!==auth.currentUser?.uid) return nothing;
@@ -337,6 +349,8 @@ export class ProjectEditor extends Localized(LitElement) {
             ${this._groupError ? html`<p>${l.groupsFailed} <button type="button" @click=${this._loadGroups}>${l.retry}</button></p>` : this._groups.length===0 ? html`<p>${l.noClass}</p>` : nothing}
             <button type="button" class="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold disabled:opacity-50"
                 ?disabled=${!this._group || this._isSaving} @click=${()=>this._handleSave(true)}>${l.publish}</button>
+            ${this.lesson?.isPublished && validLab(this.lesson.projectData?.lab) ? html`
+                <button type="button" class="px-4 py-2 border border-slate-200 rounded-xl font-semibold" @click=${this._downloadCartridge}>${l.exportCartridge}</button>` : nothing}
             ${this.lesson?.assignedToGroups?.includes(this._group) ? html`<p role="status">${l.groupAdded}</p>` : nothing}
         </section>`;
     }
