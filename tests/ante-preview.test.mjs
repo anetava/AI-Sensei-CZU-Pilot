@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { buildInstitutionPreview } from '../tools/build-institution-preview.mjs';
 
-const files = ['data.mjs', 'index.html', 'lesson.css', 'lesson.mjs', 'workspace.css', 'workspace.mjs'];
+const files = ['data.mjs', 'index.html', 'lesson.css', 'lesson.mjs', 'podily.webm', 'workspace.css', 'workspace.mjs'];
 
 async function withBuild(t) {
     const dir = await mkdtemp(path.join(tmpdir(), 'ante-institution-test-'));
@@ -20,6 +20,7 @@ test('standalone preview ships only offline assets and blocks outbound requests 
     assert.deepEqual((await readdir(output)).sort(), files);
     const html = await readFile(path.join(output, 'index.html'), 'utf8');
     assert.match(html, /<head\s*>\s*<meta http-equiv="Content-Security-Policy"[^>]+connect-src 'none'/i);
+    assert.match(html, /media-src 'self'/);
     assert.match(html, /name="robots" content="noindex, nofollow, noarchive"/);
     assert.match(html, /src="(?:\.\/)?workspace\.mjs"/);
     for (const asset of files.filter(name => name !== 'index.html')) {

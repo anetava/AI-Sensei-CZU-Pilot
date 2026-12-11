@@ -16,6 +16,6 @@ Otevřete `http://127.0.0.1:8070/`. Opakované sestavení téže verze do stejn�
 
 ## Oddělené nasazení
 
-Na samostatném testovacím hostu publikujte pouze obsah výstupního adresáře. Sestavení vybírá přesně šest souborů a do HTML vkládá zásadu `connect-src 'none'`. Ukázka ke svému provozu nepotřebuje Firebase, analytiku ani přístupové údaje. Hostitel musí obsluhovat soubory `.mjs` jako JavaScript. Přístup k neveřejné ukázce řídí hostitel.
+Na samostatném testovacím hostu publikujte pouze obsah výstupního adresáře. Sestavení vybírá předem určené soubory včetně lokálního výukového videa a do HTML vkládá zásadu `connect-src 'none'`. Ukázka ke svému provozu nepotřebuje Firebase, analytiku ani přístupové údaje. Hostitel musí obsluhovat soubory `.mjs` jako JavaScript. Přístup k neveřejné ukázce řídí hostitel.
 
 Pro ověření školních účtů a sdílení dat mezi různými zařízeními je nutné testovat serverovou variantu v samostatném datovém prostředí. Tato statická ukázka ověřuje pouze práci s předpřipravenou institucí v jednom prohlížeči.
