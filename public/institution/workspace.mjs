@@ -140,8 +140,77 @@ function roleIntro(snapshot) {
     ${snapshot.classRoom?.title ? `<span class="aw-tag">Třída · ${html(snapshot.classRoom.title)}</span>` : ''}</header>`;
 }
 
+function attachInstructionSuggestions(dialog, scope, suggestInstructions) {
+  const editor = dialog.querySelector('textarea[name="instructions"]');
+  const section = document.createElement('section');
+  section.className = 'aw-suggestion';
+  section.setAttribute('aria-label', 'Návrh diferencovaných pokynů');
+  section.innerHTML = `<button class="aw-btn aw-btn-secondary" type="button" data-request>Navrhnout diferencované pokyny</button>
+    <p class="aw-suggestion-hint">Odešle se aktuální text pokynů k tomuto zadání. Neuvádějte osobní údaje studentů.</p>
+    <p role="status" aria-live="polite" data-suggestion-status></p>
+    <div class="aw-proposal" hidden>
+      <h3 tabindex="-1" data-proposal-title></h3><div class="aw-proposal-text" data-proposal-text></div>
+      <div class="aw-actions"><button type="button" class="aw-btn aw-btn-secondary" data-dismiss>Zahodit návrh</button>
+      <button type="button" class="aw-btn aw-btn-primary" data-apply>Nahradit pokyny návrhem</button></div>
+    </div>`;
+  editor.after(section);
+  const request = section.querySelector('[data-request]');
+  const notice = section.querySelector('[data-suggestion-status]');
+  const proposal = section.querySelector('.aw-proposal');
+  const title = section.querySelector('[data-proposal-title]');
+  const output = section.querySelector('[data-proposal-text]');
+
+  request.addEventListener('click', async () => {
+    if (request.disabled) return;
+    const instructions = editor.value.trim();
+    if (!instructions) {
+      notice.textContent = 'Nejprve napište výchozí pokyny do textového pole.';
+      editor.focus();
+      return;
+    }
+    request.disabled = true;
+    notice.textContent = 'Připravuji návrh ke kontrole…';
+    try {
+      const result = await suggestInstructions({ ...scope, instructions });
+      if (!dialog.isConnected || !dialog.open) return;
+      if (typeof result?.instructions !== 'string' || !result.instructions.trim() ||
+          result.instructions.length > editor.maxLength || typeof result.simulated !== 'boolean') {
+        throw new Error('Neplatný formát návrhu.');
+      }
+      title.textContent = result.simulated ? 'Simulovaný návrh pro testování' : 'Návrh vytvořený AI';
+      output.textContent = result.instructions.trim();
+      proposal.hidden = false;
+      notice.textContent = 'Přečtěte si návrh a rozhodněte, zda jím nahradíte text v poli.';
+      title.focus();
+    } catch (error) {
+      if (!dialog.isConnected || !dialog.open) return;
+      const code = String(error?.code || '').split('/').pop();
+      notice.textContent = code === 'resource-exhausted' ? 'Limit pro vytváření návrhů byl vyčerpán. Ve svém textu můžete pokračovat ručně.'
+        : code === 'unavailable' || code === 'deadline-exceeded' ? 'Služba neodpověděla. Zkontrolujte připojení a zkuste návrh vytvořit později.'
+        : code === 'permission-denied' || code === 'unauthenticated' ? 'Pro tento účet není tvorba návrhů dostupná.'
+        : 'Návrh se nepodařilo získat. Pokyny můžete dále upravovat nebo akci zopakovat.';
+    } finally { request.disabled = !proposal.hidden; }
+  });
+
+  function clearProposal(message) {
+    output.textContent = '';
+    proposal.hidden = true;
+    request.disabled = false;
+    notice.textContent = message;
+  }
+  section.querySelector('[data-dismiss]').addEventListener('click', () => {
+    clearProposal('Návrh byl zahozen.');
+    request.focus();
+  });
+  section.querySelector('[data-apply]').addEventListener('click', () => {
+    editor.value = output.textContent;
+    clearProposal('Návrh je v textovém poli. Můžete jej upravit a poté zvolit Uložit pokyny.');
+    editor.focus();
+  });
+}
+
 /** Mount into an empty container. Live callers pass an authenticated store and omit demo. */
-export async function mountWorkspace(store, container, { demo = false, onSignOut, mountAdminPanel } = {}) {
+export async function mountWorkspace(store, container, { demo = false, onSignOut, mountAdminPanel, suggestInstructions } = {}) {
   let snapshot;
   let disposed = false;
   let activeLesson;
@@ -176,7 +245,10 @@ export async function mountWorkspace(store, container, { demo = false, onSignOut
       ${roleHeader(snapshot, demo, onSignOut)}<main id="aw-main" tabindex="-1" class="aw-body"><div class="aw-status" role="status" aria-live="polite"></div>
       <div data-content>${roleIntro(snapshot)}${dashboard}${addAdminPanel ? '<section class="aw-panel aw-admin-extension" data-admin-extension></section>' : ''}</div></main>
       <footer class="aw-foot"><div class="aw-foot-inner"><span>ANTE Academy · AI Sensei</span><div class="aw-foot-tools">${demo ? '<span>Fiktivní data v tomto prohlížeči</span><button type="button" class="aw-quiet" data-act="reset">Obnovit ukázku</button>' : '<span>Pracovní prostředí instituce</span>'}</div></div></footer></div>`;
-    if (addAdminPanel) disposeAdminPanel = mountAdminPanel(container.querySelector('[data-admin-extension]'), store, snapshot, () => load());
+    if (addAdminPanel) disposeAdminPanel = mountAdminPanel(container.querySelector('[data-admin-extension]'), store, snapshot, async message => {
+      await load();
+      if (message) status(message);
+    });
   }
 
   async function load(role) {
@@ -274,6 +346,10 @@ export async function mountWorkspace(store, container, { demo = false, onSignOut
       ${editing ? `<label class="aw-field" for="aw-instructions">Pokyny k zadání</label><textarea class="aw-input" name="instructions" id="aw-instructions" maxlength="4000">${html(assignment.instructions)}</textarea>` : ''}
       <p data-dialog-error role="alert"></p>
       <div class="aw-actions">${action('cancel', 'Zrušit', true)}<button class="aw-btn aw-btn-primary" type="submit">${config.confirm}</button></div></form>`;
+    if (editing && !demo && store.mode === 'firebase' && snapshot.institution.aiDraftsEnabled === true &&
+        typeof suggestInstructions === 'function') {
+      attachInstructionSuggestions(dialog, { institutionId: snapshot.institution.id, classId: classRoom.id, assignmentId: assignment.id }, suggestInstructions);
+    }
     container.querySelector('.aw-shell').append(dialog);
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     dialog.showModal();

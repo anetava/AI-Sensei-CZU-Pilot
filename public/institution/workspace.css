@@ -173,3 +173,11 @@ textarea.aw-input { min-height: 110px; resize: vertical; }
   .aw-foot-inner { align-items: flex-start; }
   .aw-foot-tools { gap: 4px; }
 }
+.aw-suggestion { margin-top: 15px; border-block: 1px solid var(--aw-line); padding: 14px 0; }
+.aw-dialog:has(.aw-suggestion) { width: min(94vw, 630px); }
+.aw-suggestion .aw-suggestion-hint, .aw-suggestion [role="status"] { font-size: .89rem; margin: 8px 0 0; line-height: 1.45; }
+.aw-suggestion [role="status"]:empty { margin: 0; }
+.aw-proposal { margin-top: 13px; padding: 17px; border-radius: 12px; background: #edf2e4; border: 1px solid #c7d4be; }
+.aw-proposal h3 { font-size: 1rem; margin: 0 0 8px; }
+.aw-proposal-text { color: var(--aw-text); font-size: .95rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.aw-proposal .aw-actions { justify-content: flex-start; margin-top: 13px; }
