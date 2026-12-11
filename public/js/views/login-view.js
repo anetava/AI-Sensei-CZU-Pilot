@@ -3,7 +3,7 @@ import { signInWithEmailAndPassword, updateProfile } from "https://www.gstatic.c
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { auth, functions } from '../firebase-init.js';
 import { showToast } from '../utils/utils.js';
-import { translationService } from '../utils/translation-service.js';
+import { translationService, SUPPORTED_LANGUAGES } from '../utils/translation-service.js';
 import { Localized } from '../utils/localization-mixin.js';
 
 export class LoginView extends Localized(LitElement) {
@@ -220,7 +220,7 @@ export class LoginView extends Localized(LitElement) {
                     </form>
 
                     <div class="mt-6 text-center">
-                        ${isProfessor ? html`<p class="text-sm text-slate-600">Účet pedagoga Vám zřídí správce Vaší instituce.</p>` : html`
+                        ${isProfessor ? html`<p class="text-sm text-slate-600">${this.t('studio.teacher_account')}</p>` : html`
                         <p class="text-slate-600">
                             ${this.t('auth.no_account')}
                             <a href="#" @click=${this._toggleMode} class="text-green-700 hover:text-green-800 font-bold hover:underline transition-colors">${this.t('auth.register_link')}</a>
@@ -308,6 +308,12 @@ export class LoginView extends Localized(LitElement) {
             </div>
 
             <div class="w-full lg:w-1/2 flex flex-col items-center justify-center p-8 bg-white relative">
+                <label class="ante-language">
+                    <span>${this.t('studio.language')}</span>
+                    <select aria-label=${this.t('studio.language')} @change=${event => translationService.changeLanguage(event.target.value)}>
+                        ${SUPPORTED_LANGUAGES.map(lang => html`<option value=${lang.code} ?selected=${lang.code === this._currentLang}>${lang.name}</option>`)}
+                    </select>
+                </label>
                 ${!this._selectedRole ? this.renderRoleSelection() : this.renderLoginForm()}
             </div>
         </div>

@@ -1,0 +1,50 @@
+/* Teacher workspace inside the existing AI Sensei shell */
+.ante-studio {
+  --studio-ink: #1d2340;
+  --studio-muted: #505d70;
+  --studio-rule: #d7dce5;
+  --studio-accent: #4843ad;
+  color: var(--studio-ink);
+  padding: clamp(.25rem, 1.5vw, 1.25rem);
+  margin: 0 auto;
+  max-width: 77rem;
+}
+.ante-studio-header, .ante-studio-controls, .ante-section-title, .ante-tools-row,
+.ante-language { display: flex; align-items: center; gap: .75rem; }
+.ante-studio-header, .ante-section-title { justify-content: space-between; flex-wrap: wrap; }
+.ante-studio-header { padding: .5rem 0 1.65rem; border-bottom: 1px solid var(--studio-rule); }
+.ante-studio h1 { font-size: clamp(1.7rem, 3.2vw, 2.7rem); font-weight: 750; line-height: 1.13; letter-spacing: -.045em; }
+.ante-studio-header p { color: var(--studio-muted); margin: .45rem 0 0; overflow-wrap: anywhere; }
+.ante-studio h2 { font-size: 1.14rem; font-weight: 720; letter-spacing: -.025em; margin: 1.6rem 0 .85rem; }
+.ante-language { color: #48526b; font-size: .82rem; gap: .45rem; }
+.ante-language select, .ante-quiet { background: white; border: 1px solid #c8cfdc; border-radius: .45rem; padding: .45rem .65rem; color: #34365e; font-weight: 600; }
+login-view .ante-language { align-self: flex-end; margin-bottom: 1rem; }
+.ante-actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .75rem; }
+.ante-action { min-height: 7rem; display: grid; grid-template-columns: 1.65rem 1fr auto; align-items: start; gap: .7rem; border: 1px solid var(--studio-rule); padding: 1.13rem; border-radius: .6rem; background: white; }
+.ante-action svg { width: 1.5rem; height: 1.5rem; color: var(--studio-accent); margin-top: .12rem; }
+.ante-action strong { display: block; font-size: 1rem; font-weight: 700; }
+.ante-action small { display: block; margin-top: .38rem; color: var(--studio-muted); line-height: 1.45; font-size: .82rem; }
+.ante-action i { color: var(--studio-accent); font-style: normal; }
+.ante-action:hover, .ante-action:focus-visible { background: #f7f7ff; border-color: #9c99d8; }
+.ante-studio :is(a,button,select):focus-visible,.ante-language select:focus-visible { outline: 2px solid #4f46e5; outline-offset: 3px; }
+.ante-tools-row { gap: .5rem 1.15rem; flex-wrap: wrap; padding-top: .85rem; }
+.ante-tools-row a,.ante-tools-row button,.ante-analysis-link { color: var(--studio-accent); font-weight: 650; font-size: .85rem; padding: .3rem 0; }
+.ante-overview { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap: 1.6rem; }
+.ante-recent { list-style: none; padding: 0; }
+.ante-recent li, .ante-counts { border-top: 1px solid var(--studio-rule); }
+.ante-recent a { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem; padding: .85rem .15rem; }
+.ante-recent strong { font-weight: 600; overflow-wrap: anywhere; }
+.ante-recent a:hover strong, .ante-tools-row :is(a,button):hover,.ante-analysis-link:hover { text-decoration: underline; }
+.ante-recent span,.ante-empty { color: var(--studio-muted); font-size: .84rem; }
+.ante-recent span { white-space: nowrap; }
+.ante-section-title .ante-quiet { font-size: .78rem; }
+.ante-counts { display: grid; grid-template-columns: repeat(3,1fr); padding: .8rem 0; }
+.ante-counts a { display: grid; gap: .15rem; color: var(--studio-muted); font-size: .81rem; }
+.ante-counts strong { color: var(--studio-ink); font-size: 1.6rem; font-weight: 720; }
+@media (max-width: 1150px) { .ante-actions { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 800px) { .ante-overview { grid-template-columns: 1fr; gap: 0; } }
+@media (max-width: 550px) {
+  .ante-actions { grid-template-columns: 1fr; gap: .5rem; }
+  .ante-action { min-height: unset; padding: .85rem; }
+  .ante-studio-controls { flex-wrap: wrap; }
+}

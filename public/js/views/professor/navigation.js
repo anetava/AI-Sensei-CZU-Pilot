@@ -91,6 +91,10 @@ export class ProfessorNavigation extends Localized(LitElement) {
                     </div>
 
                     <!-- ${!isProduction ? this._renderNavItem('architect', '🏗️', this.t('nav.architect')) : ''} -->
+                    ${this._renderNavItem('agent-studio', '✧', this.t('studio.agents'))}
+                    ${this._renderNavItem('project-editor', '▤', this.t('studio.projects'))}
+                    ${this._renderNavItem('live-classroom', '◉', this.t('studio.live'))}
+                    ${this._renderNavItem('decision-lab', '⑂', this.t('studio.lab'))}
                     ${!isProduction ? this._renderNavItem('observer', '🎙️', this.t('nav.observer', 'AI Observer')) : ''}
                     ${this._renderNavItem('wizard', '✨', this.t('nav.new_module'))}
                     ${this._renderNavItem('library', '📚', this.t('nav.library'))}

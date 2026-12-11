@@ -91,3 +91,18 @@ test('practice criteria, ratings, timeline activities and observation prompts ha
   }
   assert.deepEqual([...keys].filter(key => !getLabel(key)), []);
 });
+
+test('the English catalog covers Czech labels and preserves every named interpolation', async () => {
+  const english = JSON.parse(await readFile(join(publicDir, 'locales/en.json'), 'utf8'));
+  const placeholders = text => [...text.matchAll(/\{(\w+)\}/g)].map(match=>match[1]).sort();
+  function compare(source, target, prefix='') {
+    for (const [key, value] of Object.entries(source)) {
+      const path = prefix + key;
+      if (typeof value !== 'string') { compare(value, target?.[key], path + '.'); continue; }
+      assert.equal(typeof target?.[key], 'string', path);
+      assert.ok(target[key].trim(), path);
+      assert.deepEqual(placeholders(target[key]), placeholders(value), path);
+    }
+  }
+  compare(czech, english);
+});

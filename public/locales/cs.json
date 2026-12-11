@@ -1,4 +1,27 @@
 {
+  "studio": {
+    "title": "Učitelský kabinet",
+    "teaching": "Příprava a výuka",
+    "plan": "Připravit lekci",
+    "plan_desc": "Zvolte cíl, čas a výukovou metodu.",
+    "projects": "Projektová výuka",
+    "projects_desc": "Připravte zadání, milníky a obhajobu.",
+    "live": "Živá hodina",
+    "live_desc": "Položte třídě otázku a sledujte odpovědi.",
+    "agents": "Studio agentů",
+    "agents_desc": "Vyberte podklady a posuďte návrh lekce.",
+    "lab": "Simulace rozhodování",
+    "lab_desc": "Vyzkoušejte rozhodnutí a jejich důsledky.",
+    "library_desc": "Otevřete a upravte vlastní materiály.",
+    "recent": "Nedávné lekce",
+    "no_lessons": "Zde se zobrazí vaše uložené lekce.",
+    "overview": "Moje výuka",
+    "lessons": "Lekce",
+    "language": "Jazyk",
+    "teacher_account": "Účet pedagoga vám zřídí správce vaší instituce.",
+    "data_error": "Část údajů se nepodařilo načíst. Obnovte prosím stránku.",
+    "page_missing": "Stránka nebyla nalezena"
+  },
   "teacher_tools": {
     "menu": "Menu učitele",
     "close_menu": "Zavřít menu",
@@ -1432,6 +1455,9 @@
     "advanced": "Pokročilá"
   },
   "observer": {
+    "cloud_required": "Rozbor nahrávky je dostupný ve školním prostředí s připojenou AI.",
+    "turn_sequence": "Pozorovaný průběh rozhovoru",
+    "insufficient_evidence": "Z nahrávky nelze spolehlivě určit.",
     "title": "Rozbor nahrávky výuky",
     "description": "Nahrajte až tři minuty výuky. Po skončení nahrávání získáte rozbor a doporučení.",
     "processing": "Analyzuji nahrávku…",

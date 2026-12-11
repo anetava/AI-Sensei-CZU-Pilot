@@ -1,4 +1,27 @@
 {
+  "studio": {
+    "title": "Espaço do professor",
+    "teaching": "Planejar e ensinar",
+    "plan": "Preparar uma aula",
+    "plan_desc": "Defina o objetivo, a duração e o método de ensino.",
+    "projects": "Aprendizagem por projetos",
+    "projects_desc": "Defina o desafio, as etapas e a defesa final.",
+    "live": "Aula ao vivo",
+    "live_desc": "Faça uma pergunta à turma e acompanhe as respostas.",
+    "agents": "Estúdio de agentes",
+    "agents_desc": "Escolha as fontes e revise uma proposta de aula.",
+    "lab": "Simulação de decisões",
+    "lab_desc": "Tome decisões e explore suas consequências.",
+    "library_desc": "Abra e edite os seus materiais de ensino.",
+    "recent": "Aulas recentes",
+    "no_lessons": "Suas aulas salvas aparecerão aqui.",
+    "overview": "Minhas aulas",
+    "lessons": "Aulas",
+    "language": "Idioma",
+    "teacher_account": "O administrador da sua instituição pode criar sua conta de professor.",
+    "data_error": "Não foi possível carregar todos os dados. Atualize a página.",
+    "page_missing": "Página não encontrada"
+  },
   "teacher_tools": {
     "embed_open": "Experimentar o Adaptio no portal",
     "embed_close": "Fechar demonstração",
@@ -1213,6 +1236,9 @@
     "update_failed": "Não foi possível atualizar os temas abordados."
   },
   "observer": {
+    "cloud_required": "A análise de gravações está disponível no ambiente escolar com IA ativada.",
+    "turn_sequence": "Sequência de falas observada",
+    "insufficient_evidence": "A gravação não fornece evidências suficientes.",
     "title": "Análise da gravação da aula",
     "description": "Grave até três minutos de aula. Ao terminar, você receberá a análise e as recomendações.",
     "processing": "Analisando a gravação…",

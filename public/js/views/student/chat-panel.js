@@ -1,3 +1,4 @@
+import { renderLessonMarkdown } from '../../utils/lesson-markdown.mjs';
 // Súbor: public/js/student/chat-panel.js
 
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
@@ -225,7 +226,7 @@ export class ChatPanel extends LitElement {
         let baseClasses = 'p-2 px-3 my-1 rounded-lg text-sm clear-both max-w-[80%]';
         let senderPrefix = '';
         let alignmentClasses = '';
-        let content = (data.text || '').replace(/\n/g, '<br>');
+        let content = typeof data.text === 'string' ? data.text : '';
 
         if (data.sender === 'student') {
             alignmentClasses = 'ml-auto float-right';
@@ -237,12 +238,12 @@ export class ChatPanel extends LitElement {
         } else if (data.sender === 'system-error') {
             alignmentClasses = 'mx-auto';
             baseClasses += ` bg-red-100 text-red-700 text-center ${alignmentClasses}`;
-            senderPrefix = `<strong>${translationService.t('chat.system_sender')}</strong><br>`;
+            senderPrefix = translationService.t('chat.system_sender');
         } else { // ai, professor
             alignmentClasses = 'mr-auto float-left';
             baseClasses += ` ${isAI ? 'bg-white' : 'bg-gray-200'} text-slate-800 ${alignmentClasses} rounded-tl-none`;
-            if (data.sender === 'ai') senderPrefix = `<strong>${translationService.t('chat.ai_guide')}:</strong><br>`;
-            if (data.sender === 'professor') senderPrefix = `<strong>${translationService.t('chat.professor_sender')}</strong><br>`;
+            if (data.sender === 'ai') senderPrefix = translationService.t('chat.ai_guide');
+            if (data.sender === 'professor') senderPrefix = translationService.t('chat.professor_sender');
         }
         
         let timestampText = '';
@@ -255,13 +256,10 @@ export class ChatPanel extends LitElement {
             } catch (e) { /* ignorovať chybu formátovania */ }
         }
         
-        // Vytvoríme "raw" HTML pre obsah, ktorý môže obsahovať <br> a <strong>
-        const unsafeContent = document.createElement('div');
-        unsafeContent.innerHTML = senderPrefix + content;
-
         return html`
             <div class="${baseClasses}">
-                ${unsafeContent.childNodes}
+                ${senderPrefix ? html`<strong>${senderPrefix}</strong><br>` : ''}
+                ${data.sender === 'ai' ? renderLessonMarkdown(content) : html`<span class="whitespace-pre-wrap">${content}</span>`}
                 ${timestampText}
             </div>
         `;
@@ -336,7 +334,7 @@ export class ChatPanel extends LitElement {
         console.log("Triggering AI Kickstart (Reactive) for role:", this.kickstartRole, "topic:", this.kickstartTopic);
         this._kickstartInProgress = true;
 
-        const language = translationService.currentLanguage === 'cs' ? 'Czech' : 'Portuguese';
+        const language = ({ cs: 'Czech', 'pt-br': 'Portuguese', en: 'English' })[translationService.currentLanguage] || 'Czech';
 
         // Use generic fallback if topic is somehow missing but passed guard
         const safeTopic = this.kickstartTopic || "Unknown Mission";

@@ -46,6 +46,7 @@ export class TranslationService {
         this.translations = requested || this.czechTranslations;
         this.currentLanguage = requested ? lang : 'cs';
         this.isLoaded = true;
+        document.documentElement.lang = this.currentLanguage === 'pt-br' ? 'pt-BR' : this.currentLanguage;
         localStorage.setItem('app_language', this.currentLanguage);
         this.notifyListeners();
     }

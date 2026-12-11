@@ -44,6 +44,7 @@ test('original signed-in cabinet opens Adaptio and feedback, localizes practice 
     ['/', ['text/html',html]],
     ['/js/app.js', ['text/javascript',await readFile(outfile)]],
     ['/styles.css', ['text/css',await readFile(new URL('styles.css', publicDir))]],
+    ['/studio.css', ['text/css',await readFile(new URL('studio.css', publicDir))]],
     ['/locales/cs.json', ['application/json',await readFile(new URL('locales/cs.json', publicDir))]],
     ['/__/firebase/init.json', ['application/json',JSON.stringify({projectId,apiKey:'local-emulator',appId:'local-emulator',authDomain:projectId+'.firebaseapp.com'})]]
   ]);

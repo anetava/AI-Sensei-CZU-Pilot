@@ -194,6 +194,9 @@ export class ProfessorDataService {
             if (!user) return null;
 
             const lessonsPath = getCollectionPath('lessons');
+            // Older lesson records may not duplicate their Firestore ID in the payload.
+            const record = await getDoc(doc(this.db, lessonsPath, id));
+            if (record.exists()) return record.data().ownerId === user.uid ? { ...record.data(), id: record.id } : null;
             const q = query(
                 collection(this.db, lessonsPath),
                 where('id', '==', id),
@@ -203,7 +206,7 @@ export class ProfessorDataService {
             const querySnapshot = await getDocs(q);
             if (!querySnapshot.empty) {
                 const doc = querySnapshot.docs[0];
-                return { id: doc.id, ...doc.data() };
+                return { ...doc.data(), id: doc.id };
             }
             return null;
         } catch (error) {
@@ -308,8 +311,8 @@ export class ProfessorDataService {
 
             const querySnapshot = await getDocs(q);
             return querySnapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
+                ...doc.data(),
+                id: doc.id
             }));
 
         } catch (error) {

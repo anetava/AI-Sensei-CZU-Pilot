@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { chromium, expect } from '@playwright/test';
+import { buildOriginalPreview } from '../tools/build-original-preview.mjs';
+
+test('a teacher enters in English, opens an existing project from the workspace, and returns on mobile', {timeout: 60000}, async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'ante-home-'));
+  t.after(() => rm(temp, {recursive:true, force:true}));
+  const site = process.env.ANTE_ORIGINAL_PREVIEW_DIST || await buildOriginalPreview(join(temp,'site'));
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || undefined});
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:1280,height:840}});
+  page.setDefaultTimeout(7500);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const origin = 'http://127.0.0.1:39552';
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    return route.fulfill({path:join(site, url.pathname === '/' ? 'index.html' : url.pathname)});
+  });
+  await page.goto(origin);
+  await page.getByLabel('Jazyk', {exact:true}).selectOption('en');
+  await expect(page.getByRole('button',{name:/I'm a teacher/})).toBeVisible();
+  await page.locator('#preview-accounts button[data-role="professor"]').click();
+  const home = page.locator('professor-dashboard-view');
+  await expect(home.getByRole('heading', {name:'Teacher workspace'})).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang','en');
+  const recent = home.locator('.ante-recent a[href^="#project-editor/"]').first();
+  const href = await recent.getAttribute('href');
+  const title = await recent.locator('strong').innerText();
+  await recent.click();
+  const editor = page.locator('project-editor');
+  await expect.poll(() => editor.evaluate(el => el.lesson?.topic || el.lesson?.title)).toEqual(title);
+  await page.reload();
+  await expect(page).toHaveURL(origin+'/'+href);
+  await expect.poll(() => editor.evaluate(el => el.lesson?.topic || el.lesson?.title)).toEqual(title);
+  await page.goBack();
+  await expect(home).toBeVisible();
+  await page.setViewportSize({width:375,height:812});
+  assert.ok(await home.evaluate(el => el.querySelector('.ante-studio').scrollWidth <= el.clientWidth + 1));
+  await home.getByRole('link',{name:/Live classroom/}).click();
+  await expect(page.locator('live-classroom-view')).toBeVisible();
+  assert.deepEqual(errors,[]);
+});

@@ -4,13 +4,13 @@ import * as firebaseInit from '../../firebase-init.js';
 import { showToast } from '../../utils/utils.js';
 import { translationService, SUPPORTED_LANGUAGES } from '../../utils/translation-service.js';
 import { Localized } from '../../utils/localization-mixin.js';
-import { baseStyles } from '../../shared-styles.js';
 import { handleLogout } from '../../auth.js';
 
 export class ProfessorDashboardView extends Localized(LitElement) {
     static properties = {
         _classes: { state: true, type: Array },
-        _students: { state: true, type: Array },
+        _loadError: { state: true },
+        _savingClass: { state: true },
         _lessons: { state: true, type: Array },
         _isLoading: { state: true, type: Boolean },
         _showCreateClassModal: { state: true, type: Boolean },
@@ -22,7 +22,8 @@ export class ProfessorDashboardView extends Localized(LitElement) {
     constructor() {
         super();
         this._classes = [];
-        this._students = [];
+        this._loadError = false;
+        this._savingClass = false;
         this._lessons = [];
         this._isLoading = true;
         this.unsubscribes = [];
@@ -37,36 +38,38 @@ export class ProfessorDashboardView extends Localized(LitElement) {
 
     disconnectedCallback() {
         super.disconnectedCallback();
+        this._stopAuth?.();
         this.unsubscribes.forEach(unsub => unsub());
+        this.unsubscribes = [];
     }
 
     _fetchDashboardData() {
-        const authUnsub = firebaseInit.auth.onAuthStateChanged(user => {
-            if (!user) {
-                this._isLoading = false;
-                return;
-            }
-            this._isLoading = true;
-            this.unsubscribes.forEach(unsub => unsub());
+        this._stopAuth = firebaseInit.auth.onAuthStateChanged(user => {
+            this.unsubscribes.forEach(stop => stop());
             this.unsubscribes = [];
-
-            const classesQuery = query(collection(firebaseInit.db, 'groups'), where("ownerId", "==", user.uid));
-            this.unsubscribes.push(onSnapshot(classesQuery, (snapshot) => {
-                this._classes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            }));
-
-            const studentsQuery = query(collection(firebaseInit.db, 'students'), where("ownerId", "==", user.uid));
-            this.unsubscribes.push(onSnapshot(studentsQuery, (snapshot) => {
-                this._students = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            }));
-
-            const lessonsQuery = query(collection(firebaseInit.db, 'lessons'), where("ownerId", "==", user.uid));
-            this.unsubscribes.push(onSnapshot(lessonsQuery, (snapshot) => {
-                this._lessons = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                this._isLoading = false;
-            }));
+            this._classes = [];
+            this._lessons = [];
+            this._isLoading = Boolean(user);
+            this._loadError = false;
+            if (!user) return;
+            const pending = new Set(['groups', 'lessons']);
+            for (const [name, property] of [['groups', '_classes'], ['lessons', '_lessons']]) {
+                const source = query(collection(firebaseInit.db, name), where('ownerId', '==', user.uid));
+                const complete = () => {
+                    pending.delete(name);
+                    this._isLoading = pending.size > 0;
+                };
+                this.unsubscribes.push(onSnapshot(source, snapshot => {
+                    if (!this.isConnected || firebaseInit.auth.currentUser?.uid !== user.uid) return;
+                    this[property] = snapshot.docs.map(record => ({ ...record.data(), id: record.id }));
+                    complete();
+                }, () => {
+                    if (!this.isConnected || firebaseInit.auth.currentUser?.uid !== user.uid) return;
+                    this._loadError = true;
+                    complete();
+                }));
+            }
         });
-        this.unsubscribes.push(authUnsub);
     }
 
     get _stats() {
@@ -92,7 +95,8 @@ export class ProfessorDashboardView extends Localized(LitElement) {
             return;
         }
         const user = firebaseInit.auth.currentUser;
-        if (!user) return;
+        if (!user || this._savingClass) return;
+        this._savingClass = true;
 
         try {
             await addDoc(collection(firebaseInit.db, 'groups'), {
@@ -108,6 +112,8 @@ export class ProfessorDashboardView extends Localized(LitElement) {
         } catch (error) {
             console.error("Error creating class:", error);
             showToast(this.t('common.error'), true);
+        } finally {
+            this._savingClass = false;
         }
     }
 
@@ -126,165 +132,74 @@ export class ProfessorDashboardView extends Localized(LitElement) {
         const userName = user?.displayName || user?.email || t('professor.default_name');
         const currentLang = translationService.currentLanguage;
 
-        const emptyStateBanner = (this._classes.length === 0 && !this._isLoading) ? html`
-          <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6 rounded-r-lg flex justify-between items-center shadow-sm">
-              <div class="flex items-center">
-                  <div class="flex-shrink-0 text-yellow-400">
-                      <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                  </div>
-                  <div class="ml-3">
-                      <p class="text-sm text-yellow-700 font-bold">
-                          ${t('dashboard.no_classes_warning')}
-                      </p>
-                  </div>
-              </div>
-              <button @click=${() => this._showCreateClassModal = true} class="ml-4 bg-yellow-100 text-yellow-800 text-xs font-bold px-4 py-2 rounded-lg hover:bg-yellow-200 transition-colors uppercase tracking-wide">
-                  ${t('professor.new_class')}
-              </button>
-          </div>
-      ` : '';
+        const routes = [
+            ['editor', 'studio.plan', 'studio.plan_desc', 'M4 5h10a3 3 0 0 1 3 3v11H7a3 3 0 0 1-3-3z M8 9h5m-5 4h3'],
+            ['project-editor', 'studio.projects', 'studio.projects_desc', 'M3 5h8v6H3z M13 13h8v6h-8z M7 11v5h6'],
+            ['live-classroom', 'studio.live', 'studio.live_desc', 'M4 16v-3m5 3V7m5 9V4m5 12V9 M3 20h18'],
+            ['agent-studio', 'studio.agents', 'studio.agents_desc', 'M3 7h8m4 0h6M3 17h3m4 0h11 M11 4v6m-5 4v6'],
+            ['decision-lab', 'studio.lab', 'studio.lab_desc', 'M4 12h5l4-6h7 M9 12l4 6h7 M16 3l4 3-4 3m0 6 4 3-4 3'],
+            ['library', 'nav.library', 'studio.library_desc', 'M4 4h4v15H4z M11 4h3v15h-3z M16 6l3-1 3 13-3 1z']
+        ];
+        const workDate = row => {
+            const value = row.updatedAt || row.createdAt;
+            if (!value) return 0;
+            const timestamp = typeof value.toMillis === 'function' ? value.toMillis() : new Date(value).valueOf();
+            return Number.isFinite(timestamp) ? timestamp : 0;
+        };
+        const recent = [...this._lessons].sort((a,b) => workDate(b) - workDate(a) || a.id.localeCompare(b.id)).slice(0,4);
+        const navigate = (view, intent) => this.dispatchEvent(new CustomEvent('navigate', {
+            detail: {view, intent}, bubbles: true, composed: true
+        }));
 
         return html`
-            <div class="w-full p-6 md:p-8 space-y-8 h-full overflow-y-auto custom-scrollbar">
-                
-                <header class="flex flex-col md:flex-row md:items-center justify-between gap-4" data-tour="dashboard-header">
-                    <div>
-                        <h1 class="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">${t('professor.dashboard_title')}</h1>
-                        <p class="text-slate-500 mt-1">${t('professor.welcome_back')}, ${userName} 👋</p>
-                    </div>
-
-                    <div class="flex items-center gap-3 bg-white p-2 pr-4 rounded-full shadow-sm border border-slate-100">
-                        <div class="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold shadow-md">
-                            ${userName.charAt(0).toUpperCase()}
-                        </div>
-                        
-                        <div class="h-8 w-px bg-slate-200 mx-1"></div>
-
-                        <div class="relative group">
-                            <select 
-                                @change=${this._handleLanguageChange} 
-                                class="appearance-none bg-transparent font-medium text-sm text-slate-600 hover:text-indigo-600 focus:outline-none cursor-pointer pr-4 py-1"
-                            >
-                                ${SUPPORTED_LANGUAGES.map(lang => html`
-                                    <option value="${lang.code}" ?selected=${currentLang === lang.code}>
-                                        ${lang.flag} ${lang.code.toUpperCase()}
-                                    </option>
-                                `)}
-                            </select>
-                        </div>
-
-                        <button @click=${handleLogout} class="text-slate-400 hover:text-red-500 transition-colors p-1" title="${t('common.logout')}">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
-                        </button>
+            <div class="ante-studio">
+                <header class="ante-studio-header" data-tour="dashboard-header">
+                    <div><h1>${t('studio.title')}</h1><p>${userName}</p></div>
+                    <div class="ante-studio-controls">
+                        <label class="ante-language"><span>${t('studio.language')}</span><select aria-label=${t('studio.language')} @change=${this._handleLanguageChange}>
+                            ${SUPPORTED_LANGUAGES.map(lang => html`<option value=${lang.code} ?selected=${lang.code === currentLang}>${lang.name}</option>`)}
+                        </select></label>
+                        <button class="ante-quiet" @click=${handleLogout}>${t('common.logout')}</button>
                     </div>
                 </header>
-
-                <section>
-                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4">
-                        <span class="bg-purple-100 text-purple-600 p-1.5 rounded-lg">✨</span> 
-                        ${t('professor.creative_studio')}
-                    </h2>
-
-                    <div class="bg-white rounded-3xl p-1 shadow-sm border border-slate-200" data-tour="creative-studio">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
-                            
-                            <div class="p-6 hover:bg-purple-50/50 transition-colors cursor-pointer group rounded-l-3xl"
-                                    @click=${() => this.dispatchEvent(new CustomEvent('navigate', { detail: { view: 'editor', intent: 'magic' }, bubbles: true, composed: true }))}>
-                                <div class="w-12 h-12 bg-gradient-to-br from-purple-500 to-indigo-600 text-white rounded-2xl flex items-center justify-center text-2xl shadow-lg shadow-purple-200 mb-4 group-hover:scale-110 transition-transform">
-                                    ✨
-                                </div>
-                                <h3 class="font-bold text-slate-900 group-hover:text-purple-700 transition-colors">${t('professor.magic_generator')}</h3>
-                                <p class="text-sm text-slate-500 mt-1 leading-relaxed">${t('professor.magic_generator_desc')}</p>
-                            </div>
-
-                            <div class="p-6 hover:bg-slate-50 transition-colors cursor-pointer group"
-                                    @click=${() => this.dispatchEvent(new CustomEvent('navigate', { detail: { view: 'editor', intent: 'manual' }, bubbles: true, composed: true }))}>
-                                <div class="w-12 h-12 bg-white border-2 border-slate-100 text-slate-600 rounded-2xl flex items-center justify-center text-2xl mb-4 group-hover:border-indigo-200 group-hover:text-indigo-600 transition-colors">
-                                    📝
-                                </div>
-                                <h3 class="font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">${t('professor.manual_create')}</h3>
-                                <p class="text-sm text-slate-500 mt-1 leading-relaxed">${t('professor.manual_create_desc')}</p>
-                            </div>
-
-                            <div class="p-6 hover:bg-slate-50 transition-colors cursor-pointer group"
-                                    @click=${() => this.dispatchEvent(new CustomEvent('navigate', { detail: { view: 'library' }, bubbles: true, composed: true }))}>
-                                <div class="w-12 h-12 bg-white border-2 border-slate-100 text-slate-600 rounded-2xl flex items-center justify-center text-2xl mb-4 group-hover:border-blue-200 group-hover:text-blue-600 transition-colors">
-                                    📚
-                                </div>
-                                <div class="flex justify-between items-center">
-                                    <h3 class="font-bold text-slate-900 group-hover:text-blue-700 transition-colors">${t('professor.lesson_library')}</h3>
-                                    <span class="text-xs font-bold bg-slate-100 text-slate-600 px-2 py-1 rounded-full">${this._stats.totalLessons}</span>
-                                </div>
-                                <p class="text-sm text-slate-500 mt-1 leading-relaxed">${t('professor.lesson_library_desc')}</p>
-                            </div>
-
-                            <div class="p-6 hover:bg-slate-50 transition-colors cursor-pointer group rounded-r-3xl"
-                                    @click=${() => this.dispatchEvent(new CustomEvent('navigate', { detail: { view: 'media' }, bubbles: true, composed: true }))}>
-                                <div class="w-12 h-12 bg-white border-2 border-slate-100 text-slate-600 rounded-2xl flex items-center justify-center text-2xl mb-4 group-hover:border-orange-200 group-hover:text-orange-600 transition-colors">
-                                    📁
-                                </div>
-                                <h3 class="font-bold text-slate-900 group-hover:text-orange-700 transition-colors">${t('professor.media_files')}</h3>
-                                <p class="text-sm text-slate-500 mt-1 leading-relaxed">${t('professor.media_files_desc')}</p>
-                            </div>
-
-                        </div>
+                <section data-tour="creative-studio" aria-labelledby="studio-teaching">
+                    <h2 id="studio-teaching">${t('studio.teaching')}</h2>
+                    <div class="ante-actions">${routes.map(([path, label, description, glyph]) => html`
+                        <a class="ante-action" href=${'#'+path}>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${glyph}></path></svg>
+                            <span><strong>${t(label)}</strong><small>${t(description)}</small></span><i aria-hidden="true">↗</i>
+                        </a>`)}
+                    </div>
+                    <div class="ante-tools-row">
+                        <button @click=${() => navigate('editor','magic')}>${t('professor.magic_generator')}</button>
+                        <a href="#media">${t('professor.media_files')}</a>
+                        <a href="#feedback">${t('teacher_tools.feedback')}</a>
+                        <a href="#adaptio">${t('teacher_tools.adaptio')}</a>
                     </div>
                 </section>
-
-                <section>
-                    <div class="flex items-center justify-between mb-4">
-                        <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                            <span class="bg-blue-100 text-blue-600 p-1.5 rounded-lg">👥</span>
-                            ${t('professor.management_overview')}
-                        </h2>
-                        <button class="text-sm font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 px-3 py-1.5 rounded-lg transition-colors" @click=${() => this._showCreateClassModal = true} data-tour="new-class-btn">
-                            + ${t('professor.new_class')}
-                        </button>
-                    </div>
-
-                    ${emptyStateBanner}
-
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6" data-tour="stats-overview">
-                        <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all cursor-pointer group"
-                                @click=${() => this.dispatchEvent(new CustomEvent('navigate', { detail: { view: 'students' }, bubbles: true, composed: true }))}>
-                            <div class="flex justify-between items-start mb-4">
-                                <div class="p-3 bg-blue-50 text-blue-600 rounded-xl group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
-                                </div>
-                                <span class="text-3xl font-extrabold text-slate-900">${this._stats.totalStudents}</span>
-                            </div>
-                            <h3 class="font-bold text-slate-700">${t('professor.my_students')}</h3>
-                            <p class="text-xs text-slate-400 mt-1">${t('professor.active_in_classes')}</p>
+                ${this._loadError ? html`<p role="alert">${t('studio.data_error')}</p>` : html`
+                <div class="ante-overview">
+                    <section aria-labelledby="studio-latest">
+                        <h2 id="studio-latest">${t('studio.recent')}</h2>
+                        ${recent.length ? html`<ul class="ante-recent">${recent.map(row => html`<li>
+                            <a href=${'#'+(row.type === 'project' || row.contentType === 'project' ? 'project-editor/' : 'editor/')+encodeURIComponent(row.id)}>
+                                <strong>${row.topic || row.title || t('common.no_topic')}</strong>
+                                <span>${workDate(row) ? new Intl.DateTimeFormat(currentLang,{day:'numeric',month:'short'}).format(workDate(row)) : ''}</span>
+                            </a></li>`)}</ul>` : html`<p class="ante-empty">${t('studio.no_lessons')}</p>`}
+                    </section>
+                    <section aria-labelledby="studio-classes">
+                        <div class="ante-section-title"><h2 id="studio-classes">${t('studio.overview')}</h2>
+                            <button class="ante-quiet" data-tour="new-class-btn" @click=${() => this._showCreateClassModal = true}>+ ${t('professor.new_class')}</button></div>
+                        <div class="ante-counts" data-tour="stats-overview">
+                            <a href="#classes"><strong>${this._stats.totalClasses}</strong>${t('nav.classes')}</a>
+                            <a href="#students"><strong>${this._stats.totalStudents}</strong>${t('nav.students')}</a>
+                            <a href="#library"><strong>${this._stats.totalLessons}</strong>${t('studio.lessons')}</a>
                         </div>
-
-                        <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all cursor-pointer group"
-                                @click=${() => this.dispatchEvent(new CustomEvent('navigate', { detail: { view: 'classes' }, bubbles: true, composed: true }))}>
-                            <div class="flex justify-between items-start mb-4">
-                                <div class="p-3 bg-indigo-50 text-indigo-600 rounded-xl group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
-                                </div>
-                                <span class="text-3xl font-extrabold text-slate-900">${this._stats.totalClasses}</span>
-                            </div>
-                            <h3 class="font-bold text-slate-700">${t('professor.my_classes')}</h3>
-                            <p class="text-xs text-slate-400 mt-1">${t('professor.manage_groups')}</p>
-                        </div>
-
-                        <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all cursor-pointer group"
-                                @click=${() => this.dispatchEvent(new CustomEvent('navigate', { detail: { view: 'analytics' }, bubbles: true, composed: true }))}>
-                            <div class="flex justify-between items-start mb-4">
-                                <div class="p-3 bg-emerald-50 text-emerald-600 rounded-xl group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-                                </div>
-                                <span class="text-xs font-bold bg-emerald-100 text-emerald-700 px-2 py-1 rounded">${t('common.new')}</span>
-                            </div>
-                            <h3 class="font-bold text-slate-700">${t('professor.analytics')}</h3>
-                            <p class="text-xs text-slate-400 mt-1">${t('professor.activity_overview')}</p>
-                        </div>
-                    </div>
-                </section>
-
+                        ${!this._classes.length ? html`<p class="ante-empty">${t('dashboard.no_classes_warning')}</p>` : ''}
+                        <a class="ante-analysis-link" href="#analytics">${t('professor.analytics')} →</a>
+                    </section>
+                </div>`}
             </div>
-
             ${this._renderCreateClassModal()}
         `;
     }
@@ -310,7 +225,7 @@ export class ProfessorDashboardView extends Localized(LitElement) {
                     >
                     <div class="flex justify-end gap-3">
                         <button class="px-4 py-2 rounded-xl font-bold text-slate-500 hover:bg-slate-100 transition-colors" @click=${() => this._showCreateClassModal = false}>${t('common.cancel')}</button>
-                        <button class="px-6 py-2 rounded-xl font-bold bg-indigo-600 text-white hover:bg-indigo-700 hover:shadow-lg hover:shadow-indigo-500/30 transition-all transform active:scale-95" @click=${this._submitCreateClass}>${t('common.save')}</button>
+                        <button ?disabled=${this._savingClass} class="px-6 py-2 rounded-xl font-bold bg-indigo-600 text-white hover:bg-indigo-700 hover:shadow-lg hover:shadow-indigo-500/30 transition-all transform active:scale-95" @click=${this._submitCreateClass}>${t('common.save')}</button>
                     </div>
                 </div>
             </div>

@@ -4,6 +4,9 @@ import { collection, getDocs, query, orderBy, where } from "https://www.gstatic.
 // Importy komponentov
 import './professor-header.js';
 import './teacher-tools-view.js';
+import './agent-studio-view.js';
+import '../shared/live-classroom-view.js';
+import '../shared/decision-lab-view.js';
 import { Localized } from '../../utils/localization-mixin.js';
 import './lesson-library.js';
 import './timeline-view.js';
@@ -114,26 +117,31 @@ export class ProfessorApp extends Localized(LitElement) {
         this._closeMenu();
         const hash = window.location.hash.slice(1);
         const [view, id] = hash.split('/');
+        const lessonEditor = view === 'editor' || view === 'project-editor';
 
-        if (view === 'editor' && id) {
-            if (!this._currentData || this._currentData.id !== id) {
+        if (lessonEditor && id) {
+            if (this._currentData?.id !== id) {
+                const actor = firebaseInit.auth.currentUser?.uid;
                 const lesson = await this.dataService.fetchLessonById(id);
-                if (lesson) {
-                    this._currentView = 'editor';
-                    this._currentData = lesson;
-                    this._updateBotContext('editor');
-                } else {
-                    window.location.hash = 'dashboard';
+                if (!this.isConnected || window.location.hash.slice(1) !== hash || firebaseInit.auth.currentUser?.uid !== actor) return;
+                if (!lesson) {
+                    window.location.hash = 'library';
+                    return;
                 }
-                return;
+                this._currentData = lesson;
             }
+            this._currentView = view;
+            this._updateBotContext(view);
+            return;
         }
 
         if (view) {
-            this._currentView = view;
-            if (view !== 'editor') {
-                this._currentData = view === 'pedagogical-practice' && id === 'portfolio' ? { activeTab: id } : null;
+            if (view === 'pedagogical-practice') {
+                this._currentData = id === 'portfolio' ? { activeTab: id } : null;
+            } else if (view !== this._currentView || (lessonEditor && this._currentData?.id)) {
+                this._currentData = null;
             }
+            this._currentView = view;
             this._updateBotContext(view);
         } else {
             this._currentView = 'dashboard';
@@ -155,13 +163,13 @@ export class ProfessorApp extends Localized(LitElement) {
         this._currentView = view;
         if (Object.keys(data).length > 0) {
             this._currentData = data;
-        } else if (view !== 'editor') {
+        } else {
             this._currentData = null;
         }
         
         this._updateBotContext(view);
 
-        window.location.hash = view === 'editor' && this._currentData?.id ? `editor/${this._currentData.id}` : view;
+        window.location.hash = ['editor', 'project-editor'].includes(view) && this._currentData?.id ? `${view}/${this._currentData.id}` : view;
     }
 
     _handleAddToTimeline(e) {
@@ -276,6 +284,7 @@ export class ProfessorApp extends Localized(LitElement) {
                     <lesson-editor 
                         .lesson="${this._currentData}"
                         @lesson-updated="${this._onLessonCreatedOrUpdated}"
+                        @lesson-saved=${this._onLessonCreatedOrUpdated}
                         @navigate="${this._handleNavigation}">
                     </lesson-editor>
                 `;
@@ -293,6 +302,12 @@ export class ProfessorApp extends Localized(LitElement) {
                 return html`<practice-view></practice-view>`;
             case 'pedagogical-practice':
                 return html`<pedagogical-practice-view .activeTab=${this._currentData?.activeTab || 'observations'}></pedagogical-practice-view>`;
+            case 'agent-studio':
+                return html`<agent-studio-view .lessons=${this._lessonsData} @studio-lesson-created=${() => this._fetchLessons()}></agent-studio-view>`;
+            case 'decision-lab':
+                return html`<decision-lab-view></decision-lab-view>`;
+            case 'live-classroom':
+                return html`<live-classroom-view audience="teacher"></live-classroom-view>`;
             case 'adaptio':
             case 'feedback':
                 return html`<teacher-tools-view .tool=${this._currentView}></teacher-tools-view>`;
@@ -319,8 +334,8 @@ export class ProfessorApp extends Localized(LitElement) {
             default:
                 return html`
                     <div class="flex flex-col items-center justify-center h-full text-slate-400">
-                        <h2 class="text-xl font-semibold mb-2">Stránka nenájdená</h2>
-                        <button @click="${() => this._currentView = 'dashboard'}" class="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition">Späť na nástenku</button>
+                        <h2 class="text-xl font-semibold mb-2">${this.t('studio.page_missing')}</h2>
+                        <button @click="${() => window.location.hash = 'dashboard'}" class="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition">${this.t('nav.dashboard')}</button>
                     </div>
                 `;
         }
