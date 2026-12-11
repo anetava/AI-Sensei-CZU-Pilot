@@ -1,0 +1,64 @@
+.ante-lesson {
+    --al-ink: #152b30;
+    --al-muted: #465e60;
+    --al-line: #c4d2cc;
+    --al-accent: #10584e;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin-inline: auto;
+    padding: clamp(18px, 4vw, 46px);
+    max-width: 56rem;
+    background: #fffefa;
+    color: var(--al-ink);
+    border: 1px solid var(--al-line);
+    border-radius: 20px;
+    line-height: 1.55;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.ante-lesson *, .ante-lesson *::before, .ante-lesson *::after { box-sizing: border-box; }
+.ante-lesson [hidden] { display: none; }
+.ante-lesson h2 { margin: .45rem 0 .7rem; font-size: clamp(1.6rem, 3.2vw, 2.45rem); line-height: 1.13; letter-spacing: -.035em; color: var(--al-ink); }
+.ante-lesson h3 { margin: 1.5rem 0 .45rem; color: var(--al-ink); font-size: 1.15rem; }
+.ante-lesson button, .ante-lesson input { font: inherit; }
+.ante-lesson button { cursor: pointer; }
+.ante-lesson :focus-visible { outline: 3px solid #227b9b; outline-offset: 3px; }
+.al-top { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; }
+.ante-lesson .al-kicker { margin: 0; color: var(--al-accent); font-weight: 720; letter-spacing: .045em; font-size: .79rem; }
+.ante-lesson .al-scenario, .al-complete p { max-width: 66ch; margin: .6rem 0 1.25rem; color: var(--al-muted); }
+.ante-lesson blockquote { margin: 1.25rem 0; padding: 1rem 1.3rem; background: #eef4ed; border: 0; border-left: 4px solid #397363; color: #20453d; font-size: 1.12rem; font-weight: 570; }
+.ante-lesson .al-audio { background: transparent; padding: .38rem .75rem; min-height: 40px; border: 1px solid var(--al-line); border-radius: 999px; color: var(--al-accent); font-size: .84rem; }
+.al-evidence { margin: 1.25rem 0; padding: clamp(16px, 3vw, 28px); border-radius: 14px; background: #193b3a; color: #f2f8f2; }
+.al-evidence figcaption { display: grid; gap: .3rem; }
+.al-evidence figcaption strong { color: #fffef7; font-size: 1.15rem; }
+.al-evidence figcaption span { color: #d3e2d9; max-width: 66ch; font-size: .87rem; }
+.al-switch { display: inline-flex; gap: .2rem; margin: .9rem 0 .3rem; padding: .22rem; border: 1px solid #70918a; border-radius: 100px; }
+.ante-lesson .al-switch button { background: transparent; color: #e4f0e9; border: 0; border-radius: 100px; padding: .32rem .8rem; min-height: 34px; font-size: .84rem; line-height: 1.3; }
+.ante-lesson .al-switch button[aria-pressed="true"] { background: #d8edc4; color: #193b34; }
+.al-chart { display: grid; gap: .72rem; margin-top: .8rem; }
+.al-series > div { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; font-size: .9rem; }
+.al-series strong { font-variant-numeric: tabular-nums; color: #fffdf5; }
+.al-series progress { display: block; appearance: none; -webkit-appearance: none; overflow: hidden; width: 100%; height: .6rem; margin-top: .3rem; border: 0; border-radius: 20px; background: #395653; color: #a9d8bd; }
+.al-series progress::-webkit-progress-bar { background: #395653; }
+.al-series progress::-webkit-progress-value { background: #a9d8bd; border-radius: 20px; }
+.al-series progress::-moz-progress-bar { background: #a9d8bd; border-radius: 20px; }
+.ante-lesson fieldset { display: grid; min-width: 0; gap: .6rem; padding: 0; margin: 1.2rem 0; border: 0; }
+.al-option { margin: 0; display: flex; align-items: baseline; gap: .8rem; padding: .86rem 1rem; min-height: 44px; border: 1px solid var(--al-line); background: white; border-radius: 10px; cursor: pointer; color: var(--al-ink); }
+.al-option input { appearance: auto; accent-color: var(--al-accent); flex: 0 0 auto; margin: 0; width: 1rem; height: 1rem; }
+.al-option:has(input:checked) { border-color: var(--al-accent); background: #eef6ee; }
+.al-option:has(input:disabled) { cursor: default; }
+.al-option.al-used { border-style: dashed; }
+.al-feedback { padding: .95rem 1.15rem; margin: .8rem 0; background: #eef4ed; border-radius: 10px; color: #254a40; }
+.al-feedback p { margin: .15rem 0 0; }
+.ante-lesson .al-primary { padding: .68rem 1.22rem; min-height: 44px; margin-top: .3rem; background: var(--al-accent); border: 1px solid var(--al-accent); border-radius: 9px; color: white; font-weight: 680; }
+.ante-lesson .al-primary:hover { background: #0c4038; }
+.al-complete ol { padding-left: 1.4rem; margin: .4rem 0 0; }
+.al-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 450px) { .ante-lesson { border-radius: 13px; } .ante-lesson .al-primary { width: 100%; } }
+.al-film { border: 1px solid var(--al-line); border-radius: 12px; padding: .8rem 1rem; }
+.al-film summary { color: var(--al-accent); font-weight: 650; cursor: pointer; }
+.al-film summary span { display: inline-block; margin-left: .4rem; color: var(--al-muted); font-weight: 450; font-size: .82rem; }
+.al-film video { display: block; width: 100%; height: auto; margin: .9rem 0; border-radius: 8px; background: #193b3a; }
+.al-transcript { font-size: .91rem; }
+.al-transcript ol { margin: .6rem 0 .2rem; padding-left: 1.4rem; }
