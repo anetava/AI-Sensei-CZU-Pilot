@@ -1,3 +1,4 @@
+import { httpsCallable } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { doc, onSnapshot, collection, query, where, updateDoc, arrayUnion, arrayRemove, getDocs, deleteDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as firebaseInit from '../../firebase-init.js';
@@ -352,9 +353,7 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
     async _handleRemoveStudent(studentId) {
         if (confirm(this.t('class.remove_student_confirm'))) {
             try {
-                await updateDoc(doc(firebaseInit.db, 'groups', this.groupId), {
-                    studentIds: arrayRemove(studentId)
-                });
+                await httpsCallable(firebaseInit.functions, 'leaveClass')({ groupId: this.groupId, studentId });
                 showToast(this.t('class.student_removed'));
             } catch (e) {
                 console.error(e);

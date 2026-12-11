@@ -118,9 +118,80 @@ service cloud.firestore {
       
       // 2. UPDATE (Zápis Pointera): Povolíme Vlastníkovi ALEBO Profesorovi.
       // Toto je nutné, aby profesor mohol zapísať ID hodiny do skupiny, aj keď ju nevytvoril.
-      allow update: if (isSignedIn() && request.auth.uid == resource.data.ownerId) || isProfessor();
+      allow update: if ((isSignedIn() && request.auth.uid == resource.data.ownerId) || isProfessor())
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId'])
+        && (isOwner(resource.data.ownerId) || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['studentIds', 'students']));
       
       allow delete: if isSignedIn() && request.auth.uid == resource.data.ownerId;
+
+      // Classroom polls use a protected membership record and a teacher-specific namespace.
+      match /pollHosts/{teacherId} {
+        function hasClassOwner() {
+          return get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId == teacherId;
+        }
+        function teacher() { return isProfessor() && request.auth.uid == teacherId && hasClassOwner(); }
+        function student() {
+          let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
+          return isStudentRole() && group.ownerId == teacherId && request.auth.uid in group.get('studentIds', group.get('students', []))
+            && groupId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.memberOfGroups;
+        }
+        function room() { return /databases/$(database)/documents/groups/$(groupId)/pollHosts/$(teacherId); }
+        function poll(id) { return /databases/$(database)/documents/groups/$(groupId)/pollHosts/$(teacherId)/rounds/$(id); }
+        function validHead() {
+          let id = request.resource.data.roundId;
+          return request.resource.data.keys().hasOnly(['roundId']) && id is string && id.matches('^[a-zA-Z0-9_-]{1,80}$')
+            && !exists(poll(id)) && getAfter(poll(id)).data.status == 'open';
+        }
+        allow get: if teacher() || student();
+        allow create: if teacher() && validHead();
+        allow update: if teacher() && get(poll(resource.data.roundId)).data.status == 'closed' && validHead();
+
+        match /rounds/{roundId} {
+          function currentStudent() {
+            return student() && get(room()).data.roundId == roundId;
+          }
+          function option(label) { return label is string && label.size() > 0 && label.size() <= 100; }
+          function validQuestion(d) {
+            let c = d.choices;
+            return d.keys().hasOnly(['question','choices','status','openedAt']) && d.status == 'open' && d.openedAt == request.time
+              && d.question is string && d.question.size() > 0 && d.question.size() <= 240
+              && c is list && c.size() >= 2 && c.size() <= 4 && c.toSet().size() == c.size()
+              && option(c[0]) && option(c[1]) && (c.size() < 3 || option(c[2])) && (c.size() < 4 || option(c[3]));
+          }
+          function totals() { return /databases/$(database)/documents/groups/$(groupId)/pollHosts/$(teacherId)/rounds/$(roundId)/results/totals; }
+          function myBallot() { return /databases/$(database)/documents/groups/$(groupId)/pollHosts/$(teacherId)/rounds/$(roundId)/answers/$(request.auth.uid); }
+          function delta(index, previous, chosen) { return (index == chosen ? 1 : 0) - (index == previous ? 1 : 0); }
+          function correctTotals() {
+            let previous = exists(myBallot()) ? get(myBallot()).data.choice : -1;
+            let chosen = getAfter(myBallot()).data.choice;
+            let before = get(totals()).data;
+            let after = getAfter(totals()).data;
+            return chosen is int && chosen >= 0 && chosen < get(poll(roundId)).data.choices.size()
+              && after.c0 == before.c0 + delta(0,previous,chosen) && after.c1 == before.c1 + delta(1,previous,chosen)
+              && after.c2 == before.c2 + delta(2,previous,chosen) && after.c3 == before.c3 + delta(3,previous,chosen);
+          }
+          allow get: if teacher() || currentStudent();
+          allow list: if teacher();
+          allow create: if teacher() && getAfter(room()).data.roundId == roundId
+            && validQuestion(request.resource.data) && getAfter(totals()).data == {'c0':0, 'c1':0, 'c2':0, 'c3':0};
+          allow update: if teacher() && resource.data.status == 'open' && request.resource.data.status == 'closed'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedAt'])
+            && request.resource.data.closedAt == request.time;
+
+          match /results/totals {
+            allow get: if teacher() || currentStudent();
+            allow create: if teacher() && !exists(poll(roundId)) && getAfter(poll(roundId)).data.status == 'open'
+              && request.resource.data == {'c0':0, 'c1':0, 'c2':0, 'c3':0};
+            allow update: if currentStudent() && getAfter(poll(roundId)).data.status == 'open'
+              && request.resource.data.keys().hasOnly(['c0','c1','c2','c3']) && correctTotals();
+          }
+          match /answers/{studentId} {
+            allow get: if currentStudent() && isOwner(studentId);
+            allow create, update: if currentStudent() && isOwner(studentId) && getAfter(poll(roundId)).data.status == 'open'
+              && request.resource.data.keys().hasOnly(['choice']) && correctTotals();
+          }
+        }
+      }
 
       // --- DEDICATED SIGNAL CHANNEL (Live Status) ---
       // This allows ANY Professor to update the live signal, bypassing group ownership locks.

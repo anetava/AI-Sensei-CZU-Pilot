@@ -1,0 +1,60 @@
+import test from 'node:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { expect, chromium } from '@playwright/test';
+import { buildOriginalPreview } from '../tools/build-original-preview.mjs';
+
+test('a learner votes from their class and can revise until the teacher closes the live question', {timeout: 90000}, async t => {
+    const temp = await mkdtemp(join(tmpdir(),'ante-live-'));
+    t.after(() => rm(temp,{recursive:true,force:true}));
+    const site = process.env.ANTE_ORIGINAL_PREVIEW_DIST || await buildOriginalPreview(join(temp,'site'));
+    const browser = await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || undefined});
+    t.after(() => browser.close());
+    const context = await browser.newContext();
+    const origin = 'http://127.0.0.1:4891';
+    await context.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin || url.pathname.includes('..')) return route.abort();
+        return route.fulfill({ path:join(site,url.pathname === '/' ? 'index.html' : url.pathname) });
+    });
+    const [teacher,student] = await Promise.all([context.newPage(),context.newPage()]);
+    await teacher.goto(origin); await student.goto(origin);
+    await teacher.locator('#preview-accounts button[data-role="professor"]').click();
+    await teacher.locator('professor-dashboard-view').waitFor();
+    await student.locator('#preview-accounts button[data-role="student"]').click();
+    await student.locator('student-dashboard').waitFor();
+    await teacher.goto(origin+'/#live-classroom');
+    const studio = teacher.locator('live-classroom-view'), room = student.locator('student-class-detail live-classroom-view');
+    await expect(studio.getByRole('heading',{name:'Živá učebna'})).toBeVisible();
+    await student.getByText('Moje třídy',{exact:true}).first().click();
+    await student.locator('student-classes-view').getByText('Ukázková třída',{exact:true}).click();
+    await expect(room).toContainText('Učitel zatím neotevřel otázku.');
+    async function open(prompt) {
+        await studio.getByLabel('Otázka pro třídu').fill(prompt);
+        await studio.getByLabel('Možnost 1',{exact:true}).fill('Původní zdroj');
+        await studio.getByLabel('Možnost 2',{exact:true}).fill('Převzaté shrnutí');
+        await studio.getByRole('button',{name:'Otevřít hlasování'}).click();
+        await expect(room.getByRole('heading',{name:prompt})).toBeVisible();
+    }
+    const question = 'Co si přečtete pro ověření výroku?';
+    await open(question);
+    await room.getByRole('button',{name:'Původní zdroj'}).click();
+    await expect(studio).toContainText('Počet odpovědí · 1');
+    await expect(studio.getByRole('progressbar',{name:'Původní zdroj'})).toHaveAttribute('value','1');
+    await room.getByRole('button',{name:'Převzaté shrnutí'}).click();
+    await expect(studio.getByRole('progressbar',{name:'Původní zdroj'})).toHaveAttribute('value','0');
+    await expect(studio.getByRole('progressbar',{name:'Převzaté shrnutí'})).toHaveAttribute('value','1');
+    await expect(studio).toContainText('Počet odpovědí · 1');
+    await studio.getByRole('button',{name:'Uzavřít hlasování'}).click();
+    await expect(room).toContainText('Uzavřeno');
+    await expect(room.getByRole('button')).toHaveCount(0);
+    await expect(room).toContainText('Vaše uložená odpověď · Převzaté shrnutí');
+    await teacher.reload();
+    await expect(studio).toContainText('Počet odpovědí · 1');
+    await open('Kde hledáte autora?');
+    await expect(studio).toContainText('Počet odpovědí · 0');
+    await studio.getByRole('button',{name:question}).click();
+    await expect(studio).toContainText('Předchozí výsledky');
+    await expect(studio).toContainText('Počet odpovědí · 1');
+});

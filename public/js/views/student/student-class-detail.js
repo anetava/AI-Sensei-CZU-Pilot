@@ -1,5 +1,7 @@
+import '../shared/live-classroom-view.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { doc, getDoc, updateDoc, arrayRemove, collection, query, where, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { doc, getDoc, collection, query, where, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { httpsCallable } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
 import * as firebaseInit from '../../firebase-init.js';
 import { translationService } from '../../utils/translation-service.js';
 
@@ -39,11 +41,10 @@ export class StudentClassDetail extends LitElement {
     async _fetchData() {
         this._isLoading = true;
         try {
-            // Force Unity: Check membership in 'students' collection (synced permissions)
-            // This ensures we only show content if the user is truly a member, aligning with StudentLessonList.
+            // Joining a class records membership in the canonical user profile.
             const user = firebaseInit.auth.currentUser;
             if (user) {
-                 const studentRef = doc(firebaseInit.db, "students", user.uid);
+                 const studentRef = doc(firebaseInit.db, "users", user.uid);
                  const studentSnap = await getDoc(studentRef);
                  const groups = studentSnap.exists() ? (studentSnap.data().memberOfGroups || []) : [];
 
@@ -101,15 +102,13 @@ export class StudentClassDetail extends LitElement {
         if (!user) return;
 
         try {
-            const studentRef = doc(firebaseInit.db, "students", user.uid);
-            await updateDoc(studentRef, {
-                memberOfGroups: arrayRemove(this.groupId)
-            });
+            await httpsCallable(firebaseInit.functions, 'leaveClass')({ groupId: this.groupId, studentId: user.uid });
 
             // Dispatch event to go back
             this._goBack();
         } catch (error) {
             console.error("Error leaving class:", error);
+            alert(translationService.currentLanguage === 'en' ? 'Could not leave the class. Please try again.' : 'Třídu se nepodařilo opustit. Zkuste to znovu.');
         }
     }
 
@@ -159,6 +158,8 @@ export class StudentClassDetail extends LitElement {
                         </button>
                     </div>
                 </div>
+
+                <live-classroom-view audience="student" .groupId=${this.groupId} .teacherId=${this._classData.ownerId}></live-classroom-view>
 
                 <!-- Lessons List -->
                 <div class="space-y-4">

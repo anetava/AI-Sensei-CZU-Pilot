@@ -1975,6 +1975,11 @@ exports.submitTestResults = onCall({ region: DEPLOY_REGION }, async (request: Ca
     }
 });
 
+exports.leaveClass = onCall({ region: DEPLOY_REGION }, async (request: CallableRequest) => {
+    const { leaveClass } = await import("./class-membership");
+    return leaveClass(db, request);
+});
+
 exports.joinClass = onCall({ region: DEPLOY_REGION, cors: true }, async (request: CallableRequest) => {
     // SYSTEMIC FIX: Wrap entire function to prevent raw exceptions (500s)
     try {
