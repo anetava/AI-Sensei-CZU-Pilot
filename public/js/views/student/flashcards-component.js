@@ -1,139 +1,415 @@
-import { LitElement, html, css } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import {
+  arrayUnion,
+  doc,
+  getDoc,
+  runTransaction,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { auth, db } from '../../firebase-init.js';
 import { translationService } from '../../utils/translation-service.js';
+import { makeDeck, readCards, rateCard, reviewQueue } from './retrieval-schedule.mjs';
 
+const copy = {
+  cs: {
+    title: 'Kartičky',
+    review: 'Procvičit vybavení',
+    browse: 'Prohlédnout všechny',
+    empty: 'Tato sada zatím nemá kartičky.',
+    waiting: 'Načítám kartičky…',
+    error: 'Rozvrh se nepodařilo načíst. Kartičky můžete procházet.',
+    retry: 'Zkusit znovu',
+    due: 'K procvičení',
+    prompt: 'Nejprve odpovězte zpaměti.',
+    note: 'Moje odpověď (volitelné, pouze pro toto porovnání)',
+    reveal: 'Porovnat s odpovědí',
+    answer: 'Odpověď na kartičce',
+    self: 'Jak se vám podařilo odpověď vybavit?',
+    again: 'Ještě procvičit · za 10 minut',
+    known: 'Vybavil/a jsem si',
+    saved: 'Další opakování této kartičky',
+    complete: 'Pro tuto chvíli máte procvičeno.',
+    next: 'Nejbližší opakování',
+    previous: 'Předchozí',
+    following: 'Další',
+    flip: 'Otočit kartičku',
+    failed: 'Výsledek se nepodařilo uložit. Můžete jej uložit znovu.',
+    saving: 'Ukládám…',
+    browseHint: 'Prohlížení nemění termíny opakování.',
+  },
+  en: {
+    title: 'Flashcards',
+    review: 'Recall practice',
+    browse: 'Browse all cards',
+    empty: 'This deck has no cards yet.',
+    waiting: 'Loading flashcards…',
+    error: 'The review schedule could not be loaded. You can still browse the cards.',
+    retry: 'Try again',
+    due: 'Due to practise',
+    prompt: 'First try answering from memory.',
+    note: 'My answer (optional, just for this comparison)',
+    reveal: 'Compare with the answer',
+    answer: 'Answer on the card',
+    self: 'How well did you recall the answer?',
+    again: 'Practise again · in 10 minutes',
+    known: 'I recalled it',
+    saved: 'Review this card again on',
+    complete: 'You have finished this practice session.',
+    next: 'Next review',
+    previous: 'Previous',
+    following: 'Next',
+    flip: 'Turn card over',
+    failed: 'Could not save your review. You can try saving it again.',
+    saving: 'Saving…',
+    browseHint: 'Browsing does not reschedule your cards.',
+  },
+  'pt-br': {
+    title: 'Cartões',
+    review: 'Praticar de memória',
+    browse: 'Ver todos os cartões',
+    empty: 'Ainda não há cartões neste conjunto.',
+    waiting: 'Carregando cartões…',
+    error: 'Não foi possível carregar o agendamento. Você ainda pode ver os cartões.',
+    retry: 'Tentar de novo',
+    due: 'Para praticar',
+    prompt: 'Primeiro, tente responder de memória.',
+    note: 'Minha resposta (opcional, apenas para esta comparação)',
+    reveal: 'Comparar com a resposta',
+    answer: 'Resposta do cartão',
+    self: 'Você conseguiu lembrar a resposta?',
+    again: 'Praticar de novo · em 10 minutos',
+    known: 'Lembrei',
+    saved: 'Próxima revisão deste cartão',
+    complete: 'Você terminou esta sessão de prática.',
+    next: 'Próxima revisão',
+    previous: 'Anterior',
+    following: 'Próximo',
+    flip: 'Virar o cartão',
+    failed: 'Não foi possível salvar. Tente novamente.',
+    saving: 'Salvando…',
+    browseHint: 'Visualizar os cartões não altera o agendamento.',
+  },
+};
 export class FlashcardsComponent extends LitElement {
-    static properties = {
-        cards: { type: Array },
-        _currentIndex: { state: true, type: Number },
-        _isFlipped: { state: true, type: Boolean }
+  static properties = {
+    cards: { type: Array },
+    lessonId: { type: String },
+    deck: { state: true },
+    records: { state: true },
+    mode: { state: true },
+    index: { state: true },
+    revealed: { state: true },
+    note: { state: true },
+    now: { state: true },
+    lastDue: { state: true },
+    loading: { state: true },
+    readError: { state: true },
+    writeError: { state: true },
+    saving: { state: true },
+    uid: { state: true },
+  };
+  constructor() {
+    super();
+    this.cards = [];
+    this.lessonId = null;
+    this.uid = null;
+    this.deck = [];
+    this.records = {};
+    this.mode = 'review';
+    this.index = 0;
+    this.revealed = false;
+    this.note = '';
+    this.now = Date.now();
+    this.epoch = 0;
+    this.loading = true;
+    this.saving = false;
+  }
+  createRenderRoot() {
+    return this;
+  }
+  connectedCallback() {
+    super.connectedCallback();
+    this.stopLang = translationService.subscribe(() => this.requestUpdate());
+    this.stopAuth = onAuthStateChanged(auth, (user) => {
+      this.uid = user?.uid || null;
+    });
+    this.onVisible = () => {
+      if (!document.hidden && !this.note && !this.revealed) {
+        this.now = Date.now();
+        this._wake();
+      }
     };
-
-    constructor() {
-        super();
-        this.cards = [];
-        this._currentIndex = 0;
-        this._isFlipped = false;
+    document.addEventListener('visibilitychange', this.onVisible);
+    if (this.hasUpdated) this._load(true);
+  }
+  disconnectedCallback() {
+    this.stopLang?.();
+    this.stopAuth?.();
+    clearTimeout(this.timer);
+    document.removeEventListener('visibilitychange', this.onVisible);
+    this.epoch++;
+    super.disconnectedCallback();
+  }
+  willUpdate(changed) {
+    if (changed.has('cards') || changed.has('lessonId') || changed.has('uid')) this._load();
+  }
+  _clearAnswer() {
+    this.note = '';
+    this.revealed = false;
+    this.writeError = false;
+  }
+  _ref(uid, lesson) {
+    return doc(db, 'students', uid, 'progress', lesson);
+  }
+  _current(epoch) {
+    return this.isConnected && this.epoch === epoch;
+  }
+  async _load(force = false) {
+    // Snapshot updates to unrelated lesson fields may recreate the same authored card array.
+    const signature = JSON.stringify([this.uid, this.lessonId, this.cards]);
+    if (!force && signature === this.deckVersion) return;
+    this.deckVersion = signature;
+    const epoch = ++this.epoch,
+      uid = this.uid,
+      lesson = this.lessonId;
+    this.loading = true;
+    this.saving = false;
+    this.readError = false;
+    this.lastDue = null;
+    this.records = {};
+    this.index = 0;
+    this.deck = [];
+    this._clearAnswer();
+    clearTimeout(this.timer);
+    try {
+      const deck = await makeDeck(this.cards);
+      if (!this._current(epoch)) return;
+      this.deck = deck;
+      if (uid && lesson && deck.length) {
+        const snap = await getDoc(this._ref(uid, lesson));
+        if (!this._current(epoch) || auth.currentUser?.uid !== uid) return;
+        this.records = snap.data()?.cardReviews || {};
+        this.mode = 'review';
+      } else this.mode = 'browse';
+    } catch {
+      if (this._current(epoch)) {
+        if (!this.deck.length) this.deck = readCards(this.cards);
+        this.readError = true;
+        this.mode = 'browse';
+      }
+    } finally {
+      if (this._current(epoch)) {
+        this.now = Date.now();
+        this.loading = false;
+        this._wake();
+      }
     }
-
-    createRenderRoot() { return this; }
-
-    connectedCallback() {
-        super.connectedCallback();
-        this._langUnsubscribe = translationService.subscribe(() => this.requestUpdate());
-    }
-
-    disconnectedCallback() {
-        super.disconnectedCallback();
-        if (this._langUnsubscribe) {
-            this._langUnsubscribe();
+  }
+  _future() {
+    const dates = this.deck
+      .map((card) => this.records[card.id]?.dueAt)
+      .filter((value) => Number.isFinite(value) && value > this.now);
+    return dates.length ? Math.min(...dates) : null;
+  }
+  _wake() {
+    clearTimeout(this.timer);
+    const next = this._future();
+    if (next)
+      this.timer = setTimeout(
+        () => {
+          // Keep a currently revealed answer attached to its card while the clock advances.
+          if (!this.revealed && !this.note) {
+            this.now = Date.now();
+            this._wake();
+          }
+        },
+        Math.min(Math.max(100, next - Date.now() + 30), 86400000),
+      );
+  }
+  _cursor() {
+    return this.mode === 'browse' ? this.deck[this.index] : reviewQueue(this.deck, this.records, this.now)[0];
+  }
+  _switch(mode) {
+    this.mode = mode;
+    this.index = 0;
+    this.now = Date.now();
+    this._clearAnswer();
+    this._wake();
+  }
+  _flip() {
+    this.revealed = !this.revealed;
+  }
+  _move(by) {
+    this.index = Math.max(0, Math.min(this.deck.length - 1, this.index + by));
+    this._clearAnswer();
+  }
+  async _rate(recalled) {
+    const epoch = this.epoch,
+      uid = this.uid,
+      lesson = this.lessonId,
+      card = this._cursor();
+    if (
+      this.saving ||
+      !card ||
+      !this.revealed ||
+      !uid ||
+      auth.currentUser?.uid !== uid ||
+      !lesson ||
+      this.mode !== 'review'
+    )
+      return;
+    this.saving = true;
+    this.writeError = false;
+    const time = Date.now();
+    const cardIds = this.deck.map((item) => item.id);
+    try {
+      const ref = this._ref(uid, lesson);
+      const updated = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (auth.currentUser?.uid !== uid) throw new Error('Review account changed');
+        const records = snap.data()?.cardReviews || {};
+        const result = rateCard(records[card.id], recalled, time);
+        const updatedRecords = { ...records, [card.id]: result };
+        const completed = cardIds.every((id) => updatedRecords[id]?.version === 1);
+        if (result !== records[card.id]) {
+          const marks =
+            completed && !snap.data()?.completedSections?.includes('flashcards')
+              ? { completedSections: arrayUnion('flashcards') }
+              : {};
+          if (snap.exists()) tx.update(ref, { ['cardReviews.' + card.id]: result, ...marks });
+          else tx.set(ref, { cardReviews: { [card.id]: result }, ...marks });
         }
+        return updatedRecords;
+      });
+      if (!this._current(epoch) || auth.currentUser?.uid !== uid || lesson !== this.lessonId) return;
+      this.records = updated;
+      this.now = Date.now();
+      this.lastDue = updated[card.id].dueAt;
+      this._clearAnswer();
+      this._wake();
+      if (this.deck.every((item) => updated[item.id]?.version === 1))
+        this.dispatchEvent(new CustomEvent('flashcards-completed', { bubbles: true, composed: true }));
+    } catch {
+      if (this._current(epoch)) this.writeError = true;
+    } finally {
+      if (this._current(epoch)) this.saving = false;
     }
-
-    _nextCard() {
-        let rawData = this.cards || [];
-        // Safety: If backend sends JSON string, parse it
-        if (typeof rawData === 'string') {
-            try { rawData = JSON.parse(rawData); } catch(e) { console.error("Failed to parse flashcards JSON", e); rawData = []; }
-        }
-        const safeCards = Array.isArray(rawData) ? rawData : (rawData.cards || []);
-
-        if (this._currentIndex < safeCards.length - 1) {
-            this._isFlipped = false;
-            setTimeout(() => {
-                this._currentIndex++;
-            }, 200); // Small delay for smoother transition feel
-        }
-    }
-
-    _prevCard() {
-        if (this._currentIndex > 0) {
-            this._isFlipped = false;
-            setTimeout(() => {
-                this._currentIndex--;
-            }, 200);
-        }
-    }
-
-    _flipCard() {
-        this._isFlipped = !this._isFlipped;
-    }
-
-    render() {
-        let rawData = this.cards || [];
-        // Safety: If backend sends JSON string, parse it
-        if (typeof rawData === 'string') {
-            try { rawData = JSON.parse(rawData); } catch(e) { console.error("Failed to parse flashcards JSON", e); rawData = []; }
-        }
-        const safeCards = Array.isArray(rawData) ? rawData : (rawData.cards || []);
-
-        if (!safeCards || safeCards.length === 0) return html``;
-
-        const currentCard = safeCards[this._currentIndex];
-        const t = (key) => translationService.t(key);
-
-        return html`
-            <div class="max-w-2xl mx-auto py-8">
-
-                <!-- Progress -->
-                <div class="flex justify-between items-center mb-6 text-sm font-bold text-slate-400">
-                    <span>${t('content_types.flashcards')} ${this._currentIndex + 1} / ${safeCards.length}</span>
-                    <div class="flex gap-1">
-                        ${safeCards.map((_, i) => html`
-                            <div class="w-2 h-2 rounded-full ${i === this._currentIndex ? 'bg-indigo-600' : 'bg-slate-200'}"></div>
-                        `)}
-                    </div>
-                </div>
-
-                <!-- Card Scene (Perspective) -->
-                <div class="perspective-1000 h-80 w-full cursor-pointer group" @click=${this._flipCard}>
-                    <!-- Card Inner (Transform) -->
-                    <div class="relative w-full h-full text-center transition-transform duration-500 transform-style-3d ${this._isFlipped ? 'rotate-y-180' : ''}">
-
-                        <!-- Front -->
-                        <div class="absolute inset-0 backface-hidden bg-white rounded-3xl shadow-xl shadow-slate-200 border border-slate-100 flex flex-col items-center justify-center p-8">
-                            <span class="text-xs font-bold text-indigo-500 uppercase tracking-widest mb-4">${t('content_types.flashcards')}</span>
-                            <h3 class="text-3xl font-extrabold text-slate-900">${currentCard.front}</h3>
-                            <div class="absolute bottom-6 text-slate-300 text-sm flex items-center gap-2">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-                                ${t('student_dashboard.flip_instruction')}
-                            </div>
-                        </div>
-
-                        <!-- Back -->
-                        <div class="absolute inset-0 backface-hidden rotate-y-180 bg-indigo-600 rounded-3xl shadow-xl shadow-indigo-200 flex flex-col items-center justify-center p-8 text-white">
-                            <span class="text-xs font-bold text-indigo-200 uppercase tracking-widest mb-4">${t('student_dashboard.explanation')}</span>
-                            <p class="text-xl font-medium leading-relaxed">${currentCard.back}</p>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Controls -->
-                <div class="flex justify-between items-center mt-8">
-                    <button @click=${this._prevCard} ?disabled=${this._currentIndex === 0}
-                        class="px-6 py-3 rounded-xl font-bold transition-all flex items-center ${this._currentIndex === 0 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-600 hover:bg-white hover:shadow-md'}">
-                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
-                        ${t('student_dashboard.previous')}
-                    </button>
-
-                    <button @click=${this._flipCard} class="w-16 h-16 rounded-full bg-white shadow-lg flex items-center justify-center text-indigo-600 hover:scale-110 transition-transform">
-                        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-                    </button>
-
-                    <button @click=${this._nextCard} ?disabled=${this._currentIndex === safeCards.length - 1}
-                        class="px-6 py-3 rounded-xl font-bold transition-all flex items-center ${this._currentIndex === safeCards.length - 1 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-600 hover:bg-white hover:shadow-md'}">
-                        ${t('student_dashboard.next')}
-                        <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-                    </button>
-                </div>
+  }
+  render() {
+    const language = translationService.currentLanguage,
+      t = copy[language] || copy.cs,
+      card = this._cursor();
+    const date = (v) =>
+      new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(v);
+    const button = 'rounded-xl border border-slate-200 px-4 py-2 font-semibold text-indigo-700 bg-white';
+    const action = 'rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white';
+    if (this.loading) return html`<p role="status">${t.waiting}</p>`;
+    return html`<section class="max-w-2xl mx-auto py-8 space-y-4">
+      <h2 class="text-2xl font-bold text-slate-900">${t.title}</h2>
+      ${this.readError
+        ? html`<p role="status">
+            ${t.error} <button class=${button} @click=${() => this._load(true)}>${t.retry}</button>
+          </p>`
+        : nothing}
+      ${this.deck.length
+        ? html`<div class="flex flex-wrap gap-2">
+              ${this.uid && this.lessonId && !this.readError
+                ? html`<button
+                    class=${this.mode === 'review' ? action : button}
+                    aria-pressed=${String(this.mode === 'review')}
+                    ?disabled=${this.saving}
+                    @click=${() => this._switch('review')}
+                  >
+                    ${t.review}
+                  </button>`
+                : nothing}
+              <button
+                class=${this.mode === 'browse' ? action : button}
+                aria-pressed=${String(this.mode === 'browse')}
+                ?disabled=${this.saving}
+                @click=${() => this._switch('browse')}
+              >
+                ${t.browse}
+              </button>
             </div>
-
-            <style>
-                .perspective-1000 { perspective: 1000px; }
-                .transform-style-3d { transform-style: preserve-3d; }
-                .backface-hidden { backface-visibility: hidden; }
-                .rotate-y-180 { transform: rotateY(180deg); }
-            </style>
-        `;
-    }
+            <p role="status" class="text-slate-600">
+              ${this.lastDue ? t.saved + ' ' + date(this.lastDue) : nothing}
+              ${this.writeError ? t.failed : nothing}
+            </p>
+            ${this.mode === 'browse'
+              ? html`<p class="text-slate-600">${t.browseHint}</p>
+                  <button
+                    class="block w-full rounded-2xl border border-slate-200 p-8 text-center bg-white"
+                    aria-label=${t.flip}
+                    aria-pressed=${String(this.revealed)}
+                    @click=${this._flip}
+                  >
+                    <span class="block text-xs font-bold text-indigo-600"
+                      >${this.index + 1} / ${this.deck.length}</span
+                    >
+                    <span class="block text-2xl font-semibold text-slate-900"
+                      >${this.revealed ? card.back : card.front}</span
+                    >
+                  </button>
+                  <div class="flex justify-between">
+                    <button class=${button} ?disabled=${this.index === 0} @click=${() => this._move(-1)}>
+                      ${t.previous}</button
+                    ><button
+                      class=${button}
+                      ?disabled=${this.index >= this.deck.length - 1}
+                      @click=${() => this._move(1)}
+                    >
+                      ${t.following}
+                    </button>
+                  </div>`
+              : card
+                ? html`<article class="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+                    <p class="text-sm text-indigo-700">
+                      ${t.due} · ${reviewQueue(this.deck, this.records, this.now).length}
+                    </p>
+                    <h3 class="text-xl font-semibold">${card.front}</h3>
+                    <p>${t.prompt}</p>
+                    <label class="block"
+                      >${t.note}<textarea
+                        rows="2"
+                        maxlength="1500"
+                        .value=${this.note}
+                        ?readOnly=${this.revealed}
+                        @input=${(e) => {
+                          this.note = e.target.value;
+                        }}
+                        class="block w-full rounded-xl border border-slate-200 p-2"
+                      ></textarea>
+                    </label>
+                    ${!this.revealed
+                      ? html`<button class=${action} @click=${this._flip}>${t.reveal}</button>`
+                      : html`<div class="p-3 bg-indigo-50 rounded-xl">
+                            <strong>${t.answer}</strong>
+                            <p>${card.back}</p>
+                          </div>
+                          <p>${t.self}</p>
+                          <div class="flex flex-wrap gap-2">
+                            <button
+                              class=${button}
+                              ?disabled=${this.saving}
+                              @click=${() => this._rate(false)}
+                            >
+                              ${t.again}</button
+                            ><button
+                              class=${action}
+                              ?disabled=${this.saving}
+                              @click=${() => this._rate(true)}
+                            >
+                              ${t.known}</button
+                            >${this.saving ? t.saving : nothing}
+                          </div>`}
+                  </article>`
+                : html`<article class="rounded-2xl border border-slate-200 bg-white p-6">
+                    <h3 class="text-xl font-semibold">${t.complete}</h3>
+                    <p>${this._future() ? t.next + ' · ' + date(this._future()) : nothing}</p>
+                  </article>`} `
+        : html`<p>${t.empty}</p>`}
+    </section>`;
+  }
 }
 customElements.define('flashcards-component', FlashcardsComponent);

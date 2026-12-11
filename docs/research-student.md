@@ -16,3 +16,5 @@ Ověřeno 11. prosince 2026 ve veřejných produktových návodech a materiálec
 ## Dodaná funkce
 
 Dva původní česko-anglické případy nabízejí dohromady osm výsledných cest. Podklady i důsledky jsou autorsky připravené. Volby, zdůvodnění a závěrečná reflexe mohou být uloženy do oddělených záznamů autora. Systém účastníka automaticky neklasifikuje. Uložení v soukromé ukázce využívá místní adaptér původního kabinetu, přístup v aplikaci s Firebase ověřují pravidla Firestore.
+
+V původní záložce Kartičky může student nejprve formulovat vlastní odpověď, potom odkrýt učitelovo vysvětlení a označit, zda si ho vybavil. Chybějící vybavení vrací kartičku za deset minut, úspěšné opakování prodlužuje rozestup na 1, 3, 7, 14 a 30 dní. Tyto intervaly jsou pravidlem ANTE. Rozvrh je osobní pro konkrétní lekci a verzi obsahu kartičky. Okamžité prohlížení celé sady je dostupné i mezi termíny a čas dalšího opakování se jím neposouvá.

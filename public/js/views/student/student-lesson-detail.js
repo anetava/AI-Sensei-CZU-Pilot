@@ -642,7 +642,7 @@ export class StudentLessonDetail extends LitElement {
             case 'flashcards':
                 return html`
                     <div class="max-w-3xl mx-auto">
-                        <flashcards-component .cards=${this.lessonData.flashcards} @flashcards-completed=${() => this._markSectionComplete('flashcards')}></flashcards-component>
+                        <flashcards-component .lessonId=${this.lessonId} .cards=${this.lessonData.flashcards} @flashcards-completed=${() => this._markSectionComplete('flashcards')}></flashcards-component>
                     </div>`;
             case 'mindmap':
                 return html`
