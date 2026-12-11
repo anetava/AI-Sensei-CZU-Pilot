@@ -15,11 +15,15 @@
     "new_tab": "Otevře se v nové kartě.",
     "feedback_intro": "Vyberte si podklad, se kterým chcete pracovat.",
     "reflexe_title": "REFLEXE · Akademické studio",
-    "reflexe_body": "Projděte zpětnou vazbu k vlastní výuce a zvolte další krok. Studio ukládá zápisy v prohlížeči, ve kterém pracujete.",
-    "reflexe_open": "Otevřít REFLEXE",
+    "reflexe_body": "Vyberte si otázky pro závěr hodiny či průběh semestru a upravte je pro své studenty. Poznámky se ukládají do prohlížeče, ve kterém pracujete.",
+    "reflexe_open": "Otevřít zpětnou vazbu",
     "portfolio_title": "Reflexe pedagogické praxe",
     "portfolio_body": "Vraťte se k náslechům a výstupům, doplňte sebereflexi nebo požádejte o zpětnou vazbu k vlastnímu portfoliu.",
-    "portfolio_open": "Otevřít reflexi praxe"
+    "portfolio_open": "Otevřít reflexi praxe",
+    "embed_open": "Vyzkoušet Adaptio v kabinetu",
+    "embed_close": "Zavřít ukázku",
+    "embed_title": "Ukázka Adaptia",
+    "embed_fallback": "Otevřít Adaptio v nové kartě"
   },
   "admin": {
     "settings": {
@@ -80,7 +84,38 @@
     "generate_map": "Generovat mapu kompetencí",
     "analyzing": "AI architekt analyzuje strukturu předmětu...",
     "map_legend": "Úroveň Bloomovy taxonomie",
-    "error_analysis": "Nepodařilo se analyzovat sylabus. Zkuste to prosím znovu."
+    "error_analysis": "Nepodařilo se analyzovat sylabus. Zkuste to prosím znovu.",
+    "eqf": {
+      "basic": "Základní všeobecné znalosti.",
+      "facts": "Základní faktické znalosti v oboru práce nebo studia.",
+      "principles": "Znalost faktů, zásad, postupů a obecných pojmů oboru.",
+      "theory": "Faktické a teoretické znalosti v širších souvislostech oboru.",
+      "specialised": "Ucelené odborné znalosti faktů a teorie v oboru.",
+      "advanced": "Pokročilé znalosti v oboru práce nebo studia.",
+      "frontier": "Vysoce specializované znalosti zahrnující nejnovější poznatky oboru.",
+      "research": "Znalosti na nejpokročilejší úrovni oboru."
+    },
+    "eqf_unknown": "Úroveň EQF není k dispozici.",
+    "competency": "Kompetence",
+    "bloom_level": "Bloomova taxonomie",
+    "close_details": "Zavřít podrobnosti",
+    "updating": "Vyhodnocuji…",
+    "update_progress": "Zaznamenat probraná témata",
+    "progress_help": "Porovnejte plán výuky se svými poznámkami z hodiny.",
+    "update_title": "Probraná témata",
+    "update_instructions": "Vložte poznámky z hodiny nebo výstup z rozboru nahrávky. AI označí probraná témata v mapě předmětu.",
+    "notes_example": "Např. Dnes jsme porovnali dvě úrovně Bloomovy taxonomie.",
+    "evaluate": "Vyhodnotit",
+    "bloom": {
+      "remember": "Zapamatovat si",
+      "understand": "Porozumět",
+      "apply": "Použít",
+      "analyze": "Analyzovat",
+      "evaluate": "Hodnotit",
+      "create": "Tvořit"
+    },
+    "covered": "Počet označených témat: {count}.",
+    "update_failed": "Probraná témata se nepodařilo aktualizovat."
   },
   "chat": {
     "select_communication_method": "Vyberte způsob komunikace",
@@ -101,7 +136,8 @@
     "typing": "píše...",
     "system_sender": "Systém:",
     "professor_sender": "Profesor:",
-    "error_send": "Nepodařilo se odeslat: "
+    "error_send": "Nepodařilo se odeslat: ",
+    "error_identity_missing": "Nepodařilo se ověřit přihlášený účet. Obnovte stránku a zkuste zprávu odeslat znovu."
   },
   "auth": {
     "institution_demo": "Vyzkoušet ukázkovou instituci ANTE Academy",
@@ -181,7 +217,9 @@
     "student_removed": "Student byl odebrán ze třídy.",
     "tab_grades": "Výsledky",
     "table_score": "Skóre",
-    "table_student": "Student"
+    "table_student": "Student",
+    "lesson_published": "Lekce byla zpřístupněna studentům.",
+    "lesson_unpublished": "Lekce byla přesunuta mezi naplánované."
   },
   "classes": {
     "copy_code_tooltip": "Kopírovat kód",
@@ -270,7 +308,12 @@
     "upload_error": "Chyba při nahrávání.",
     "upload_success_all": "Všechny soubory byly úspěšně nahrány.",
     "view": "Zobrazit",
-    "visible_tooltip": "Viditelné pro studenty"
+    "visible_tooltip": "Viditelné pro studenty",
+    "confirm_discard": "Chcete zahodit rozpracovaný obsah a začít znovu?",
+    "delete_confirm": "Opravdu chcete tuto položku smazat?",
+    "discard": "Zahodit změny",
+    "discard_restart": "Zahodit a začít znovu",
+    "error_loading": "Načtení se nezdařilo."
   },
   "content_types": {
     "audio": "Podcast",
@@ -517,7 +560,8 @@
       "topic_label": "Téma / Klíčové body",
       "untitled": "Bez názvu",
       "untitled_slide": "Bez názvu",
-      "visual_label": "Vizuální popis"
+      "visual_label": "Vizuální popis",
+      "generated_slide": "Vygenerovaný snímek"
     },
     "prompt_label": "Zadání pro AI",
     "quiz": {
@@ -573,7 +617,12 @@
       "preview_placeholder": "Zde se zobrazí náhled videa",
       "url_label": "YouTube URL",
       "url_placeholder": "https://www.youtube.com/watch?v=..."
-    }
+    },
+    "lessonTitlePlaceholder": "Zadejte název lekce",
+    "pdf_only": "Vyberte soubor ve formátu PDF.",
+    "subtitlePlaceholder": "Zadejte téma lekce",
+    "title": "Název lekce",
+    "topic": "Téma"
   },
   "generate_presentation_first": "Nejprve vygenerujte prezentaci.",
   "mission": {
@@ -593,21 +642,21 @@
     "roles_title": "Tým a Role",
     "milestones_title": "Milníky projektu",
     "save_launch": "Uložit a Spustit Misi",
-    "control_title": "Mission Control",
-    "architect_title": "Mission Architect",
-    "phase_active": "Active",
-    "phase_design": "Design Phase",
+    "control_title": "Řízení mise",
+    "architect_title": "Návrh mise",
+    "phase_active": "Aktivní",
+    "phase_design": "Příprava",
     "edit_plan": "Upravit plán",
     "cancel_edit": "Zrušit úpravy",
-    "graph_placeholder": "Zde se zobrazí Knowledge Graph po analýze",
+    "graph_placeholder": "Po analýze se zde zobrazí mapa znalostí.",
     "crisis_active": "PROBÍHÁ KRIZE",
     "crisis_resolve": "Vyřešit krizi",
     "crisis_consequence": "Důsledek",
     "crisis_task": "Úkol pro záchranu",
     "crisis_scenarios": "Krizové scénáře",
     "crisis_trigger": "Spustit krizi",
-    "observer_title": "AI Observer",
-    "observer_subtitle": "Real-time supervision",
+    "observer_title": "Rozbor výuky",
+    "observer_subtitle": "Zpětná vazba k nahrávce",
     "active_roles": "Aktivní Role",
     "project_phases": "Fáze Projektu",
     "dashboard": {
@@ -631,7 +680,8 @@
       "no_objective": "---"
     },
     "crisis_started_toast": "Krize spuštěna: {name}",
-    "crisis_resolved_toast": "Krize ukončena"
+    "crisis_resolved_toast": "Krize ukončena",
+    "chat_placeholder": "Napište zprávu k misi…"
   },
   "header": {
     "brand": "AI Sensei",
@@ -726,7 +776,8 @@
     "upload_preparing": "Připravuji...",
     "upload_success_all": "Všechny soubory byly úspěšně nahrány.",
     "upload_uploading": "Nahrávám...",
-    "visible_tooltip": "Viditelné pro studenty"
+    "visible_tooltip": "Viditelné pro studenty",
+    "magic_failed": "Obsah lekce se nepodařilo vygenerovat."
   },
   "whiteboard": {
     "title": "Interaktivní Tabule",
@@ -778,7 +829,7 @@
     "admin": "Administrace",
     "analytics": "Analytika",
     "architect": "Architekt",
-    "observer": "AI Observer",
+    "observer": "Rozbor výuky",
     "classes": "Moje třídy",
     "creative_studio": "Tvůrčí studio",
     "dashboard": "Nástěnka",
@@ -921,7 +972,8 @@
     "presentation_gen": "Vytvoř prezentaci pro lekci '{title}'.",
     "quiz_gen": "Vytvoř kvíz pro lekci '{title}'.",
     "test_gen": "Vytvoř test pro lekci '{title}'.",
-    "text_gen": "Vytvoř studijní text pro lekci '{title}' na téma {topic}."
+    "text_gen": "Vytvoř studijní text pro lekci '{title}' na téma {topic}.",
+    "flashcards_json_gen": "Připravte studijní kartičky v češtině k tématu „{title}“. Každá kartička má na přední straně otázku nebo pojem a na zadní straně stručnou odpověď nebo vysvětlení. Vraťte pouze JSON s polem cards. Každá položka obsahuje textová pole front a back."
   },
   "status": {
     "archived": "Archivováno",
@@ -1070,7 +1122,8 @@
     "next": "Další",
     "play": "Spustit",
     "previous": "Předchozí",
-    "typing": "píše..."
+    "typing": "píše...",
+    "leave_class_confirm": "Opravdu chcete opustit tuto třídu?"
   },
   "students_view": {
     "chat_tooltip": "Napsat zprávu",
@@ -1099,7 +1152,9 @@
     "scheduling": "Plánuji...",
     "subtitle": "Přetáhněte lekce do požadovaného dne.",
     "title": "Plán výuky (31 dní)",
-    "week": "Týden"
+    "week": "Týden",
+    "backlog": "Lekce bez termínu",
+    "unscheduled_success": "Lekce byla přesunuta mezi lekce bez termínu."
   },
   "wizard": {
     "title": "Průvodce vytvořením",
@@ -1118,7 +1173,7 @@
       }
     },
     "step_2": {
-      "title": "AI Architekt & Scaffolding",
+      "title": "Plán a mapa expedice",
       "standard_title": "Základní informace"
     },
     "step_3": {
@@ -1130,6 +1185,257 @@
       "back": "Zpět",
       "next": "Další",
       "save": "Uložit modul"
+    },
+    "project_settings": "Nastavení expedice",
+    "duration_minutes": "Délka v minutách",
+    "low": "Nízká",
+    "medium": "Střední",
+    "high": "Vysoká",
+    "review_standard": "Připravujete modul „{title}“.",
+    "review_expedition": "Připravujete expedici „{title}“ s mapou kompetencí.",
+    "review_draft": "Modul se uloží jako koncept. Obsah doplníte v editoru.",
+    "review_graph": "Expedice se uloží s vytvořenou mapou kompetencí."
+  },
+  "all_saved": "Vše uloženo",
+  "crisis": {
+    "alert_title": "Krizová situace",
+    "critical_detected": "V projektu nastala situace, kterou je potřeba vyřešit.",
+    "execute_recovery": "Odeslat řešení",
+    "potential_consequence": "Možný důsledek",
+    "recovery_protocol": "Úkol k vyřešení situace"
+  },
+  "guide_bot": {
+    "error_generic": "Průvodce nyní nemůže odpovědět. Zkuste to prosím později.",
+    "error_response": "Na tento dotaz se nepodařilo připravit odpověď.",
+    "no_tour": "Pro tuto obrazovku zatím není k dispozici komentovaná prohlídka.",
+    "placeholder": "Na co se chcete průvodce zeptat?",
+    "start_tour": "Spustit prohlídku",
+    "system_instruction": "Jste průvodce aplikací AI Sensei. Odpovídejte v češtině a uživateli vykejte. Vycházejte z poskytnutého popisu aplikace, role uživatele a aktuální obrazovky. Popište pouze postupy, které máte doložené v podkladech.",
+    "title": "Průvodce aplikací",
+    "welcome_ai": "S čím potřebujete v aplikaci pomoci?"
+  },
+  "microteaching": {
+    "alerts": {
+      "analysis_valid": "Kontrola formulace cíle je dokončena.",
+      "loading": "Načítání rozboru…",
+      "passive_verb_warning": "Zkontrolujte sloveso v cíli výuky."
+    },
+    "empty_desc": "Zaznamenejte cíl svého výstupu, posuďte průběh výuky a doplňte konkrétní příklady.",
+    "labels": {
+      "analyze_verb_btn": "Prověřit sloveso",
+      "comment_placeholder": "Doplňte příklad z výuky nebo doporučení pro příště.",
+      "goal_formulation": "Jaký výsledek učení má žák předvést?"
+    },
+    "new_evaluation": "Nový rozbor výstupu",
+    "start_btn": "Zahájit rozbor výstupu",
+    "subtitle": "U každého kritéria posuďte, do jaké míry se v průběhu výuky naplnilo.",
+    "title": "Rozbor pedagogického výstupu",
+    "sections": {
+      "goals": "Cíle výuky",
+      "flow": "Průběh hodiny",
+      "materials": "Pomůcky a materiály",
+      "personality": "Projev a komunikace vyučujícího"
+    },
+    "criteria": {
+      "active_verbs": "Cíl popisuje pozorovatelnou činnost žáka.",
+      "smart_goals": "Cíl výuky je konkrétní, dosažitelný a ověřitelný ve stanoveném čase.",
+      "structure_clear": "Jednotlivé části hodiny na sebe srozumitelně navazují.",
+      "intro_engaging": "Úvod zapojuje žáky do tématu.",
+      "methods_varied": "Vyučující střídá metody podle cíle a potřeb žáků.",
+      "student_interaction": "Žáci mají prostor reagovat, ptát se a spolupracovat.",
+      "tech_usage": "Vyučující používá techniku účelně.",
+      "materials_quality": "Výukové materiály jsou srozumitelné a podporují cíl hodiny.",
+      "voice_modulation": "Tempo, hlasitost a intonace podporují porozumění.",
+      "nonverbal": "Neverbální komunikace podporuje sdělení vyučujícího.",
+      "feedback_given": "Žáci dostávají konkrétní zpětnou vazbu ke své práci."
+    },
+    "status": {
+      "yes": "Ano",
+      "partial": "Částečně",
+      "no": "Ne",
+      "na": "Nelze posoudit"
     }
+  },
+  "observation": {
+    "btn": {
+      "admin": "Organizační činnost",
+      "student_activity": "Činnost žáků",
+      "teacher_activity": "Činnost vyučujícího",
+      "teacher_talk": "Výklad vyučujícího",
+      "student_work": "Práce žáků",
+      "discussion": "Diskuse",
+      "group_work": "Skupinová práce",
+      "administration": "Organizační činnost",
+      "other": "Jiná činnost"
+    },
+    "chart": {
+      "student": "Žáci",
+      "teacher": "Vyučující",
+      "title": "Podíl činností v hodině"
+    },
+    "new_btn": "Zahájit náslech",
+    "questions": {
+      "title": "Otázky k náslechu",
+      "goals": "Jaký byl cíl hodiny a jak se projevoval v úkolech pro žáky?",
+      "structure": "Jak na sebe jednotlivé části hodiny navazovaly?",
+      "methods": "Jaké výukové metody vyučující zvolil a jak na ně žáci reagovali?",
+      "teacher_activity": "Co vyučující konkrétně dělal pro podporu učení?",
+      "student_activity": "Kdy žáci pracovali samostatně a kdy spolupracovali?",
+      "materials": "Které pomůcky a materiály žáci využili?",
+      "assessment": "Jak vyučující ověřoval porozumění a poskytoval zpětnou vazbu?"
+    },
+    "save_btn": "Uložit záznam",
+    "status": {
+      "recording": "Náslech probíhá"
+    },
+    "timeline": {
+      "note_placeholder": "Připojte poznámku k této události.",
+      "title": "Časová osa hodiny"
+    },
+    "start_failed": "Náslech se nepodařilo zahájit.",
+    "detail_title": "Záznam náslechu"
+  },
+  "podcast": {
+    "error_loading": "Podcast se nepodařilo načíst.",
+    "loading": "Načítání podcastu…",
+    "not_ready": "Podcast zatím není připravený",
+    "not_ready_desc": "Jakmile vyučující doplní nahrávku nebo přepis, najdete je zde.",
+    "playing_not_available": "Nahrávka není k dispozici",
+    "professional_audio": "Zvuková nahrávka",
+    "read_transcript": "Obsah podcastu si můžete přečíst v přepisu."
+  },
+  "portfolio": {
+    "dashboard": {
+      "records_count": "Podle uložených záznamů",
+      "teaching_hours": "Čas činnosti vyučujícího",
+      "teaching_hours_desc": "Součet času z časových os náslechů v hodinách.",
+      "total_observations": "Absolvované náslechy"
+    },
+    "export_btn": "Stáhnout portfolio (PDF)",
+    "export_title": "Portfolio pedagogické praxe",
+    "generated_on": "Datum vytvoření",
+    "reflection": {
+      "placeholder": "Popište jednu situaci z praxe, co jste se při ní naučili a co příště vyzkoušíte.",
+      "title": "Závěrečná sebereflexe"
+    },
+    "subtitle": "Projděte své záznamy z praxe a doplňte, v čem jste se posunuli.",
+    "swot": {
+      "opportunities": "Příležitosti",
+      "opportunities_ph": "Jaké možnosti rozvoje můžete využít?",
+      "strengths": "Silné stránky",
+      "strengths_ph": "Co se vám při výuce osvědčilo?",
+      "threats": "Rizika",
+      "threats_ph": "Co může ztížit váš další rozvoj?",
+      "title": "SWOT analýza praxe",
+      "weaknesses": "Slabé stránky",
+      "weaknesses_ph": "Co vám zatím dělá potíže?"
+    },
+    "title": "Reflexe a portfolio",
+    "load_failed": "Portfolio se nepodařilo načíst.",
+    "save_failed": "Změny se nepodařilo uložit.",
+    "retry_load": "Zkusit znovu načíst",
+    "retry_save": "Znovu uložit",
+    "sign_in_required": "Pro otevření portfolia se přihlaste.",
+    "feedback_failed": "Zpětnou vazbu se nepodařilo získat. Zkuste to znovu.",
+    "feedback_example": "Ukázková zpětná vazba"
+  },
+  "research": {
+    "actions": "Zprávy a exporty",
+    "avg_response": "průměrná doba vyřešení krizové situace",
+    "class_resilience": "Řešení krizových situací ve třídě",
+    "engine_desc": "Pro vybranou třídu můžete vytvořit zprávu o průběhu učení a exportovat její výsledky.",
+    "engine_title": "Výuková analytika třídy",
+    "export_csv": "Stáhnout CSV",
+    "export_json": "Stáhnout JSON",
+    "generate_report": "Vytvořit zprávu",
+    "last_generated": "Naposledy vytvořeno",
+    "select_class_label": "Třída",
+    "select_class_placeholder": "Vyberte třídu",
+    "select_class_prompt": "Chcete-li zobrazit přehled, vyberte třídu a vytvořte zprávu.",
+    "overview": "Přehled výuky",
+    "overview_desc": "Aktivita studentů, výsledky a přehled jednotlivých tříd.",
+    "global_activity": "Aktivita za posledních 14 dní",
+    "grade_distribution": "Rozložení známek",
+    "topic_failure": "Míra neúspěšnosti podle témat",
+    "report_empty": "Zpráva zatím není k dispozici.",
+    "reach": "Celkový dosah",
+    "engagement": "Zapojení studentů",
+    "mastery": "Úroveň znalostí",
+    "submissions": "Odevzdané práce",
+    "interactions": "Interakce",
+    "student_count": "Počet studentů",
+    "failure_rate": "Míra neúspěšnosti (%)",
+    "load_failed": "Přehled se nepodařilo načíst.",
+    "report_ready": "Zpráva je připravená.",
+    "export_ready": "Export byl stažen.",
+    "report_failed": "Zprávu se nepodařilo vytvořit.",
+    "export_failed": "Data se nepodařilo stáhnout."
+  },
+  "roles": {
+    "select_btn": "Vybrat tuto roli",
+    "selection_desc": "Prohlédněte si úkoly jednotlivých rolí a vyberte si svou roli v projektu.",
+    "selection_title": "Vaše role v projektu"
+  },
+  "project_editor": {
+    "topic_required": "Zadejte téma nebo cíl projektu.",
+    "generated": "Návrh projektu je připravený.",
+    "generation_failed": "Návrh projektu se nepodařilo vytvořit. Zkuste to znovu.",
+    "confirm_crisis": "Chcete do projektu vložit krizovou situaci? Změna se projeví všem studentům, kteří na něm pracují.",
+    "crisis_started": "Krizová situace byla zahájena.",
+    "crisis_failed": "Krizovou situaci se nepodařilo zahájit.",
+    "title_required": "Zadejte název projektu.",
+    "saved": "Projekt byl uložen.",
+    "created": "Projekt byl vytvořen.",
+    "save_failed": "Projekt se nepodařilo uložit.",
+    "title": "Plán projektové výuky",
+    "description": "Připravte role studentů, etapy projektu a úkoly pro každou roli.",
+    "start_crisis": "Zahájit krizovou situaci",
+    "save": "Uložit projekt",
+    "settings": "Nastavení projektu",
+    "topic": "Téma nebo cíl projektu",
+    "topic_example": "Např. Návrh udržitelné městské čtvrti",
+    "generating": "Připravuji návrh projektu…",
+    "generate": "Vytvořit návrh projektu",
+    "roles": "Role studentů",
+    "role_description": "Popis role",
+    "skills": "Dovednosti",
+    "timeline": "Etapy projektu",
+    "tasks": "Úkoly podle rolí",
+    "duration": "Délka projektu",
+    "complexity": "Náročnost",
+    "week_1": "1 týden",
+    "week_2": "2 týdny",
+    "week_4": "4 týdny",
+    "week_8": "8 týdnů",
+    "semester": "1 semestr",
+    "beginner": "Základní",
+    "intermediate": "Střední",
+    "advanced": "Pokročilá"
+  },
+  "observer": {
+    "title": "Rozbor nahrávky výuky",
+    "description": "Nahrajte až tři minuty výuky. Po skončení nahrávání získáte rozbor a doporučení.",
+    "processing": "Analyzuji nahrávku…",
+    "talk_ratio": "Podíl času, kdy mluví učitel a studenti",
+    "tone": "Emoční ladění",
+    "methods": "Výukové metody",
+    "suggestions": "Doporučení AI",
+    "mic_error": "Mikrofon není dostupný. Zkontrolujte oprávnění prohlížeče.",
+    "analysis_failed": "Nahrávku se nepodařilo vyhodnotit.",
+    "recording": "Probíhá nahrávání",
+    "ready": "Připraveno k nahrávání",
+    "stop": "Ukončit nahrávání",
+    "start": "Spustit nahrávání",
+    "teacher": "Učitel",
+    "students": "Studenti"
+  },
+  "teaching_practice": {
+    "title": "Pedagogická praxe",
+    "description": "Zaznamenejte náslech, rozeberte vlastní výuku a zpracujte reflexi do portfolia.",
+    "tab_label": "Části pedagogické praxe",
+    "observations_tab": "Náslechy (hospitace)",
+    "teaching_tab": "Výstupy (rozbor)",
+    "portfolio_tab": "Reflexe (portfolio)",
+    "unsaved": "Neuložené změny"
   }
 }

@@ -34,7 +34,7 @@ export const Localized = (superClass) => class extends superClass {
         }
     }
 
-    t(key) {
-        return translationService.t(key);
+    t(key, paramsOrFallback) {
+        return translationService.t(key, paramsOrFallback);
     }
 };
