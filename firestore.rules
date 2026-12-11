@@ -7,15 +7,21 @@ service cloud.firestore {
       return request.auth != null;
     }
     function isProfessor() {
-      // Skontroluje či je email admina ALEBO či má custom claim 'role' nastavený na 'professor'
-      // ALEBO či má v databáze rolu 'professor' (Fallback pre chýbajúce claims)
-      return isSignedIn() && (
-        (request.auth.token.get('email', '') == 'profesor@profesor.cz') ||
-        (request.auth.token.get('role', '') == 'professor') ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'professor')
+      return isSignedIn() && request.auth.token.get('role', '') == 'professor';
+    }
+
+    function validNewOwnProfile() {
+      return request.resource.data.get('role', 'student') == 'student'
+        && request.resource.data.get('memberOfGroups', []) == []
+        && !request.resource.data.keys().hasAny(['institutionId', 'institutionIds', 'permissions', 'admin']);
+    }
+
+    function keepsAuthorizationFields() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(
+        ['role', 'memberOfGroups', 'institutionId', 'institutionIds', 'permissions', 'admin']
       );
     }
-    
+
     function isStudentRole() {
       return isSignedIn() && request.auth.token.role == 'student';
     }
@@ -41,10 +47,9 @@ service cloud.firestore {
       allow list: if isProfessor();
       // 1. Povol 'get' pre vlastníka (aby si mohol načítať profil)
       allow get: if isOwner(userId);
-      // 2. Explicitne povoľ 'create' a 'update' pre vlastníka (Self-Provisioning).
-      allow create, update: if isOwner(userId);
-      // 3. Ponechaj 'update' aj pre profesora (administratívne zásahy).
-      allow update: if isProfessor();
+      // Membership and privilege changes must be performed by an authorized backend.
+      allow create: if isOwner(userId) && validNewOwnProfile();
+      allow update: if (isOwner(userId) || isProfessor()) && keepsAuthorizationFields();
       // 4. Ponechaj 'delete' prísne (len starý admin).
       allow delete: if isProfessor();
     }
