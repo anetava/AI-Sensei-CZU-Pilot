@@ -173,6 +173,11 @@ export class LoginView extends Localized(LitElement) {
                         </div>
                     </button>
                 </div>
+                <p class="mt-8 text-center">
+                    <a href="/institution/" class="text-sm font-semibold text-indigo-700 hover:underline">
+                        ${this.t('auth.institution_demo')}
+                    </a>
+                </p>
             </div>
         `;
     }

@@ -4,8 +4,10 @@
   "description": "",
   "main": "seed_database.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "build:css": "tailwindcss -i ./public/input.css -o ./public/styles.css"
+    "test": "node --test tests/*.test.mjs",
+    "build:css": "tailwindcss -i ./public/input.css -o ./public/styles.css",
+    "build:institution-stage": "node tools/build-institution-stage.mjs",
+    "test:institution": "npm run build:institution-stage && firebase emulators:exec --config firebase.institutions.json --project demo-ante-institution --only auth,firestore \"node --test tests/institution-rules.emulator.mjs tests/institution-workspace.emulator.mjs tests/institution-journey.emulator.mjs\""
   },
   "keywords": [],
   "author": "",
@@ -21,6 +23,7 @@
     "@types/node": "^24.10.1",
     "@types/uuid": "^10.0.0",
     "autoprefixer": "^10.4.22",
+    "esbuild": "0.25.12",
     "playwright": "^1.57.0",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.18",

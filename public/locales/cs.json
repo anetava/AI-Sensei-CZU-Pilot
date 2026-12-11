@@ -82,6 +82,7 @@
     "error_send": "Nepodařilo se odeslat: "
   },
   "auth": {
+    "institution_demo": "Vyzkoušet ukázkovou instituci ANTE Academy",
     "back_to_roles": "Zpět na výběr role",
     "branding_desc": "AI Sensei je inteligentní platforma spojující učitele a studenty. Vytvářejte interaktivní lekce, sledujte pokrok a využijte sílu AI.",
     "branding_title_1": "Budoucnost",

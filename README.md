@@ -2,6 +2,10 @@
 
 AI Sensei is a comprehensive educational platform that leverages AI to support professors and engage students.
 
+## ANTE Academy – institucionální verze
+
+Vývojová větev `ante-institution-v2` rozšiřuje AI Sensei o výukové prostředí s odděleným členstvím, správou tříd a adaptivní lekcí. [Ukázka pro Linharta](docs/ANTE_INSTITUTION_PREVIEW.md) používá syntetické role v jednom prohlížeči. [Ověření přihlášené instituce](docs/ANTE_AUTHENTICATED_STAGE.md) pokrývá oddělenou konfiguraci Firebase, založení tříd a end-to-end testy. [Pravidla přístupu](docs/institutions.md) popisují rozsah dat jednotlivých rolí.
+
 ## Active Modules
 
 *   **Architect:** Intelligent Knowledge Graph and competency mapping from syllabi.

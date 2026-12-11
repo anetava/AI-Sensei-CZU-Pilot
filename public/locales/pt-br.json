@@ -49,6 +49,7 @@
     "title": "AI Sensei"
   },
   "auth": {
+    "institution_demo": "Experimentar a instituição de demonstração ANTE Academy",
     "back_to_roles": "Voltar",
     "branding_desc": "Plataforma inteligente conectando professores e alunos.",
     "branding_title_1": "O Futuro",
