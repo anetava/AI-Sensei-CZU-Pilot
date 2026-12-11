@@ -1,3 +1,4 @@
+import {showLessonDiagram} from '../../../utils/lesson-diagram.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { Localized } from '../../../utils/localization-mixin.js';
 import { sanitizeMermaidCode } from './utils-parsing.mjs';
@@ -63,27 +64,37 @@ export class EditorViewMindmap extends Localized(LitElement) {
         const container = this.renderRoot.querySelector('#mermaid-preview');
         if (!container) return;
 
-        // Observability: Log the exact string being rendered
-        console.log("Mermaid Rendering Code:", this._mermaidCode);
-
-        if (!this._mermaidCode) {
-            container.innerHTML = '';
-            return;
-        }
-
+        const source=this._mermaidCode;
+        if(!source){container.replaceChildren();return;}
+        this._renderError=null;
         try {
-            this._renderError = null;
-            container.innerHTML = '<div class="mermaid">' + this._mermaidCode + '</div>';
-
-            if (window.mermaid) {
-                await window.mermaid.run({
-                    nodes: container.querySelectorAll('.mermaid')
-                });
-            }
-        } catch (e) {
-            console.error("Mermaid Render Error Detail:", e);
-            this._renderError = `${this.t('editor.mindmap.error_syntax')}: ${e.message}`;
+            await showLessonDiagram(container,source);
+        } catch {
+            if(this._mermaidCode===source)this._renderError=this.t('editor.mindmap.error_syntax');
         }
+    }
+
+    _addConnection(event) {
+        event.preventDefault();
+        const form=event.currentTarget, values=new FormData(form);
+        const source=this._mermaidCode.trim();
+        if(source && !/^(?:graph|flowchart)\s+(?:TD|TB|LR|BT|RL)\b/i.test(source)) return;
+        function node(key) {
+            const name=String(values.get(key)||'').trim().normalize('NFC');
+            if(!name)return '';
+            const id=Array.from(new TextEncoder().encode(name),byte=>byte.toString(16).padStart(2,'0')).join('');
+            const label=name.replace(/[^\p{L}\p{N} .,-]/gu,c=>'#'+c.codePointAt(0)+';');
+            return 'concept'+id+'["'+label+'"]';
+        }
+        const from=node('from'),to=node('to');
+        if(!from || !to)return;
+        const line='    '+from+' --> '+to;
+        if(!source.split('\n').some(row=>row.trim()===line.trim())) {
+            this._mermaidCode=(source || 'flowchart TD')+'\n'+line;
+            this.save();
+            this.updateComplete.then(()=>this._renderDiagram());
+        }
+        form.reset();
     }
 
     save() {
@@ -215,6 +226,12 @@ export class EditorViewMindmap extends Localized(LitElement) {
                             <p class="text-slate-500 text-sm">${this.t('editor.mindmap.subtitle')}</p>
                         </div>
 
+                        ${isEmpty || /^(?:graph|flowchart)\s+(?:TD|TB|LR|BT|RL)\b/i.test(this._mermaidCode.trim()) ? html`
+                            <form @submit=${this._addConnection} class="rounded-xl border bg-white p-4 space-y-3">
+                                <label class="block">${this.t('editor.mindmap.first_concept')}<input class="block w-full border rounded-lg p-2" required name="from" maxlength="80"></label>
+                                <label class="block">${this.t('editor.mindmap.next_concept')}<input class="block w-full border rounded-lg p-2" required name="to" maxlength="80"></label>
+                                <button class="px-4 py-2 bg-indigo-600 text-white rounded-lg">${this.t('editor.mindmap.connect')}</button>
+                            </form>` : ''}
                         ${isEmpty ? html`
                             <!-- Magic / Empty State -->
                             <div class="space-y-6">
@@ -245,7 +262,7 @@ export class EditorViewMindmap extends Localized(LitElement) {
                             <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden h-[600px] flex flex-col md:flex-row" data-tour="mindmap-split-view">
 
                                 <!-- Left: Mermaid Code Editor -->
-                                <div class="w-full md:w-1/2 flex flex-col border-b md:border-b-0 md:border-r border-slate-200 bg-slate-50" data-tour="mindmap-code-editor">
+                                <details class="p-3 bg-slate-50" data-tour="mindmap-code-editor"><summary class="font-semibold">${this.t('editor.mindmap.advanced')}</summary>
                                     <div class="p-3 border-b border-slate-200 bg-white flex justify-between items-center">
                                         <span class="text-xs font-bold uppercase text-slate-500 tracking-wider">${this.t('editor.mindmap.syntax_header')}</span>
                                         <a href="https://mermaid.js.org/intro/" target="_blank" class="text-xs text-indigo-600 hover:underline">${this.t('editor.mindmap.docs')}</a>
@@ -259,10 +276,10 @@ export class EditorViewMindmap extends Localized(LitElement) {
                                             spellcheck="false"
                                         ></textarea>
                                     </div>
-                                </div>
+                                </details>
 
                                 <!-- Right: Live Preview -->
-                                <div class="w-full md:w-1/2 bg-white flex flex-col relative" data-tour="mindmap-preview">
+                                <div class="w-full flex-1 bg-white flex flex-col relative" data-tour="mindmap-preview">
                                     <div class="p-3 border-b border-slate-200 flex justify-between items-center bg-white z-10">
                                         <span class="text-xs font-bold uppercase text-slate-500 tracking-wider">${this.t('editor.mindmap.preview_header')}</span>
                                         ${this._renderError ? html`

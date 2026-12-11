@@ -134,6 +134,35 @@ test(
         await expect(lesson.getByRole('heading', { name: 'Závěr' })).toBeVisible();
         await lesson.getByRole('button', { name: /Komiks/ }).click();
         await expect(lesson.getByText('Druhý díl zapadá do prvního.')).toBeVisible();
+        async function chooseTool(name) {
+            await editor.locator('professor-header-editor button').first().click();
+            await editor.getByRole('button', { name }).click();
+        }
+        await chooseTool(/Video lekce/);
+        await editor.locator('[data-tour=video-url-input]').fill('https://www.youtube.com/shorts/abcdefghijk');
+        await expect(editor.locator('iframe')).toHaveAttribute('src', 'https://www.youtube.com/embed/abcdefghijk');
+        await lesson.getByRole('button', { name: /Studovna/ }).click();
+        await expect(lesson.locator('iframe')).toHaveAttribute('src', 'https://www.youtube.com/embed/abcdefghijk');
+        await chooseTool(/Myšlenková mapa/);
+        const mapEditor = editor.locator('editor-view-mindmap');
+        await mapEditor.getByLabel('Výchozí pojem').fill('Kontrola');
+        await mapEditor.getByLabel('Navazující pojem').fill('Porovnání');
+        await mapEditor.getByRole('button', { name: 'Propojit pojmy' }).click();
+        await expect(mapEditor.locator('#mermaid-preview svg')).toContainText('Porovnání');
+        await lesson.getByRole('button', { name: /Myšlenková mapa/ }).click();
+        await expect(lesson.locator('mindmap-component svg')).toContainText('Porovnání');
+        await chooseTool(/Tabule/);
+        const board = editor.locator('magic-board-view');
+        await board.getByTitle('Obdélník').click();
+        await lesson.getByRole('button', { name: /Tabule/ }).click();
+        const learnerBoard = lesson.locator('magic-board-view');
+        await expect
+            .poll(() => learnerBoard.evaluate((b) => b.canvas?.getObjects().map((o) => o.type)))
+            .toEqual(['rect']);
+        await expect(learnerBoard.getByTitle('Obdélník')).toHaveCount(0);
+        await s.reload();
+        await lesson.getByRole('button', { name: /Tabule/ }).click();
+        await expect.poll(() => learnerBoard.evaluate((b) => b.canvas?.getObjects().length)).toBe(1);
         assert.deepEqual(errors, []);
     },
 );

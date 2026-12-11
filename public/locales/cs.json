@@ -533,6 +533,10 @@
     "label_subtitle_tip": "Tip: Krátký popis tématu pomůže AI lépe zacílit obsah.",
     "label_title": "Název lekce",
     "mindmap": {
+      "first_concept": "Výchozí pojem",
+      "next_concept": "Navazující pojem",
+      "connect": "Propojit pojmy",
+      "advanced": "Upravit zápis diagramu",
       "ai_description": "Nechte AI vytvořit základní strukturu mapy z vašich podkladů.",
       "ai_placeholder": "Např. 'Vytvoř mapu, která vysvětluje koloběh vody v přírodě...'",
       "ai_title": "Vygenerovat Mapu",

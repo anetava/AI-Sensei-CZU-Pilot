@@ -1,3 +1,4 @@
+import {showLessonDiagram} from '../../utils/lesson-diagram.js';
 import { LitElement, html, css } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 
 export class MindmapComponent extends LitElement {
@@ -22,17 +23,11 @@ export class MindmapComponent extends LitElement {
         const container = this.renderRoot.querySelector('.mermaid-viewer');
         if (!container) return;
 
-        container.innerHTML = `<div class="mermaid">${this.code}</div>`;
-
+        const source=this.code;
         try {
-            if (window.mermaid) {
-                await window.mermaid.run({
-                    nodes: container.querySelectorAll('.mermaid')
-                });
-            }
-        } catch (e) {
-            console.error("Mermaid render error:", e);
-            container.innerHTML = `<div class="text-red-500 p-4">Chyba zobrazení diagramu.</div>`;
+            await showLessonDiagram(container,source);
+        } catch {
+            if(this.code===source)container.textContent='Mapu se nepodařilo zobrazit. Požádejte učitele o kontrolu.';
         }
     }
 

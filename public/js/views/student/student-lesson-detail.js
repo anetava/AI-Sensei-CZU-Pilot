@@ -1,4 +1,4 @@
-import {podcastTranscript,readablePost,studyText} from '../../utils/lesson-materials.mjs';
+import {podcastTranscript,readablePost,studyText,youtubeVideoId} from '../../utils/lesson-materials.mjs';
 import './student-method-scenario.js';
 import {approvedScenario} from '../../pedagogy/method-engine.mjs';
 import {methodText} from '../../pedagogy/method-ui.js';
@@ -706,9 +706,8 @@ export class StudentLessonDetail extends LitElement {
                         </h3>
                         <div class="aspect-video w-full rounded-2xl overflow-hidden bg-black shadow-lg">
                             ${(() => {
-                                const videoIdMatch = this.lessonData.youtube_link.match(/(?:v=|\/embed\/|\.be\/)([\w-]{11})/);
-                                return videoIdMatch && videoIdMatch[1]
-                                    ? html`<iframe class="w-full h-full" src="https://www.youtube.com/embed/${videoIdMatch[1]}" frameborder="0" allowfullscreen></iframe>`
+                                const id=youtubeVideoId(this.lessonData.youtube_link);
+                                return id ? html`<iframe class="w-full h-full" title="Video" src="https://www.youtube.com/embed/${id}" frameborder="0" allowfullscreen></iframe>`
                                     : html`<div class="flex items-center justify-center h-full text-white">${translationService.t('student.tabs.invalid_video')}</div>`;
                             })()}
                         </div>

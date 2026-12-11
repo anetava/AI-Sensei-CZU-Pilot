@@ -61,3 +61,21 @@ export function studyText(raw) {
     const body = value.text_content ?? value.text ?? value.body ?? value.content;
     return typeof body === 'string' ? body : '';
 }
+
+export function youtubeVideoId(value) {
+    try {
+        const url = new URL(value);
+        if (!['https:', 'http:'].includes(url.protocol)) return null;
+        const host = url.hostname.toLowerCase(),
+            parts = url.pathname.split('/').filter(Boolean);
+        let id;
+        if (host === 'youtu.be') id = parts[0];
+        else if (['www.youtube.com', 'youtube.com', 'm.youtube.com', 'www.youtube-nocookie.com'].includes(host)) {
+            if (parts[0] === 'watch') id = url.searchParams.get('v');
+            if (['shorts', 'embed', 'live', 'v'].includes(parts[0])) id = parts[1];
+        }
+        return typeof id === 'string' && /^[\w-]{11}$/.test(id) ? id : null;
+    } catch {
+        return null;
+    }
+}

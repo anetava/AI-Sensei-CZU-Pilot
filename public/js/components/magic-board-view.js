@@ -1,8 +1,8 @@
 import { LitElement, html, css } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { Localized } from '../utils/localization-mixin.js';
-import { db, functions } from '../firebase-init.js';
+import { auth, db, functions } from '../firebase-init.js';
 import { showToast } from '../utils/utils.js';
-import { doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { doc, onSnapshot, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 
 export class MagicBoardView extends Localized(LitElement) {
@@ -11,7 +11,9 @@ export class MagicBoardView extends Localized(LitElement) {
         readOnly: { type: Boolean },
         _isGenerating: { state: true },
         _isSaving: { state: true },
-        _activeTool: { state: true }
+        _activeTool: { state: true },
+        _error: { state: true },
+        _ready: { state: true }
     };
 
     constructor() {
@@ -34,6 +36,8 @@ export class MagicBoardView extends Localized(LitElement) {
         super.disconnectedCallback();
         if (this._unsubscribe) this._unsubscribe();
         if (this._resizeObserver) this._resizeObserver.disconnect();
+        this._flushBoard(this._board);
+        this._board = null;
         if (this.canvas) {
             this.canvas.dispose();
         }
@@ -69,7 +73,7 @@ export class MagicBoardView extends Localized(LitElement) {
         this.canvas.on('path:created', () => this._debouncedSave()); // For drawing mode
 
         this._updateCanvasState();
-        if (this.lessonId) this._setupRealtimeSync();
+
     }
 
     _handleResize() {
@@ -99,46 +103,63 @@ export class MagicBoardView extends Localized(LitElement) {
 
     _setupRealtimeSync() {
         if (this._unsubscribe) this._unsubscribe();
-        if (!this.lessonId) return;
-
-        const docRef = doc(db, `lessons/${this.lessonId}/features/whiteboard`);
-        this._unsubscribe = onSnapshot(docRef, (snap) => {
-            if (snap.exists() && !this._isSaving) { // Avoid overwriting while saving
-                const data = snap.data();
-                if (data.canvasData) {
-                    this.canvas.loadFromJSON(data.canvasData, () => {
-                        this.canvas.renderAll();
-                        this._updateCanvasState(); // Re-apply read-only logic
-                    });
-                }
-            }
-        });
+        this._flushBoard(this._board);
+        this._error = ''; this._ready=false; this._isSaving=false;
+        if (!this.lessonId || !this.canvas) return;
+        const board = this._board = {ref:doc(db,'lessons',this.lessonId,'features','whiteboard'),
+            uid:auth.currentUser?.uid, revision:0, pending:null, writing:false, loading:true};
+        this.canvas.clear();
+        this._unsubscribe = onSnapshot(board.ref,snap=>{
+            if(this._board!==board || board.writing || board.pending) return;
+            const data=snap.data();
+            if(this._ready && board.revision===(data?.revision||0)) return;
+            board.revision=data?.revision||0;
+            board.loading=true;
+            this.canvas.loadFromJSON(data?.canvasData || {objects:[]},()=>{
+                if(this._board!==board)return;
+                board.loading=false;this._ready=true;
+                this.canvas.renderAll();this._updateCanvasState();
+            });
+        },()=>{if(this._board===board){this._ready=false;this._error='Tabuli se nepodařilo načíst.';}});
     }
 
-    async _debouncedSave() {
-        if (this.readOnly || !this.lessonId) return;
+    _debouncedSave() {
+        const board=this._board;
+        if (!this._ready || this.readOnly || !board || board.loading || !this.canvas) return;
+        // Freeze both the drawing and its destination before the user changes lessons.
+        board.pending=this.canvas.toJSON();
+        this._isSaving=true;
+        clearTimeout(board.timer);
+        board.timer=setTimeout(()=>this._flushBoard(board),450);
+    }
 
-        if (this._saveTimeout) clearTimeout(this._saveTimeout);
-        this._isSaving = true;
-
-        this._saveTimeout = setTimeout(async () => {
-            try {
-                const json = this.canvas.toJSON();
-                await setDoc(doc(db, `lessons/${this.lessonId}/features/whiteboard`), {
-                    canvasData: json,
-                    updatedAt: new Date().toISOString()
-                });
-                this._isSaving = false;
-                this.requestUpdate();
-            } catch (e) {
-                console.error("Error saving whiteboard:", e);
-                this._isSaving = false;
-            }
-        }, 1000);
+    async _flushBoard(board) {
+        if(!board || board.writing || !board.pending || auth.currentUser?.uid!==board.uid)return;
+        clearTimeout(board.timer);
+        const drawing=board.pending, revision=board.revision;
+        board.pending=null; board.writing=true;
+        let saved=false;
+        try {
+            await runTransaction(db,async tx=>{
+                const current=(await tx.get(board.ref)).data();
+                if((current?.revision || 0)!==revision)throw Error('conflict');
+                tx.set(board.ref,{ownerId:board.uid,canvasData:drawing,revision:revision+1,updatedAt:serverTimestamp()});
+            });
+            saved=true;board.revision=revision+1;
+            if(this._board===board)this._error='';
+        } catch (error) {
+            board.pending=board.pending || drawing;
+            if(this._board===board)this._error=error.message==='conflict'?
+                'Tabuli mezitím změnil jiný učitel. Otevřete poslední uloženou verzi.':'Tabuli se nepodařilo uložit.';
+        } finally {
+            board.writing=false;
+            if(this._board===board)this._isSaving=false;
+        }
+        if(saved && board.pending) this._flushBoard(board);
     }
 
     _setTool(tool) {
-        if (this.readOnly) return;
+        if (this.readOnly || !this._ready) return;
         this._activeTool = tool;
 
         this.canvas.isDrawingMode = false;
@@ -182,16 +203,19 @@ export class MagicBoardView extends Localized(LitElement) {
     async _handleMagicGen() {
         const input = this.querySelector('#magic-input');
         const prompt = input.value;
-        if (!prompt) return;
+        const board=this._board;
+        if (!prompt || this.readOnly || !this._ready || this._isGenerating || !functions?.app) return;
 
         this._isGenerating = true;
         try {
             const generateDiagram = httpsCallable(functions, 'generateDiagramElement');
             const result = await generateDiagram({ prompt });
 
+            if (this._board!==board || !this.isConnected) return;
             if (result.data && result.data.objects) {
                 // Load objects and add them to canvas
                 fabric.util.enlivenObjects(result.data.objects, (objects) => {
+                    if (this._board!==board || !this.isConnected) return;
                     objects.forEach((o) => {
                         this.canvas.add(o);
                     });
@@ -290,25 +314,28 @@ export class MagicBoardView extends Localized(LitElement) {
                 }
             </style>
             <div class="relative w-full h-full bg-slate-50 rounded-xl overflow-hidden shadow-inner border border-slate-200" data-editor-type="magic-board">
+                ${this._error ? html`<p role="alert" class="bg-white p-2">${this._error}
+                    ${!this.readOnly && this._board?.pending ? html`<button @click=${()=>this._flushBoard(this._board)}>Zkusit uložit znovu</button>` : ''}
+                    <button @click=${()=>{if(!this._board?.pending || confirm('Zahodit místní změny a načíst uloženou tabuli?')){if(this._board)this._board.pending=null;this._setupRealtimeSync();}}}>Načíst uloženou verzi</button></p>` : ''}
                 ${!this.readOnly ? html`
                     <div class="toolbar" data-tour="magic-board-toolbar">
-                        <button class="${this._activeTool === 'select' ? 'active' : ''}" @click=${() => this._setTool('select')} title="Select">👆</button>
-                        <button class="${this._activeTool === 'pencil' ? 'active' : ''}" @click=${() => this._setTool('pencil')} title="${this.t('whiteboard.toolbar.pencil')}">✏️</button>
-                        <button @click=${() => this._setTool('rectangle')} title="${this.t('whiteboard.toolbar.rectangle')}">⬜</button>
-                        <button @click=${() => this._setTool('circle')} title="${this.t('whiteboard.toolbar.circle')}">⭕</button>
-                        <button @click=${() => this._setTool('text')} title="${this.t('whiteboard.toolbar.text')}">T</button>
+                        <button ?disabled=${!this._ready} class="${this._activeTool === 'select' ? 'active' : ''}" @click=${() => this._setTool('select')} title="Vybrat objekt">👆</button>
+                        <button ?disabled=${!this._ready} class="${this._activeTool === 'pencil' ? 'active' : ''}" @click=${() => this._setTool('pencil')} title="${this.t('whiteboard.toolbar.pencil')}">✏️</button>
+                        <button ?disabled=${!this._ready} @click=${() => this._setTool('rectangle')} title="${this.t('whiteboard.toolbar.rectangle')}">⬜</button>
+                        <button ?disabled=${!this._ready} @click=${() => this._setTool('circle')} title="${this.t('whiteboard.toolbar.circle')}">⭕</button>
+                        <button ?disabled=${!this._ready} @click=${() => this._setTool('text')} title="${this.t('whiteboard.toolbar.text')}">T</button>
                         <div class="w-px bg-slate-200 mx-1"></div>
                         <button @click=${this._clearCanvas} title="${this.t('whiteboard.toolbar.clear')}" class="text-red-500 hover:bg-red-50">🗑️</button>
                         ${this._isSaving ? html`<span class="text-xs text-slate-400 self-center px-2">${this.t('common.saving')}</span>` : ''}
                     </div>
 
-                    <div class="ai-panel" data-tour="magic-board-ai-panel">
+                    ${functions?.app ? html`<div class="ai-panel" data-tour="magic-board-ai-panel">
                         <input id="magic-input" type="text" placeholder="${this.t('whiteboard.ai_prompt_placeholder')}" @keydown=${(e) => e.key === 'Enter' && this._handleMagicGen()}>
                         <button @click=${this._handleMagicGen} class="bg-gradient-to-r from-indigo-500 to-purple-500 text-white border-none font-bold flex items-center gap-2">
                             ${this._isGenerating ? html`<div class="spinner w-4 h-4 border-2 border-white border-t-transparent rounded-full"></div>` : '✨'}
                             ${this.t('whiteboard.magic_btn')}
                         </button>
-                    </div>
+                    </div>` : ''}
                 ` : ''}
 
                 <div data-tour="magic-board-canvas" class="canvas-container">

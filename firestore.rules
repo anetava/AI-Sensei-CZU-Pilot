@@ -196,6 +196,18 @@ service cloud.firestore {
         && keepsScenarioOwner();
       allow delete: if isOwner(resource.data.ownerId);
 
+      match /features/whiteboard {
+        function lesson() { return get(/databases/$(database)/documents/lessons/$(lessonId)).data; }
+        allow get: if (isProfessor() && isOwner(lesson().ownerId) && (resource == null || resource.data.get('ownerId',lesson().ownerId) == lesson().ownerId))
+          || (lesson().isPublished == true && inAssignedClass(lesson()) && (resource == null || resource.data.get('ownerId',null) == lesson().ownerId));
+        allow create, update: if isProfessor() && isOwner(lesson().ownerId)
+          && request.resource.data.keys().hasOnly(['ownerId','canvasData','updatedAt','revision']) && isOwner(request.resource.data.ownerId)
+          && request.resource.data.canvasData is map && request.resource.data.canvasData.objects is list
+          && request.resource.data.canvasData.objects.size() <= 1500 && request.resource.data.updatedAt == request.time
+          && request.resource.data.revision is int
+          && request.resource.data.revision == (resource == null ? 1 : resource.data.get('revision',0) + 1);
+      }
+
       match /methodOwners/{teacherId}/methodRevisions/{revision}/submissions/{studentId} {
         function lesson() { return get(/databases/$(database)/documents/lessons/$(lessonId)).data; }
         function teacher() { return isProfessor() && isOwner(teacherId) && lesson().ownerId == teacherId; }

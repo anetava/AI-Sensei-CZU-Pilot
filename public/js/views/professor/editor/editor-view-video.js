@@ -1,3 +1,4 @@
+import {youtubeVideoId} from '../../../utils/lesson-materials.mjs';
 // public/js/views/professor/editor/editor-view-video.js
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { Localized } from '../../../utils/localization-mixin.js';
@@ -21,15 +22,13 @@ export class EditorViewVideo extends Localized(LitElement) {
     }
 
     _updateVideoId(url) {
-        if (!url) { this._videoId = null; return false; }
-        const videoIdMatch = url.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([^&?#]+)/);
-        this._videoId = videoIdMatch ? videoIdMatch[1] : null;
+        this._videoId=youtubeVideoId(url);
         return !!this._videoId;
     }
 
     _handleInput(e) {
         const url = e.target.value.trim();
-        const isValid = this._updateVideoId(url);
+        this._updateVideoId(url);
 
         // Update lesson object directly
         if (this.lesson) {

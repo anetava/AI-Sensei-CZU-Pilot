@@ -510,6 +510,10 @@
     "label_subtitle_tip": "A short topic description helps focus the AI-generated content.",
     "label_title": "Lesson title",
     "mindmap": {
+      "first_concept": "Starting concept",
+      "next_concept": "Connected concept",
+      "connect": "Connect concepts",
+      "advanced": "Edit diagram notation",
       "ai_description": "Use AI to draft a map from your source material.",
       "ai_placeholder": "For example, “Create a map explaining the water cycle…”",
       "ai_title": "Generate map",

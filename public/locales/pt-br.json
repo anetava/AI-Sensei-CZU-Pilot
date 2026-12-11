@@ -471,6 +471,10 @@
     "label_subtitle_tip": "Dica: Uma breve descrição ajuda a IA.",
     "label_title": "Título da lição",
     "mindmap": {
+      "first_concept": "Conceito inicial",
+      "next_concept": "Conceito relacionado",
+      "connect": "Conectar conceitos",
+      "advanced": "Editar notação do diagrama",
       "ai_description": "Crie estrutura básica com IA.",
       "ai_placeholder": "Ex: 'Mapa do ciclo da água...'",
       "ai_title": "Gerar Mapa",
