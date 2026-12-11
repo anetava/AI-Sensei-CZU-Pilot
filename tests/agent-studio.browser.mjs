@@ -6,16 +6,17 @@ import {join} from 'node:path';
 import {chromium, expect} from '@playwright/test';
 import {buildOriginalPreview} from '../tools/build-original-preview.mjs';
 
-test('teacher configures a source-bound workflow, revises a proposal and reopens its unpublished lesson', {timeout: 75000}, async t => {
+test('teacher turns a source-based agent draft into a published method lesson and receives the completed student work', {timeout: 75000}, async t => {
     const temp = await mkdtemp(join(tmpdir(), 'ante-studio-'));
     t.after(() => rm(temp, {recursive:true, force:true}));
     const output = process.env.ANTE_ORIGINAL_PREVIEW_DIST || await buildOriginalPreview(join(temp, 'dist'));
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || undefined});
     t.after(()=>browser.close());
-    const page = await browser.newPage({viewport:{width:950, height:800}});
+    const context = await browser.newContext({viewport:{width:950, height:800}});
+    const page = await context.newPage();
     const origin='http://127.0.0.1:8397';
     const external=[];
-    await page.route('**/*', route=>{
+    await context.route('**/*', route=>{
         const url=new URL(route.request().url());
         if (url.origin!==origin) {external.push(url.origin); return route.abort();}
         return route.fulfill({path:join(output,url.pathname==='/'?'index.html':url.pathname)});
@@ -53,6 +54,52 @@ test('teacher configures a source-bound workflow, revises a proposal and reopens
     assert.equal(records['lessons/overeni-zdroje'].isPublished,true);
     await page.reload();
     await studio.getByRole('link',{name:'Otevřít v editoru'}).click();
-    await expect(page.locator('lesson-editor')).toBeVisible();
+    const lesson = page.locator('lesson-editor');
+    await expect(lesson).toBeVisible();
+    await lesson.getByRole('button', {name:'Připravit scénář'}).click();
+    const method = page.locator('editor-method-scenario');
+    await method.getByLabel('Cíle učení (každý na nový řádek)').fill('Zdůvodníte rozhodnutí pomocí zdroje.');
+    await method.getByLabel('Výuková metoda').selectOption('case');
+    await method.getByRole('button', {name:/Sestavit návrh/}).click();
+    await method.getByRole('button', {name:'Schválit a uložit do lekce'}).click();
+    await expect(method.getByRole('status')).toContainText('Schváleno');
+    await method.getByRole('button', {name:'Zpět do lekce'}).click();
+    await lesson.getByRole('checkbox', {name:'Ukázková třída'}).check();
+    await lesson.getByRole('button', {name:/Koncept/}).click();
+    await expect.poll(() => page.evaluate(key => {
+        const saved = JSON.parse(localStorage.getItem('ante-original-preview-documents-v1'))['lessons/' + key];
+        return {published:saved?.isPublished, assigned:saved?.assignedToGroups?.length, scenario:Boolean(saved?.methodScenario?.revision)};
+    }, id)).toEqual({published:true, assigned:1, scenario:true});
+    const openStudent = page.getByRole('link',{name:'Otevřít studenta ve druhé kartě'});
+    const studentTab = context.waitForEvent('page');
+    await openStudent.click();
+    const student = await studentTab;
+    await student.getByText('Moje třídy',{exact:true}).first().click();
+    await student.locator('student-classes-view').getByText('Ukázková třída',{exact:true}).click();
+    await student.locator('student-class-detail').getByText('Dílna argumentace',{exact:true}).click();
+    await student.getByRole('button',{name:/Výukový scénář/}).first().click();
+    const work = student.locator('student-method-scenario');
+    await expect(work).toContainText('Zdůvodníte rozhodnutí pomocí zdroje.');
+    await work.getByRole('radio').first().check();
+    const responses = [
+        'První zdroj uvádí původ tvrzení i způsob ověření.',
+        'Ověřila jsem datum a porovnala dvě nezávislá svědectví.',
+        'Přijímám první tvrzení, protože jeho původ dokládají oba prameny.'
+    ];
+    for (const [index,response] of responses.entries()) {
+        const phase = work.locator('article').nth(index);
+        await phase.getByLabel('Váš výstup').fill(response);
+        await phase.getByRole('button',{name:'Uložit výstup'}).click();
+        await expect(work).toContainText((index + 1) + ' / 3');
+    }
+    await work.getByText('Náhled odevzdání učiteli').click();
+    await work.getByRole('button',{name:'Odevzdat učiteli'}).click();
+    await expect(work).toContainText('Odevzdáno učiteli.');
+    await lesson.getByRole('button',{name:'Upravit scénář'}).click();
+    await method.getByRole('button',{name:'Zobrazit odevzdané práce této verze'}).click();
+    const submissions = method.locator('method-submissions');
+    await expect(submissions).toContainText('Počet odevzdaných prací · 1');
+    await submissions.locator('summary').click();
+    for (const response of responses) await expect(submissions).toContainText(response);
     assert.deepEqual(external,[]);
 });

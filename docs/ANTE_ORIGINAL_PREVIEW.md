@@ -6,6 +6,13 @@ Dokumenty a jejich změny jsou uložené v `localStorage` daného původu. Přih
 
 V nabídce třídy najdete také badatelskou hodinu **Co vypovídají údaje o cestě do školy?** a úlohu **Zakázka v dílně s omezenou kapacitou**. Podklady jsou fiktivní. Badatelská lekce obsahuje také čtyři kartičky s kontrolou výpočtu a hranicemi použitých dat. Odpovědi, rozhodnutí a reflexe vznikají až při práci v ukázce. Samostatnou správu fiktivní instituce otevře učitel v horním pruhu přes **Správa ukázkové školy**. Tyto lekce se přidají také do dříve otevřené ukázky, existující záznamy se zachovají.
 
+## Prezentační průchod pro učitele
+
+1. Otevřete **Studio agentů**, pojmenujte koncept a napište cíl hodiny. Vyberte zdroj **Jak ověřit zdroj** a připravte návrh ze šablony. Upravte jednu činnost a schvalte nový koncept.
+2. Otevřete koncept v editoru a zvolte **Připravit scénář**. Vyberte metodu, upravte cíl nebo čas, sestavte návrh a schvalte jej. Po návratu do lekce vyberte **Ukázková třída** a přepněte stav **Koncept** na zveřejněnou lekci.
+3. Přes horní pruh otevřete studenta ve druhé kartě. V **Moje třídy** otevřete ukázkovou třídu, novou lekci a **Výukový scénář**. Student zvolí postup a uloží výstupy ke třem krokům. V náhledu si přečte, co předává, a zvolí **Odevzdat učiteli**. V učitelském editoru otevřete scénář a zvolte **Zobrazit odevzdané práce této verze**. Uvidíte tři odevzdané odpovědi.
+4. Pro hodnocení s rubrikou otevřete v učitelské kartě **Projektová výuka**. Zveřejněte projekt třídě. V druhé kartě student odevzdá rozhodnutí a vlastní obhajobu. V první kartě učitel uvidí podklady, zhodnotí kritéria a vrátí slovní zpětnou vazbu. Student ji uvidí u svého projektu.
+
 ## Sestavení a kontrola
 
 Spusťte z kořenového adresáře projektu. Sestavení přebírá styly původní aplikace z verzovaných souborů `public/styles.css` a `public/studio.css`. Cílový adresář musí být nový. Příkazy nevytvářejí nasazení.
@@ -28,4 +35,4 @@ ANTE_ORIGINAL_PREVIEW_DIST=/tmp/ante-private-release node --test tests/original-
 
 `ANTE_ADAPTIO_DEMO_DIST` musí být exportována také pro tento rozšířený prohlížečový test. Test otevře skutečný kabinet, vyzkouší obě role v Adaptio, uloží sebereflexi, znovu načte portfolio a otevře lekci ve studentské třídě. Každý požadavek mimo testovací původ v průběhu této kontroly způsobí selhání testu.
 
-Sestavení obsahuje místní kopie front-endových knihoven, písma a českých i portugalských překladů. Testovací zámek závislostí používá dostupný npm balíček Fabric 5.3.0. Produkční HTML odkazuje na variantu CDN 5.3.1. Pro testy proti Firebase emulátorům použijte export `bundleOriginal({outfile, mode: 'firebase'})` z téhož nástroje, který zahrnuje skutečné Firebase SDK 10.12.2.
+Sestavení obsahuje místní kopie front-endových knihoven, písma a českých, anglických a portugalských překladů. Testovací zámek závislostí používá dostupný npm balíček Fabric 5.3.0. Produkční HTML odkazuje na variantu CDN 5.3.1. Pro testy proti Firebase emulátorům použijte export `bundleOriginal({outfile, mode: 'firebase'})` z téhož nástroje, který zahrnuje skutečné Firebase SDK 10.12.2.

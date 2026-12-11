@@ -9,12 +9,12 @@ V [soukromém testovacím kabinetu](https://ante-academy-kabinet-test.aneta-vado
 | Kde | Co funguje |
 |---|---|
 | Učitelský kabinet | Z původního přehledu otevřete přípravu hodiny, rozpracovanou lekci, projekty, živou otázku i studio agentů. Kabinet obsahuje Adaptio pro začínající a uvádějící učitele, vstup do studia REFLEXE a vlastní portfolio. |
-| Editor lekce | Výběr z 21 metod v češtině a angličtině. Vložte cíl, změňte metodu, upravte fáze, čas a větvení. Učitel schvaluje verzi. Studentské odpovědi se vážou k této verzi. |
+| Editor lekce | Výběr z 21 metod v češtině a angličtině. Vložte cíl, změňte metodu, upravte fáze, čas a větvení. Učitel schvaluje verzi. Student si vede soukromé poznámky. Po výslovném odevzdání tří odpovědí učitel v editoru vidí jejich podobu k dané verzi. |
 | Studio agentů | Učitel vybere podklad a až tři ze šesti operací, upraví výstup a schválí vytvoření konceptu. Studio ověřuje původ citovaného úseku. Zveřejnění vyžaduje samostatný krok. Ukázka označuje výstup ze šablony. Modelový poskytovatel ve funkcích vyžaduje výslovné povolení a dostupnou kvótu. |
 | Projektová výuka | Tři dvojjazyčná zadání s rolemi, milníky a rozhodováním. Učitel přidělí projekt třídě, student odevzdá doklad a obhajobu, učitel vrátí hodnocení podle rubriky. Publikované zadání a pracovní list lze stáhnout v IMS Common Cartridge 1.1. |
 | Živá hodina | Dvě až čtyři možnosti, soukromá volba studenta, změna hlasu do uzavření, učitelský přehled počtů a historie otázek. |
 | Studentský portál | Rozhodovací případy z dílny a poradenství, vlastní zdůvodnění a uložená reflexe. V dílně lze měnit dva časové údaje a uložit výsledek propočtu do vlastní obhajoby. Kartičky opakují nezvládnutou položku po deseti minutách a postupně prodlužují interval úspěšného vybavení. Tútor umožňuje otevřít konkrétní pasáž učiva. Při otevření server znovu ověří oprávnění a obsah. |
-| Výsledky | Přehledy používají doložené výsledky a ukazují, z kolika pozorování vycházejí. Skupinový export potlačuje údaje skupin s méně než pěti studenty. Pozorování hodiny pracuje s pozorovatelnými událostmi a odhadem podílu řeči. |
+| Výsledky | Kvízy a testy vyhodnocuje server podle zveřejněných otázek. Po odmítnutém uložení zůstanou vyplněné odpovědi k dalšímu odeslání. Přehledy používají doložené výsledky a ukazují, z kolika pozorování vycházejí. Skupinový export zahrnuje jen metriky s výsledky alespoň pěti různých studentů. Pozorování hodiny pracuje s pozorovatelnými událostmi a odhadem podílu řeči. |
 | Správa instituce | Oddělené členství a oprávnění správce, učitele a studenta. Správce nastaví značku, barevnost a pedagogické předvolby. Uložení má souběžný auditní záznam. Správce může pozastavit model pro svou instituci. Povolení modelové služby zajišťuje provozovatel. |
 
 ## Ověření a technická rozhodnutí
