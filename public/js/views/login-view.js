@@ -37,6 +37,10 @@ export class LoginView extends Localized(LitElement) {
 
     _toggleMode(e) {
         e.preventDefault();
+        if (this._selectedRole !== 'student') {
+            this._isRegistering = false;
+            return;
+        }
         this._isRegistering = !this._isRegistering;
         this._error = '';
     }
@@ -79,6 +83,7 @@ export class LoginView extends Localized(LitElement) {
 
     async _handleRegister(e) {
         e.preventDefault();
+        if (this._selectedRole !== 'student') return;
         const email = this.renderRoot.querySelector('#register-email').value;
         const password = this.renderRoot.querySelector('#register-password').value;
         const name = this.renderRoot.querySelector('#register-name').value;
@@ -88,8 +93,7 @@ export class LoginView extends Localized(LitElement) {
             return;
         }
 
-        // Role is determined by _selectedRole state
-        const role = this._selectedRole;
+        const role = 'student';
 
         this._isLoading = true;
         this._error = '';
@@ -216,10 +220,11 @@ export class LoginView extends Localized(LitElement) {
                     </form>
 
                     <div class="mt-6 text-center">
+                        ${isProfessor ? html`<p class="text-sm text-slate-600">Účet pedagoga Vám zřídí správce Vaší instituce.</p>` : html`
                         <p class="text-slate-600">
                             ${this.t('auth.no_account')}
-                            <a href="#" @click=${this._toggleMode} class="${isProfessor ? 'text-indigo-700 hover:text-indigo-800' : 'text-green-700 hover:text-green-800'} font-bold hover:underline transition-colors">${this.t('auth.register_link')}</a>
-                        </p>
+                            <a href="#" @click=${this._toggleMode} class="text-green-700 hover:text-green-800 font-bold hover:underline transition-colors">${this.t('auth.register_link')}</a>
+                        </p>`}
                     </div>
                 </div>
 
