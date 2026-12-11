@@ -9,12 +9,9 @@ Použijte Node 22, JDK 21 a Chromium pro Playwright. Z kořene repozitáře spus
 ```sh
 npm ci
 npm ci --prefix functions
+npm ci --prefix functions-institution
 npx playwright install chromium
-npm test
-npm run test:institution
-node --test tests/institution-demo.browser.mjs
-npm run build --prefix functions
-node --test functions/test/legacy-access.test.cjs
+npm run verify:ante
 ```
 
 Emulátory poslouchají na 127.0.0.1, Auth na portu 9198 a Firestore na 8188. Cíl má ID `demo-ante-institution`. Test v prohlížeči vytvoří vlastní dočasné účty a projde zveřejnění, odevzdání a odebrání přístupu. Proměnná `CHROMIUM_EXECUTABLE` může ukazovat na existující binární soubor Chromium.
@@ -27,7 +24,7 @@ Pro plnohodnotnou vzdálenou zkoušku je třeba přístup ke konkrétnímu samos
 npx firebase deploy --project ante-institution-stage --config firebase.institutions.json --only hosting,firestore:rules
 ```
 
-Přednasazovací kontrola ověří cílový projekt. Hosting připraví pouze sestavené rozhraní instituce s lokálně přibaleným Firebase SDK. Konfigurace původní aplikace, její funkce a produkční hosting používají samostatný proces. Tato varianta neposílá data do generativního modelu.
+Přednasazovací kontrola ověří cílový projekt. Hosting připraví pouze sestavené rozhraní instituce s lokálně přibaleným Firebase SDK. Konfigurace původní aplikace, její funkce a produkční hosting používají samostatný proces. Ve výchozím nastavení jsou návrhy AI pro učitele vypnuté. K jejich zapnutí je nutná samostatná funkce a výslovné povolení institucí. Oprávnění, režimy testování a limity popisuje [institucionální generátor](ANTE_INSTITUTION_AI.md).
 
 ## Zřízení instituce
 

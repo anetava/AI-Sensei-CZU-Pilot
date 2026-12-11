@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, browserSessionPersistence, signInWithEmailAndPassword, onAuthStateChanged, signOut, connectAuthEmulator } from 'firebase/auth';
 import * as sdk from 'firebase/firestore';
+import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions';
 import { createFirebaseWorkspace } from '../public/institution/firebase-workspace.mjs';
 import { createInstitutionManagement, mountAdminManagement, registerInstitutionIdentity } from '../public/institution/admin-management.mjs';
 import { mountWorkspace } from '../public/institution/workspace.mjs';
@@ -19,9 +20,21 @@ async function start() {
   const app = initializeApp(config, 'institution');
   const auth = initializeAuth(app, { persistence: browserSessionPersistence });
   const db = sdk.getFirestore(app);
-  if (institutionEnvironment(hostname) === 'emulator') {
+  const functions = getFunctions(app, 'europe-west1');
+  const local = institutionEnvironment(hostname) === 'emulator';
+  if (local) {
+    connectFunctionsEmulator(functions, '127.0.0.1', 5198);
     connectAuthEmulator(auth, 'http://127.0.0.1:9198', { disableWarnings: true });
     sdk.connectFirestoreEmulator(db, '127.0.0.1', 8188);
+  }
+
+  const requestDraft = httpsCallable(functions, 'suggestInstitutionInstructions', { timeout: 50000 });
+  async function suggestInstructions({ instructions }) {
+    const { data } = await requestDraft({ ...scope, instructions });
+    if (typeof data?.instructions !== 'string' || typeof data?.simulated !== 'boolean' || (data.simulated && !local)) {
+      throw new Error('Služba vrátila neplatný návrh.');
+    }
+    return { instructions: data.instructions, simulated: data.simulated };
   }
 
   credentials.addEventListener('submit', async event => {
@@ -59,7 +72,7 @@ async function start() {
       const host = document.createElement('div');
       const management = createInstitutionManagement({ db, auth, sdk, hostname, institutionId: scope.institutionId });
       const release = await mountWorkspace(store, host, {
-        onSignOut: logout,
+        onSignOut: logout, suggestInstructions,
         mountAdminPanel: (element, _store, snapshot, refresh) => mountAdminManagement(element, management, snapshot, refresh)
       });
       if (current !== revision) { release?.(); return; }

@@ -33,7 +33,7 @@
           },
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'"
+            "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://europe-west1-ante-institution-stage.cloudfunctions.net; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'"
           }
         ]
       }
@@ -55,6 +55,26 @@
     "ui": {
       "enabled": false
     },
-    "singleProjectMode": true
-  }
+    "singleProjectMode": true,
+    "functions": {
+      "host": "127.0.0.1",
+      "port": 5198
+    }
+  },
+  "functions": [
+    {
+      "source": "functions-institution",
+      "codebase": "institution-ai",
+      "predeploy": [
+        "node tools/guard-institution-deploy.mjs"
+      ],
+      "ignore": [
+        "node_modules",
+        ".git",
+        "test",
+        "*.log",
+        ".env*"
+      ]
+    }
+  ]
 }

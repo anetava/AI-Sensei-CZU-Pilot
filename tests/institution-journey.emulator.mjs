@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import express from 'express';
 import { expect } from '@playwright/test';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -13,11 +14,22 @@ import { provisionInstitution, validateProvisionTarget } from '../tools/provisio
 
 test('distinct signed-in accounts publish, study, submit, review and manage enrollment over HTTP', { timeout: 90000 }, async t => {
   validateProvisionTarget(LOCAL_PROJECT);
+  // Exercise the real onCall HTTP handler and token verification using loopback TCP.
+  process.env.FUNCTIONS_EMULATOR = 'true';
+  process.env.GCLOUD_PROJECT = LOCAL_PROJECT;
+  process.env.FIREBASE_CONFIG = JSON.stringify({ projectId: LOCAL_PROJECT });
+  const { default: handlers } = await import('../functions-institution/index.cjs');
+  const callable = express();
+  callable.use(express.json({limit:'16kb'}));
+  callable.all('/' + LOCAL_PROJECT + '/europe-west1/suggestInstitutionInstructions', handlers.suggestInstitutionInstructions);
+  const api = createServer(callable);
+  await new Promise((resolve, reject) => api.once('error', reject).listen(5198, '127.0.0.1', resolve));
+  t.after(() => { api.closeAllConnections(); return new Promise(resolve => api.close(resolve)); });
   const adminSdk = initializeApp({ projectId: LOCAL_PROJECT }, 'journey-' + randomUUID());
   t.after(() => deleteApp(adminSdk));
   const spec = {
     name: 'Ukázková škola Linhart', classTitle: 'Seminář', institutionId: 'journey-' + randomUUID(),
-    classId: 'seminar', assignmentId: 'overovani-zdroju'
+    classId: 'seminar', assignmentId: 'overovani-zdroju', aiDraftsEnabled: true
   };
   const roles = ['teacher', 'student', 'admin'];
   const password = randomBytes(20).toString('hex');
@@ -69,6 +81,17 @@ test('distinct signed-in accounts publish, study, submit, review and manage enro
   }
   const { teacher, student, admin } = pages;
   await expect(student.getByText('Třída zatím nemá zadání')).toBeVisible();
+  await teacher.getByRole('button', { name:'Upravit pokyny' }).click();
+  const draftEditor = teacher.getByRole('dialog');
+  await draftEditor.getByLabel('Pokyny k zadání').fill('Porovnejte původní počty.');
+  await draftEditor.getByRole('button', { name:'Navrhnout diferencované pokyny' }).click();
+  await expect(draftEditor.getByText('Simulovaný návrh pro testování', { exact:true })).toBeVisible({timeout:20000});
+  const taskRef = org.collection('classes').doc('seminar').collection('assignments').doc(spec.assignmentId);
+  assert.notEqual((await taskRef.get()).data().instructions, 'Porovnejte původní počty.');
+  await draftEditor.getByRole('button', { name:'Nahradit pokyny návrhem' }).click();
+  await draftEditor.getByRole('button', { name:'Uložit pokyny' }).click();
+  await expect(teacher.getByText('Pokyny k zadání byly uloženy.')).toBeVisible();
+  assert.match((await taskRef.get()).data().instructions, /Porovnejte původní počty/);
   await teacher.getByRole('button', { name:'Zadat lekci třídě' }).click();
   await teacher.getByRole('dialog').getByRole('button', { name:'Zadat lekci' }).click();
   await expect(teacher.getByText('Lekce byla zadána třídě.')).toBeVisible();

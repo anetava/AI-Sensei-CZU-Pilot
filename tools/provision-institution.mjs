@@ -43,7 +43,9 @@ export async function provisionInstitution(app, spec) {
   }));
   // Create-only batch ensures a retry can never replace an existing cohort, membership or assignment.
   const batch = db.batch();
-  batch.create(ref, { name: orgName });
+  const orgData = { name: orgName };
+  if (spec.aiDraftsEnabled === true) orgData.aiDraftsEnabled = true;
+  batch.create(ref, orgData);
   for (const { uid, data } of members) batch.create(ref.collection('members').doc(uid), data);
   batch.create(classroom, { title, teacherId: spec.teacher.uid });
   batch.create(classroom.collection('assignments').doc(scope.assignmentId), {

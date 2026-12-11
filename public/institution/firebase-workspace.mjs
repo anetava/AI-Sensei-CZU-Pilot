@@ -81,7 +81,7 @@ export function createFirebaseWorkspace({
         throw new Error('Role neodpovídá přihlášenému účtu.');
       }
       const view = {
-        institution: { name: org.data().name, id: org.id }, me,
+        institution: { name: org.data().name, id: org.id, aiDraftsEnabled: org.data().aiDraftsEnabled === true }, me,
         classRoom: null, assignment: null, submissions: [], members: [], progress: null, unreadableSubmissionCount: 0
       };
       if (me.role === 'admin') {

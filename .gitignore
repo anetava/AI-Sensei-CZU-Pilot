@@ -28,3 +28,5 @@ yarn-debug.log*
 yarn-error.log*
 serviceAccountKey.json
 /dist/
+
+/functions-institution/node_modules/
