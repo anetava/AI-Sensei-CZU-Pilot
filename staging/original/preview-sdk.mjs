@@ -1,0 +1,475 @@
+// Local test accounts and documents for the private original-UI preview only.
+// This module is substituted at build time. It does not initialize Firebase.
+const databaseKey = 'ante-original-preview-documents-v1';
+const accountKey = 'ante-original-preview-account-v1';
+const rooms = 'ukazkova-trida';
+export const previewPassword = 'Ukazka-ANTE';
+export const accounts = Object.freeze({
+  professor: {
+    uid: 'preview-ucitel',
+    role: 'professor',
+    email: 'ucitel@ante.test',
+    displayName: 'Ukázkový učitel',
+  },
+  student: {
+    uid: 'preview-student',
+    role: 'student',
+    email: 'student@ante.test',
+    displayName: 'Ukázkový student',
+  },
+});
+export class Timestamp {
+  constructor(seconds, nanoseconds = 0) {
+    this.seconds = seconds;
+    this.nanoseconds = nanoseconds;
+  }
+  static fromDate(value) {
+    return new Timestamp(
+      Math.floor(value.getTime() / 1000),
+      value.getMilliseconds() * 1e6,
+    );
+  }
+  static now() {
+    return Timestamp.fromDate(new Date());
+  }
+  toDate() {
+    return new Date(this.toMillis());
+  }
+  toMillis() {
+    return this.seconds * 1000 + this.nanoseconds / 1e6;
+  }
+  valueOf() {
+    return this.toMillis();
+  }
+}
+function fixtures() {
+  const { professor, student } = accounts;
+  const now = Timestamp.now();
+  const records = {};
+  for (const user of Object.values(accounts))
+    records['users/' + user.uid] = {
+      ...user,
+      name: user.displayName,
+      memberOfGroups: user.role === 'student' ? [rooms] : [],
+      createdAt: now,
+    };
+  records['students/' + student.uid] = { ...records['users/' + student.uid] };
+  records['groups/' + rooms] = {
+    title: 'Ukázková třída',
+    name: 'Ukázková třída',
+    ownerId: professor.uid,
+    ownerName: professor.displayName,
+    joinCode: 'ANTE00',
+    students: [student.uid],
+    createdAt: now,
+  };
+  records['lessons/overeni-zdroje'] = {
+    id: 'overeni-zdroje',
+    title: 'Jak ověřit zdroj',
+    topic: 'Práce s informacemi',
+    ownerId: professor.uid,
+    assignedToGroups: [rooms],
+    isPublished: true,
+    createdAt: now,
+    materials: [],
+    text_content:
+      '## Ověřte tvrzení\n\nVyberte jedno tvrzení z poslední výuky. Najděte **původní zdroj**, zjistěte jeho autora a připravte jednu otázku k použitým údajům.',
+  };
+  const msg =
+    'Porovnal jsem dva zdroje. Podle čeho mám rozhodnout, který je pro toto tvrzení vhodnější?';
+  records['conversations/' + student.uid] = {
+    studentId: student.uid,
+    studentName: student.displayName,
+    lastMessage: msg,
+    lastMessageTimestamp: now,
+    professorHasUnread: true,
+  };
+  records['conversations/' + student.uid + '/messages/prvni'] = {
+    text: msg,
+    sender: 'student',
+    timestamp: now,
+  };
+  return records;
+}
+function storageFor(key) {
+  return key === accountKey
+    ? globalThis.sessionStorage
+    : globalThis.localStorage;
+}
+function serialize(data) {
+  return JSON.stringify(data, (_key, value) =>
+    value instanceof Timestamp
+      ? { $previewTime: [value.seconds, value.nanoseconds] }
+      : value,
+  );
+}
+function decode(raw) {
+  return JSON.parse(raw, (_key, value) =>
+    value?.$previewTime ? new Timestamp(...value.$previewTime) : value,
+  );
+}
+function loadDocuments() {
+  const raw = storageFor(databaseKey).getItem(databaseKey);
+  if (raw !== null) return decode(raw);
+  const initial = fixtures();
+  storageFor(databaseKey).setItem(databaseKey, serialize(initial));
+  return initial;
+}
+const listeners = new Set();
+const authListeners = new Set();
+function announceData() {
+  for (const listener of listeners) queueMicrotask(listener);
+}
+globalThis.addEventListener?.('storage', (event) => {
+  if (event.key === databaseKey) announceData();
+});
+function userFor(role) {
+  const user = accounts[role];
+  return (
+    user && {
+      ...user,
+      emailVerified: true,
+      getIdTokenResult: async () => ({
+        claims: { role: user.role, email: user.email, email_verified: true },
+      }),
+    }
+  );
+}
+export const auth = {
+  get currentUser() {
+    return userFor(storageFor(accountKey).getItem(accountKey)) || null;
+  },
+  onAuthStateChanged(callback) {
+    return onAuthStateChanged(this, callback);
+  },
+};
+export const db = { path: '' },
+  functions = {},
+  storage = {},
+  analytics = null;
+export async function initializeFirebase() {
+  loadDocuments();
+}
+export function onAuthStateChanged(_auth, callback) {
+  authListeners.add(callback);
+  queueMicrotask(() => {
+    if (authListeners.has(callback)) callback(auth.currentUser);
+  });
+  return () => authListeners.delete(callback);
+}
+export async function signInWithEmailAndPassword(_auth, email, password) {
+  const identity = Object.values(accounts).find(
+    (item) =>
+      item.email === email.toLowerCase().trim() && password === previewPassword,
+  );
+  if (!identity)
+    throw Object.assign(new Error('Použijte ukázkový účet.'), {
+      code: 'auth/invalid-credential',
+    });
+  storageFor(accountKey).setItem(accountKey, identity.role);
+  authListeners.forEach((callback) => callback(auth.currentUser));
+  return { user: auth.currentUser };
+}
+export async function signOut() {
+  storageFor(accountKey).removeItem(accountKey);
+  authListeners.forEach((callback) => callback(null));
+}
+function requireUser() {
+  if (!auth.currentUser) throw new Error('Zvolte ukázkový účet.');
+}
+function unavailable() {
+  throw new Error('Tato funkce vyžaduje připojení ke školnímu serveru.');
+}
+export const updateProfile = unavailable;
+function reference(kind, parent, parts) {
+  const path = [parent.path, ...parts].filter(Boolean).join('/');
+  return { kind, path, id: path.split('/').at(-1) };
+}
+export const collection = (parent, ...parts) =>
+  reference('collection', parent, parts);
+export const doc = (parent, ...parts) =>
+  reference('doc', parent, parts.length ? parts : [crypto.randomUUID()]);
+export const where = (field, op, value) => ({
+  kind: 'where',
+  field,
+  op,
+  value,
+});
+export const orderBy = (field, direction = 'asc') => ({
+  kind: 'order',
+  field,
+  direction,
+});
+export const limit = (count) => ({ kind: 'limit', count });
+export const documentId = () => '__name__';
+export const query = (base, ...constraints) => ({
+  ...base,
+  constraints: [...(base.constraints || []), ...constraints],
+});
+export const serverTimestamp = () => Timestamp.now();
+export const arrayUnion = (...values) => ({
+  $previewTransform: 'union',
+  values,
+});
+export const arrayRemove = (...values) => ({
+  $previewTransform: 'remove',
+  values,
+});
+export const deleteField = () => ({ $previewTransform: 'delete' });
+function lookup(value, field) {
+  return field.split('.').reduce((result, part) => result?.[part], value);
+}
+function same(a, b) {
+  return serialize(a) === serialize(b);
+}
+function documentSnapshot(ref, records) {
+  return {
+    id: ref.id,
+    ref,
+    exists: () => Object.hasOwn(records, ref.path),
+    data: () => records[ref.path],
+    get: (field) => lookup(records[ref.path], field),
+  };
+}
+function applies(value, condition) {
+  switch (condition.op) {
+    case '==':
+      return same(value, condition.value);
+    case 'in':
+      return condition.value.some((v) => same(v, value));
+    case 'array-contains':
+      return (
+        Array.isArray(value) && value.some((v) => same(v, condition.value))
+      );
+    case 'array-contains-any':
+      return (
+        Array.isArray(value) &&
+        value.some((v) => condition.value.some((w) => same(v, w)))
+      );
+    default:
+      throw new Error('Tento dotaz nelze provést v místní ukázce.');
+  }
+}
+function snapshot(ref) {
+  requireUser();
+  const records = loadDocuments();
+  if (ref.kind === 'doc') return documentSnapshot(ref, records);
+  const prefix = ref.path + '/';
+  let docs = Object.keys(records)
+    .filter(
+      (path) =>
+        path.startsWith(prefix) && !path.slice(prefix.length).includes('/'),
+    )
+    .map((path) =>
+      documentSnapshot(doc(ref, path.slice(prefix.length)), records),
+    );
+  const field = (item, name) =>
+    name === '__name__' ? item.id : item.get(name);
+  for (const c of ref.constraints || []) {
+    if (c.kind === 'where')
+      docs = docs.filter((item) => applies(field(item, c.field), c));
+    if (c.kind === 'order')
+      docs.sort((a, b) => {
+        const first = field(a, c.field),
+          second = field(b, c.field);
+        const cmp = first < second ? -1 : first > second ? 1 : 0;
+        return c.direction === 'desc' ? -cmp : cmp;
+      });
+  }
+  const cap = ref.constraints?.find((c) => c.kind === 'limit');
+  if (cap) docs = docs.slice(0, cap.count);
+  return {
+    docs,
+    size: docs.length,
+    empty: docs.length === 0,
+    forEach: (fn) => docs.forEach(fn),
+  };
+}
+export async function getDoc(ref) {
+  return snapshot(ref);
+}
+export async function getDocs(ref) {
+  return snapshot(ref);
+}
+export function onSnapshot(ref, next, error) {
+  let previous = new Map(),
+    active = true;
+  const emit = () => {
+    if (!active) return;
+    try {
+      const value = snapshot(ref);
+      if (value.docs) {
+        const current = new Map(value.docs.map((item) => [item.id, item]));
+        const changes = [];
+        for (const [id, item] of current) {
+          if (!previous.has(id)) changes.push({ type: 'added', doc: item });
+          else if (!same(previous.get(id).data(), item.data()))
+            changes.push({ type: 'modified', doc: item });
+        }
+        for (const [id, item] of previous)
+          if (!current.has(id)) changes.push({ type: 'removed', doc: item });
+        value.docChanges = () => changes;
+        previous = current;
+      }
+      next(value);
+    } catch (reason) {
+      if (error) error(reason);
+      else console.error(reason);
+    }
+  };
+  listeners.add(emit);
+  queueMicrotask(emit);
+  return () => {
+    active = false;
+    listeners.delete(emit);
+  };
+}
+function writeField(object, key, value) {
+  const path = key.split('.');
+  let target = object;
+  if (
+    path.some((part) =>
+      ['__proto__', 'prototype', 'constructor'].includes(part),
+    )
+  )
+    throw new Error('Neplatné pole.');
+  for (const part of path.slice(0, -1)) {
+    target[part] ??= {};
+    target = target[part];
+  }
+  const field = path.at(-1),
+    existing = target[field] || [];
+  if (value?.$previewTransform === 'delete') delete target[field];
+  else if (value?.$previewTransform === 'union')
+    target[field] = [
+      ...existing,
+      ...value.values.filter((v) => !existing.some((w) => same(w, v))),
+    ];
+  else if (value?.$previewTransform === 'remove')
+    target[field] = existing.filter(
+      (v) => !value.values.some((w) => same(w, v)),
+    );
+  else target[field] = value;
+}
+function applyOperations(records, operations) {
+  for (const { kind, ref, data, merge } of operations) {
+    if (kind === 'delete') {
+      delete records[ref.path];
+      continue;
+    }
+    if (kind === 'update' && !Object.hasOwn(records, ref.path))
+      throw new Error('Záznam již neexistuje.');
+    if (!merge || !Object.hasOwn(records, ref.path)) records[ref.path] = {};
+    for (const [field, value] of Object.entries(data))
+      writeField(records[ref.path], field, value);
+  }
+  if (operations.length) {
+    storageFor(databaseKey).setItem(databaseKey, serialize(records));
+    announceData();
+  }
+}
+let localQueue = Promise.resolve();
+function withDatabaseLock(operation) {
+  if (globalThis.navigator?.locks)
+    return navigator.locks.request(databaseKey, operation);
+  const result = localQueue.then(operation);
+  localQueue = result.catch(() => {});
+  return result;
+}
+async function commit(operations) {
+  requireUser();
+  return withDatabaseLock(() => applyOperations(loadDocuments(), operations));
+}
+export function runTransaction(_db, operation) {
+  requireUser();
+  return withDatabaseLock(async () => {
+    const records = loadDocuments(),
+      changes = [];
+    const transaction = {
+      get: async (ref) => documentSnapshot(ref, records),
+      set(ref, data, options) {
+        changes.push({ kind: 'set', ref, data, merge: options?.merge });
+        return this;
+      },
+      update(ref, data) {
+        changes.push({ kind: 'update', ref, data, merge: true });
+        return this;
+      },
+      delete(ref) {
+        changes.push({ kind: 'delete', ref });
+        return this;
+      },
+    };
+    const result = await operation(transaction);
+    applyOperations(records, changes);
+    return result;
+  });
+}
+export const setDoc = (ref, data, options) =>
+  commit([{ kind: 'set', ref, data, merge: options?.merge }]);
+export const updateDoc = (ref, data) =>
+  commit([{ kind: 'update', ref, data, merge: true }]);
+export const deleteDoc = (ref) => commit([{ kind: 'delete', ref }]);
+export async function addDoc(base, data) {
+  const result = doc(base);
+  await setDoc(result, data);
+  return result;
+}
+export function writeBatch() {
+  const operations = [];
+  return {
+    set(ref, data, options) {
+      operations.push({ kind: 'set', ref, data, merge: options?.merge });
+      return this;
+    },
+    update(ref, data) {
+      operations.push({ kind: 'update', ref, data, merge: true });
+      return this;
+    },
+    delete(ref) {
+      operations.push({ kind: 'delete', ref });
+      return this;
+    },
+    commit: () => commit(operations),
+  };
+}
+export function httpsCallable(_functions, name) {
+  return async (data) => {
+    requireUser();
+    const { role } = auth.currentUser;
+    if (
+      (name === 'sendMessageToStudent' &&
+        role === 'professor' &&
+        data.studentId === accounts.student.uid) ||
+      (name === 'sendMessageFromStudent' && role === 'student')
+    ) {
+      const conversation = doc(db, 'conversations', accounts.student.uid);
+      const text = String(data.text || '').trim();
+      if (!text || text.length > 10000)
+        throw new Error('Zadejte kratší zprávu.');
+      const time = Timestamp.now(),
+        batch = writeBatch();
+      batch.set(doc(collection(conversation, 'messages')), {
+        sender: role,
+        text,
+        timestamp: time,
+      });
+      batch.update(conversation, {
+        lastMessage: text,
+        lastMessageTimestamp: time,
+        professorHasUnread: role === 'student',
+      });
+      await batch.commit();
+      return { data: { success: true } };
+    }
+    return unavailable();
+  };
+}
+export const ref = (_base, path) => ({ path });
+export const getDownloadURL = unavailable,
+  uploadBytes = unavailable,
+  uploadString = unavailable;
+export const deleteObject = unavailable,
+  uploadBytesResumable = unavailable;
+export const getAuth = () => auth;
+export const getStorage = () => storage;
