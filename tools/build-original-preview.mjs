@@ -203,7 +203,10 @@ export async function buildOriginalPreview(destination, { adaptioDist } = {}) {
     for (const file of demoFiles)
       await copyFile(path.join(publicDir, 'institution', file), path.join(institution, file));
     const demoIndex = path.join(institution, 'index.html');
-    const demoHtml = (await readFile(demoIndex, 'utf8')).replace('<head>',
+    const demoHtml = (await readFile(demoIndex, 'utf8'))
+      .replace('<div data-demo-root>', '<div data-demo-root="cabinet">')
+      .replace(/<title>[^<]*<\/title>/, '<title>Akademie Horizont · ANTE Academy</title>')
+      .replace('<head>',
       '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; media-src \'self\'; base-uri \'none\'; form-action \'none\'"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">');
     await writeFile(demoIndex, demoHtml);
     await bundleOriginal({

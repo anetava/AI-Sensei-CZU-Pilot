@@ -4,7 +4,6 @@ import { LESSON } from './lesson.mjs';
 export const LESSON_ID = LESSON.id;
 export const LESSON_TITLE = LESSON.title;
 export const DEMO_SCOPE = Object.freeze({ institutionId: 'linhart', classId: 'digitalni-gramotnost', assignmentId: 'overeni-zdroju' });
-const STORAGE_KEY = 'ante:institution-demo:v1:linhart';
 const classId = DEMO_SCOPE.classId;
 const actors = {
   admin: { id: 'demo-admin', displayName: 'Správce ukázkové školy', role: 'admin', classIds: [] },
@@ -12,10 +11,10 @@ const actors = {
   student: { id: 'demo-student', displayName: 'Ukázkový student', role: 'student', classIds: [classId] }
 };
 
-function initialState() {
+function initialState(name) {
   return {
     version: 1,
-    name: 'Linhartova akademie',
+    name,
     instructions: 'Ověřte tvrzení vytvořené umělou inteligencí. U každého zdroje zvažte, kdo jej vydal a jaký důkaz nabízí.',
     published: false, enrolled: true, submission: null, progress: null
   };
@@ -65,11 +64,14 @@ export function waitingAssignment(id) {
 
 const permissionError = () => new Error('Tato role nemá k požadované akci přístup.');
 
-export function createDemoWorkspace({ storage = globalThis.localStorage, locks = globalThis.navigator?.locks } = {}) {
+export function createDemoWorkspace({ storage = globalThis.localStorage, locks = globalThis.navigator?.locks, cabinetDemo = false } = {}) {
+  const institutionId = cabinetDemo ? 'horizont' : DEMO_SCOPE.institutionId;
+  const defaultName = cabinetDemo ? 'Akademie Horizont' : 'Linhartova akademie';
+  const storageKey = 'ante:institution-demo:v1:' + institutionId;
   let role;
   function read() {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (raw === null) return initialState();
+    const raw = storage.getItem(storageKey);
+    if (raw === null) return initialState(defaultName);
     const data = JSON.parse(raw);
     if (data.version !== 1) throw new Error('Tato verze ukázkových dat není podporována.');
     return data;
@@ -77,7 +79,7 @@ export function createDemoWorkspace({ storage = globalThis.localStorage, locks =
 
   function withStorageLock(action) {
     const apply = async () => action();
-    return locks ? locks.request(STORAGE_KEY, apply) : Promise.resolve().then(apply);
+    return locks ? locks.request(storageKey, apply) : Promise.resolve().then(apply);
   }
 
   function write(requiredRole, change) {
@@ -85,7 +87,7 @@ export function createDemoWorkspace({ storage = globalThis.localStorage, locks =
     return withStorageLock(() => {
       const current = read();
       change(current);
-      storage.setItem(STORAGE_KEY, JSON.stringify(current));
+      storage.setItem(storageKey, JSON.stringify(current));
     });
   }
 
@@ -96,7 +98,7 @@ export function createDemoWorkspace({ storage = globalThis.localStorage, locks =
   return {
     mode: 'demo',
     resetDemo() {
-      return withStorageLock(() => storage.removeItem(STORAGE_KEY));
+      return withStorageLock(() => storage.removeItem(storageKey));
     },
     async load(requestedRole = role || 'teacher') {
       if (!Object.hasOwn(actors, requestedRole)) throw permissionError();
@@ -110,7 +112,7 @@ export function createDemoWorkspace({ storage = globalThis.localStorage, locks =
         instructions: state.instructions, published: state.published
       };
       return {
-        institution: { id: DEMO_SCOPE.institutionId, name: state.name, teaching: teachingPreferences(state.teaching) },
+        institution: { id: institutionId, name: state.name, teaching: teachingPreferences(state.teaching) },
         me: roster.find(member => member.role === role),
         classRoom: canSeeClass ? { id: classId, title: 'Digitální gramotnost', teacherId: actors.teacher.id } : null,
         assignment: !canSeeClass ? null : role === 'student' && !state.published ? waitingAssignment(assignment.id) : assignment,
