@@ -76,6 +76,14 @@ test('packaged Linhart preview completes and recovers a student journey', async 
   }
   await answer(0, 'Pokračovat');
   await heading('O kolik procentních bodů se úspěšnost liší?');
+  await button('Podíly').click();
+  await page.getByText('75 %', { exact: true }).waitFor();
+  await page.getByText('Jak spočítat rozdíl podílů', { exact: false }).first().click();
+  await page.locator('video').evaluate(video => video.play());
+  await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0);
+  assert.equal(await page.locator('video').evaluate(video => Math.round(video.duration)), 18);
+  await page.getByText('Textový přepis videa', { exact: true }).click();
+  await page.getByText(/Ve skupině A dokončilo úkol 6 z 10 účastníků/).waitFor();
   await button('Zpět na přehled').click();
   await page.reload();
   await role('Student');
