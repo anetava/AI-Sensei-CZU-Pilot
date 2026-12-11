@@ -116,10 +116,21 @@ export class ProfessorApp extends Localized(LitElement) {
     async _handleHashChange() {
         this._closeMenu();
         const hash = window.location.hash.slice(1);
-        const [view, id] = hash.split('/');
+        const [view, segment, extra] = hash.split('/');
         const lessonEditor = view === 'editor' || view === 'project-editor';
 
-        if (lessonEditor && id) {
+        if (lessonEditor && segment) {
+            let id;
+            try {
+                id = decodeURIComponent(segment);
+            } catch {
+                window.location.hash = 'library';
+                return;
+            }
+            if (extra !== undefined || id.includes('/')) {
+                window.location.hash = 'library';
+                return;
+            }
             if (this._currentData?.id !== id) {
                 const actor = firebaseInit.auth.currentUser?.uid;
                 const lesson = await this.dataService.fetchLessonById(id);
@@ -137,7 +148,7 @@ export class ProfessorApp extends Localized(LitElement) {
 
         if (view) {
             if (view === 'pedagogical-practice') {
-                this._currentData = id === 'portfolio' ? { activeTab: id } : null;
+                this._currentData = segment === 'portfolio' ? { activeTab: segment } : null;
             } else if (view !== this._currentView || (lessonEditor && this._currentData?.id)) {
                 this._currentData = null;
             }
@@ -169,7 +180,7 @@ export class ProfessorApp extends Localized(LitElement) {
         
         this._updateBotContext(view);
 
-        window.location.hash = ['editor', 'project-editor'].includes(view) && this._currentData?.id ? `${view}/${this._currentData.id}` : view;
+        window.location.hash = ['editor', 'project-editor'].includes(view) && this._currentData?.id ? `${view}/${encodeURIComponent(this._currentData.id)}` : view;
     }
 
     _handleAddToTimeline(e) {
@@ -193,8 +204,9 @@ export class ProfessorApp extends Localized(LitElement) {
         if (this._currentView !== 'editor') {
             this._fetchLessons();
         }
-        if (this._currentData.id && !window.location.hash.includes(this._currentData.id)) {
-             window.location.hash = `editor/${this._currentData.id}`;
+        if (this._currentData.id) {
+             const editorHash = '#editor/' + encodeURIComponent(this._currentData.id);
+             if (window.location.hash !== editorHash) window.location.hash = editorHash;
         }
     }
 
@@ -272,7 +284,7 @@ export class ProfessorApp extends Localized(LitElement) {
                         @edit-lesson="${(e) => { 
                             this._currentData = e.detail; 
                             this._currentView = 'editor';
-                            window.location.hash = `editor/${e.detail.id}`;
+                            window.location.hash = `editor/${encodeURIComponent(e.detail.id)}`;
                         }}"
                         @add-new-lesson="${this._onAddNewLesson}">
                     </professor-library-view>

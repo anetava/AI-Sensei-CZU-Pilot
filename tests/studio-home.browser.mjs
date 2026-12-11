@@ -29,8 +29,19 @@ test('a teacher enters in English, opens an existing project from the workspace,
   const home = page.locator('professor-dashboard-view');
   await expect(home.getByRole('heading', {name:'Teacher workspace'})).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang','en');
-  const recent = home.locator('.ante-recent a[href^="#project-editor/"]').first();
+  // Imported IDs can include both URI escapes as literal text and non-ASCII characters.
+  const customId='Dílna 50% – krok %2F', customTitle='A reviewed workshop project';
+  await page.evaluate(({customId,customTitle})=>{
+    const key='ante-original-preview-documents-v1';
+    const rows=JSON.parse(localStorage.getItem(key));
+    rows['lessons/'+customId]={...rows['lessons/projekt-dilna'],title:customTitle,topic:customTitle,updatedAt:'2099-01-01'};
+    delete rows['lessons/'+customId].id;
+    localStorage.setItem(key,JSON.stringify(rows));
+  },{customId,customTitle});
+  await page.reload();
+  const recent = home.getByRole('link',{name:new RegExp(customTitle)});
   const href = await recent.getAttribute('href');
+  assert.equal(href,'#project-editor/'+encodeURIComponent(customId));
   const title = await recent.locator('strong').innerText();
   await recent.click();
   const editor = page.locator('project-editor');
@@ -44,5 +55,9 @@ test('a teacher enters in English, opens an existing project from the workspace,
   assert.ok(await home.evaluate(el => el.querySelector('.ante-studio').scrollWidth <= el.clientWidth + 1));
   await home.getByRole('link',{name:/Live classroom/}).click();
   await expect(page.locator('live-classroom-view')).toBeVisible();
+  await page.goto(origin+'/#project-editor/bad%E0%A4');
+  await expect(page).toHaveURL(origin+'/#library');
+  await page.goto(origin+'/#editor/wrong%2Fpath');
+  await expect(page).toHaveURL(origin+'/#library');
   assert.deepEqual(errors,[]);
 });
