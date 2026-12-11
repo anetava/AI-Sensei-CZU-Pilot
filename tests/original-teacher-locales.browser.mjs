@@ -72,7 +72,11 @@ test('original teacher workflows display localized controls and retain project o
       await expect(architect.getByText(labels.eqf, { exact: true })).toBeVisible();
 
       await navigate('observer');
-      await expect(page.locator('observer-view').getByRole('heading', { name: labels.observer })).toBeVisible();
+      const observer = page.locator('observer-view');
+      await expect(observer.getByRole('heading', { name: labels.observer })).toBeVisible();
+      await expect(observer.getByRole('button')).toHaveCount(0);
+      await observer.evaluate(view => { view.result = {emotionalTone:'legacy-classification'}; });
+      await expect(observer).not.toContainText('legacy-classification');
       await navigate('pedagogical-practice');
       await expect(page.locator('pedagogical-practice-view').getByRole('heading', { name: labels.practice })).toBeVisible();
       const observation = page.locator('observation-view');

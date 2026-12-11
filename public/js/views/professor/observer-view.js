@@ -1,11 +1,12 @@
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
-import { functions } from "../../firebase-init.js";
+import { auth, functions } from "../../firebase-init.js";
 import { Localized } from '../../utils/localization-mixin.js';
 
 export class ObserverView extends Localized(LitElement) {
     static properties = {
         isRecording: { type: Boolean },
+        starting: { state: true },
         isProcessing: { type: Boolean },
         result: { type: Object },
         elapsedTime: { type: Number },
@@ -23,7 +24,7 @@ export class ObserverView extends Localized(LitElement) {
         this.embedded = false;
         this._timerInterval = null;
         this._mediaRecorder = null;
-        this._chunks = [];
+        this._capture = null;
         this.MAX_RECORDING_TIME = 180; // 3 minutes
     }
 
@@ -31,36 +32,51 @@ export class ObserverView extends Localized(LitElement) {
 
     disconnectedCallback() {
         super.disconnectedCallback();
+        this._capture = null;
         this._stopTimer();
-        if (this.isRecording && this._mediaRecorder) {
-            this._mediaRecorder.stop();
-        }
+        if (this._mediaRecorder?.state === 'recording') this._mediaRecorder.stop();
+        this._mediaRecorder = null;
+        this.starting = false;
+        this.isRecording = false;
+        this.isProcessing = false;
+    }
+
+    _activeCapture(capture) {
+        return this.isConnected && this._capture === capture && auth.currentUser?.uid === capture.uid;
     }
 
     async _startRecording() {
+        if (!functions?.app || !auth.currentUser || this.starting || this.isRecording || this.isProcessing) return;
+        const capture = {uid:auth.currentUser.uid};
+        this._capture = capture;
+        this.starting = true;
         this.error = null;
         this.result = null;
-        this._chunks = [];
+        let stream;
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            this._mediaRecorder = new MediaRecorder(stream);
-
-            this._mediaRecorder.ondataavailable = (e) => {
-                if (e.data.size > 0) this._chunks.push(e.data);
-            };
-
-            this._mediaRecorder.onstop = () => {
-                this._processRecording();
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            if (!this._activeCapture(capture)) {
                 stream.getTracks().forEach(track => track.stop());
+                return;
+            }
+            const recorder = new MediaRecorder(stream);
+            this._mediaRecorder = recorder;
+            const chunks = [];
+            recorder.ondataavailable = event => {
+                if (event.data.size > 0) chunks.push(event.data);
             };
-
-            this._mediaRecorder.start();
+            recorder.onstop = () => {
+                stream.getTracks().forEach(track => track.stop());
+                if (this._activeCapture(capture)) this._processRecording(capture, new Blob(chunks, {type:recorder.mimeType}));
+            };
+            recorder.start();
             this.isRecording = true;
             this._startTimer();
-
-        } catch (err) {
-            console.error("Mic error:", err);
-            this.error = this.t('observer.mic_error');
+        } catch {
+            stream?.getTracks().forEach(track => track.stop());
+            if (this._activeCapture(capture)) this.error = this.t('observer.mic_error');
+        } finally {
+            if (this._capture === capture) this.starting = false;
         }
     }
 
@@ -95,27 +111,24 @@ export class ObserverView extends Localized(LitElement) {
         return `${mins}:${secs.toString().padStart(2, '0')}`;
     }
 
-    async _processRecording() {
+    async _processRecording(capture, blob) {
         this.isProcessing = true;
-        const blob = new Blob(this._chunks, { type: 'audio/webm' }); // Chrome uses webm default
-        // Convert to Base64
-        const reader = new FileReader();
-        reader.readAsDataURL(blob);
-        reader.onloadend = async () => {
-            const base64data = reader.result.split(',')[1];
-            const mimeType = blob.type || 'audio/webm';
-
-            try {
-                const analyzeFn = httpsCallable(functions, 'analyzeClassroomAudio');
-                const response = await analyzeFn({ audioData: base64data, mimeType, language: this._currentLang });
-                this.result = response.data;
-            } catch (err) {
-                console.error("Analysis error:", err);
-                this.error = this.t('observer.analysis_failed');
-            } finally {
-                this.isProcessing = false;
-            }
-        };
+        try {
+            const dataUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(reader.error);
+                reader.readAsDataURL(blob);
+            });
+            if (!this._activeCapture(capture)) return;
+            const analyze = httpsCallable(functions, 'analyzeClassroomAudio');
+            const response = await analyze({audioData: dataUrl.split(',')[1], mimeType: blob.type.split(';')[0], language: this._currentLang});
+            if (this._activeCapture(capture)) this.result = response.data;
+        } catch {
+            if (this._activeCapture(capture)) this.error = this.t('observer.analysis_failed');
+        } finally {
+            if (this._capture === capture) this.isProcessing = false;
+        }
     }
 
     render() {
@@ -132,7 +145,7 @@ export class ObserverView extends Localized(LitElement) {
                 <!-- Main Action Area -->
                 <div class="flex flex-col items-center justify-center p-12 bg-white rounded-3xl shadow-sm border border-slate-100 space-y-8">
 
-                    ${this.isProcessing ? html`
+                    ${!functions?.app ? html`<p role="status">${this.t('observer.cloud_required')}</p>` : this.isProcessing ? html`
                         <div class="flex flex-col items-center animate-pulse space-y-4">
                             <div class="w-20 h-20 bg-indigo-100 rounded-full flex items-center justify-center">
                                 <svg class="w-10 h-10 text-indigo-600 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
@@ -146,7 +159,7 @@ export class ObserverView extends Localized(LitElement) {
                         </div>
 
                         <!-- Button -->
-                        <button
+                        <button type="button" ?disabled=${this.starting}
                             aria-label="${this.isRecording ? this.t('observer.stop') : this.t('observer.start')}"
                             @click="${this.isRecording ? this._stopRecording : this._startRecording}"
                             class="group relative flex items-center justify-center w-24 h-24 rounded-full transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-offset-2 focus:ring-indigo-500 ${this.isRecording ? 'bg-red-500 hover:bg-red-600 shadow-red-200' : 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200'} shadow-xl"
