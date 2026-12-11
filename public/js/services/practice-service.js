@@ -10,9 +10,32 @@ import {
     where,
     orderBy,
     serverTimestamp,
+    runTransaction,
     arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { TIMELINE_EVENT_TYPES } from '../shared-constants.js';
+
+function timeMillis(value) {
+    return value?.toMillis?.() ?? (typeof value === 'number' ? value : 0);
+}
+
+// Preserve previously auto-generated portfolios, including any authored legacy duplicate.
+function selectPortfolio(records) {
+    const hasWriting = record => [record.selfReflection, ...Object.values(record.swot || {})]
+        .some(value => String(value ?? '').trim().length > 0);
+    return records.sort((left, right) =>
+        Number(hasWriting(right)) - Number(hasWriting(left)) ||
+        timeMillis(right.updatedAt) - timeMillis(left.updatedAt) ||
+        left.id.localeCompare(right.id)
+    )[0] || null;
+}
+
+function sameLinks(left = [], right = []) {
+    if (left === right) return true;
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+    const ids = new Set(left);
+    return ids.size === right.length && right.every(id => ids.has(id));
+}
 
 export class PracticeService {
     constructor() {
@@ -112,69 +135,55 @@ export class PracticeService {
         }
     }
 
-    /**
-     * Generates (or updates) a Portfolio for a student by linking all their observations and analyses.
-     * @param {string} studentId
-     */
-    async generatePortfolio(studentId) {
-        try {
-            // 1. Fetch all Observations
-            const obsQuery = query(
-                collection(db, this.collectionName),
-                where('studentId', '==', studentId),
-                where('type', '==', 'observation')
-            );
-            const obsSnapshot = await getDocs(obsQuery);
-            const observationIds = obsSnapshot.docs.map(doc => doc.id);
-
-            // 2. Fetch all Analyses
-            const analysisQuery = query(
-                collection(db, this.collectionName),
-                where('studentId', '==', studentId),
-                where('type', '==', 'analysis')
-            );
-            const analysisSnapshot = await getDocs(analysisQuery);
-            const analysisIds = analysisSnapshot.docs.map(doc => doc.id);
-
-            // 3. Check if Portfolio exists
-            const portfolioQuery = query(
-                collection(db, this.collectionName),
-                where('studentId', '==', studentId),
-                where('type', '==', 'portfolio')
-            );
-            const portfolioSnapshot = await getDocs(portfolioQuery);
-
-            let portfolioId;
-
-            if (!portfolioSnapshot.empty) {
-                // Update existing
-                const docRef = portfolioSnapshot.docs[0].ref;
-                portfolioId = docRef.id;
-                await updateDoc(docRef, {
-                    linkedObservationIds: observationIds,
-                    linkedAnalysisIds: analysisIds,
-                    updatedAt: serverTimestamp()
-                });
-            } else {
-                // Create new
-                const docRef = await addDoc(collection(db, this.collectionName), {
-                    studentId,
-                    type: 'portfolio',
-                    linkedObservationIds: observationIds,
-                    linkedAnalysisIds: analysisIds,
-                    swot: { strengths: [], weaknesses: [] }, // Default
-                    selfReflection: "",
-                    createdAt: serverTimestamp(),
-                    updatedAt: serverTimestamp()
-                });
-                portfolioId = docRef.id;
-            }
-
-            return portfolioId;
-        } catch (e) {
-            console.error("Error generating portfolio: ", e);
-            throw e;
+    async openPortfolio(studentId) {
+        const records = collection(db, this.collectionName);
+        const snapshot = await getDocs(query(records, where('studentId', '==', studentId)));
+        const rows = snapshot.docs.map(record => ({ ...record.data(), id: record.id }));
+        const newestFirst = (left, right) =>
+            timeMillis(right.createdAt) - timeMillis(left.createdAt) || right.id.localeCompare(left.id);
+        const observations = rows.filter(row => row.type === 'observation').sort(newestFirst);
+        const analyses = rows.filter(row => row.type === 'analysis').sort(newestFirst);
+        let portfolio = selectPortfolio(rows.filter(row => row.type === 'portfolio'));
+        // An offline cache can omit records. Only a server snapshot may initialize a portfolio or reconcile links.
+        if (snapshot.metadata?.fromCache) {
+            if (!portfolio) throw new Error('První otevření portfolia vyžaduje připojení.');
+            return { portfolio, observations, analyses };
         }
+        const links = {
+            linkedObservationIds: observations.map(item => item.id),
+            linkedAnalysisIds: analyses.map(item => item.id)
+        };
+        const matchingLinks = (left, right) => Object.keys(links).every(key => sameLinks(left[key], right[key]));
+
+        if (!portfolio || !matchingLinks(portfolio, links)) {
+            const id = portfolio?.id || 'portfolio_' + studentId.replaceAll('~', '~0').replaceAll('/', '~1');
+            const target = doc(records, id);
+            portfolio = await runTransaction(db, async transaction => {
+                const current = await transaction.get(target);
+                if (current.exists()) {
+                    const data = current.data();
+                    if (data.type !== 'portfolio' || data.studentId !== studentId) {
+                        throw new Error('Záznam neodpovídá otevřenému portfoliu.');
+                    }
+                    // If another opener already synchronized newer links, keep its version.
+                    if (portfolio && matchingLinks(data, portfolio) && !matchingLinks(data, links)) {
+                        transaction.update(target, { ...links, updatedAt: serverTimestamp() });
+                        return { ...data, ...links, id };
+                    }
+                    return { ...data, id };
+                }
+                if (portfolio) throw new Error('Portfolio bylo mezitím odstraněno.');
+                const data = { studentId, type: 'portfolio', ...links, swot: { strengths: [], weaknesses: [] }, selfReflection: '' };
+                transaction.set(target, { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+                return { ...data, id };
+            });
+        }
+        return { portfolio, observations, analyses };
+    }
+
+    async generatePortfolio(studentId) {
+        const { portfolio } = await this.openPortfolio(studentId);
+        return portfolio.id;
     }
 
     /**
@@ -218,8 +227,7 @@ export class PracticeService {
             where('type', '==', 'portfolio')
         );
         const snapshot = await getDocs(q);
-        if (snapshot.empty) return null;
-        return { id: snapshot.docs[0].id, ...snapshot.docs[0].data() };
+        return selectPortfolio(snapshot.docs.map(record => ({ ...record.data(), id: record.id })));
     }
 
     /**

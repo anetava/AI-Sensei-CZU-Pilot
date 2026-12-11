@@ -125,9 +125,26 @@ service cloud.firestore {
 
     // Pedagogická praxe (Observations, Microteaching, Portfolio)
     match /pedagogical_practice/{docId} {
-      allow create: if isSignedIn();
-      allow read, update, delete: if (resource.data.studentId == request.auth.uid);
-      allow read, update: if isProfessor();
+      function portfolioId(uid) {
+        return 'portfolio_' + uid.replace('~', '~0').replace('/', '~1');
+      }
+      function reservedPortfolioId() {
+        return docId.matches('(?s)^portfolio_.*$');
+      }
+      function validReservedPortfolio(data) {
+        return data.type == 'portfolio' && docId == portfolioId(data.studentId);
+      }
+      allow create: if request.resource.data.studentId is string
+        && (isOwner(request.resource.data.studentId) || isProfessor())
+        && (!reservedPortfolioId() || validReservedPortfolio(request.resource.data));
+      // A learner may read the absence of their own canonical record before creating it in a transaction.
+      allow get: if isSignedIn() && docId == portfolioId(request.auth.uid)
+        && !exists(/databases/$(database)/documents/pedagogical_practice/$(docId));
+      allow read: if isProfessor() || isOwner(resource.data.studentId);
+      allow update: if (isProfessor() || isOwner(resource.data.studentId))
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['studentId'])
+        && (!reservedPortfolioId() || validReservedPortfolio(request.resource.data));
+      allow delete: if isOwner(resource.data.studentId);
     }
 
     // Odborný výcvik (Praxe)

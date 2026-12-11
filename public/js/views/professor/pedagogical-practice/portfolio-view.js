@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing } from 'https://cdn.jsdelivr.net/gh/lit/
 import { Localized } from '../../../utils/localization-mixin.js';
 import { PracticeService } from '../../../services/practice-service.js';
 import { auth } from '../../../firebase-init.js';
+import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { TIMELINE_EVENT_TYPES } from '../../../shared-constants.js';
 import { jsPDF } from 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/+esm';
 import autoTable from 'https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/+esm';
@@ -16,6 +17,9 @@ export class PortfolioView extends Localized(LitElement) {
         loading: { type: Boolean },
         stats: { type: Object },
         isSaving: { type: Boolean },
+        loadError: { state: true },
+        saveError: { state: true },
+        feedbackError: { state: true },
         studentId: { type: String },
         aiFeedback: { type: Object },
         isGeneratingFeedback: { type: Boolean }
@@ -35,63 +39,60 @@ export class PortfolioView extends Localized(LitElement) {
         };
         this.aiFeedback = null;
         this.isGeneratingFeedback = false;
-        this._saveDebounceTimer = null;
+        this._scope = null;
+        this._edits = null;
     }
 
     createRenderRoot() { return this; }
 
-    async connectedCallback() {
+    connectedCallback() {
         super.connectedCallback();
-        // Wait for auth to be ready if needed, or assume parent handles it.
-        // Better to wait a bit or check auth state.
-        if (this.studentId) {
-            this._loadData(this.studentId);
-        } else if (auth.currentUser) {
-            this._loadData(auth.currentUser.uid);
-        } else {
-            // Wait for auth state change
-            auth.onAuthStateChanged(user => {
-                if (user) {
-                    this._loadData(user.uid);
-                } else {
-                    this.loading = false;
-                }
-            });
-        }
+        this._unsubscribe = onAuthStateChanged(auth, () => this._openPortfolio());
     }
 
-    willUpdate(changedProperties) {
-         if (changedProperties.has('studentId') && this.studentId) {
-             this._loadData(this.studentId);
-         }
+    disconnectedCallback() {
+        this._unsubscribe?.();
+        this._flushEdits(this._edits);
+        this._edits = null;
+        this._scope = null;
+        super.disconnectedCallback();
     }
 
-    async _loadData(uid) {
-        this.loading = true;
+    willUpdate(changed) {
+        if (changed.has('studentId') && this.isConnected && auth.currentUser) this._openPortfolio();
+    }
+
+    async _openPortfolio(retry = false) {
+        const actor = auth.currentUser?.uid;
+        const target = this.studentId || actor;
+        if (!retry && this._scope && this._scope.actor === actor && this._scope.target === target) return;
+        this._flushEdits(this._edits);
+        const scope = { actor, target };
+        this._scope = scope;
+        this._edits = null;
+        this.portfolio = null;
+        this.observations = [];
+        this.analyses = [];
+        this.aiFeedback = null;
+        this.isGeneratingFeedback = false;
+        this.feedbackError = false;
+        this.saveError = false;
+        this.isSaving = false;
+        this.loadError = false;
+        this.loading = Boolean(actor);
+        if (!actor) return;
         try {
-            // 1. Ensure portfolio exists
-            await this.practiceService.generatePortfolio(uid);
-
-            // 2. Load data
-            const [portfolio, observations, analyses] = await Promise.all([
-                this.practiceService.getPortfolio(uid),
-                this.practiceService.getObservations(uid),
-                this.practiceService.getAnalyses(uid)
-            ]);
-
+            const { portfolio, observations, analyses } = await this.practiceService.openPortfolio(target);
+            if (this._scope !== scope || auth.currentUser?.uid !== actor) return;
             this.portfolio = portfolio;
-            this.observations = observations || [];
-            this.analyses = analyses || [];
-
-            // Restore AI Feedback if saved (assuming we might save it in portfolio later, but for now it's transient or we could save it)
-            // If we wanted to persist it, we'd add it to the portfolio object in Firestore.
-            // For now, let's keep it transient as requested ("Generate" button implies on-demand).
-
+            this.observations = observations;
+            this.analyses = analyses;
+            this._edits = { actor, id: portfolio.id, pending: {}, running: false, timer: null };
             this._calculateStats();
-        } catch (e) {
-            console.error("Failed to load portfolio data", e);
+        } catch (error) {
+            if (this._scope === scope) this.loadError = true;
         } finally {
-            this.loading = false;
+            if (this._scope === scope) this.loading = false;
         }
     }
 
@@ -124,41 +125,50 @@ export class PortfolioView extends Localized(LitElement) {
 
     _handleSwotChange(type, value) {
         if (!this.portfolio) return;
-        const swot = { ...(this.portfolio.swot || {}), [type]: value };
-        this.portfolio = { ...this.portfolio, swot };
-        this._triggerAutoSave();
+        this.portfolio = { ...this.portfolio, swot: { ...this.portfolio.swot, [type]: value } };
+        this._scheduleEdit('swot.' + type, value);
     }
 
     _handleReflectionChange(value) {
         if (!this.portfolio) return;
         this.portfolio = { ...this.portfolio, selfReflection: value };
-        this._triggerAutoSave();
+        this._scheduleEdit('selfReflection', value);
     }
 
-    _triggerAutoSave() {
-        if (this._saveDebounceTimer) clearTimeout(this._saveDebounceTimer);
+    _scheduleEdit(field, value) {
+        const edits = this._edits;
+        if (!edits || edits.actor !== auth.currentUser?.uid) return;
+        edits.pending[field] = value;
+        clearTimeout(edits.timer);
         this.isSaving = true;
-        this._saveDebounceTimer = setTimeout(async () => {
-            if (this.portfolio && this.portfolio.id) {
-                try {
-                    // We need to implement updatePortfolio in PracticeService or use generic update
-                    // Assuming PracticeService.updatePortfolio will be implemented in Step 3
-                    if (this.practiceService.updatePortfolio) {
-                        await this.practiceService.updatePortfolio(this.portfolio.id, {
-                            swot: this.portfolio.swot,
-                            selfReflection: this.portfolio.selfReflection
-                        });
-                    } else {
-                        // Fallback or todo
-                        console.warn("updatePortfolio method missing in PracticeService");
-                    }
-                } catch (e) {
-                    console.error("Auto-save failed", e);
-                } finally {
-                    this.isSaving = false;
-                }
-            }
-        }, 1000);
+        this.saveError = false;
+        edits.timer = setTimeout(() => this._flushEdits(edits), 750);
+    }
+
+    async _flushEdits(edits) {
+        if (!edits) return;
+        clearTimeout(edits.timer);
+        edits.timer = null;
+        if (edits.running || edits.actor !== auth.currentUser?.uid || !Object.keys(edits.pending).length) return;
+        const patch = edits.pending;
+        edits.pending = {};
+        edits.running = true;
+        if (this._edits === edits) {
+            this.isSaving = true;
+            this.saveError = false;
+        }
+        try {
+            await this.practiceService.updatePortfolio(edits.id, patch);
+        } catch (error) {
+            // Keep the most recent local value of each unsaved field for an explicit retry.
+            edits.pending = { ...patch, ...edits.pending };
+            if (this._edits === edits) this.saveError = true;
+            return;
+        } finally {
+            edits.running = false;
+            if (this._edits === edits) this.isSaving = Boolean(edits.timer);
+        }
+        if (!edits.timer && Object.keys(edits.pending).length) await this._flushEdits(edits);
     }
 
     // --- AI Supervisor Logic ---
@@ -208,6 +218,10 @@ export class PortfolioView extends Localized(LitElement) {
     }
 
     async _generateAiFeedback() {
+        if (this.isGeneratingFeedback || !this.portfolio || this._scope?.actor !== auth.currentUser?.uid) return;
+        const scope = this._scope;
+        this.aiFeedback = null;
+        this.feedbackError = false;
         this.isGeneratingFeedback = true;
         try {
             const data = {
@@ -217,18 +231,23 @@ export class PortfolioView extends Localized(LitElement) {
             };
 
             const result = await generatePortfolioFeedback(data);
-            this.aiFeedback = result.data; // Callable returns { data: ... }
-        } catch (e) {
-            console.error("AI Feedback failed", e);
-            alert("Nepodařilo se vygenerovat zpětnou vazbu. Zkuste to prosím později.");
+            const feedback = result?.data;
+            if (feedback?.error || typeof feedback?.criticalObservation !== 'string' || !feedback.criticalObservation.trim() ||
+                typeof feedback?.actionableTip !== 'string' || !feedback.actionableTip.trim()) {
+                throw new Error('Zpětná vazba nemá očekávaný formát.');
+            }
+            if (this._scope === scope && auth.currentUser?.uid === scope.actor) this.aiFeedback = feedback;
+        } catch (error) {
+            if (this._scope === scope) this.feedbackError = true;
         } finally {
-            this.isGeneratingFeedback = false;
+            if (this._scope === scope) this.isGeneratingFeedback = false;
         }
     }
 
     // ---------------------------
 
     async _generatePDF() {
+        if (!this.portfolio || this._scope?.actor !== auth.currentUser?.uid) return;
         // Fix for autoTable not being applied automatically in some ESM environments
         if (typeof autoTable === 'object' && autoTable.applyPlugin) {
             autoTable.applyPlugin(jsPDF);
@@ -248,7 +267,9 @@ export class PortfolioView extends Localized(LitElement) {
         doc.setFontSize(12);
         doc.text(`${this.t('portfolio.generated_on')}: ${new Date().toLocaleDateString()}`, margin, y);
         y += 10;
-        doc.text(`Student: ${auth.currentUser?.displayName || auth.currentUser?.email}`, margin, y);
+        const owner = this.portfolio.studentId === auth.currentUser.uid
+            ? auth.currentUser.displayName || auth.currentUser.email || auth.currentUser.uid : this.portfolio.studentId;
+        doc.text(`Student: ${owner}`, margin, y);
         y += 20;
 
         // AI Feedback Section in PDF
@@ -258,7 +279,7 @@ export class PortfolioView extends Localized(LitElement) {
 
              doc.setFontSize(14);
              doc.setTextColor(22, 101, 52); // Green text
-             doc.text("🤖 Hodnocení AI Mentora", margin + 5, y + 10);
+             doc.text(this.aiFeedback.simulated ? this.t('portfolio.feedback_example') : "Hodnocení AI mentora", margin + 5, y + 10);
 
              doc.setFontSize(11);
              doc.setTextColor(0, 0, 0);
@@ -428,6 +449,14 @@ export class PortfolioView extends Localized(LitElement) {
             `;
         }
 
+        if (!this.portfolio) {
+            return html`<div class="p-6 text-slate-600" role="status">
+                ${this.loadError ? this.t('portfolio.load_failed') : this.t('portfolio.sign_in_required')}
+                ${this.loadError ? html`<button class="ml-3 text-indigo-700 underline" @click=${() => this._openPortfolio(true)}>
+                    ${this.t('portfolio.retry_load')}</button>` : nothing}
+            </div>`;
+        }
+
         const swot = this.portfolio?.swot || {};
 
         return html`
@@ -461,6 +490,8 @@ export class PortfolioView extends Localized(LitElement) {
                         </button>
                     </div>
 
+                    ${this.feedbackError ? html`<p role="alert" class="py-2 text-red-700">${this.t('portfolio.feedback_failed')}</p>` : nothing}
+                    ${this.aiFeedback?.simulated ? html`<p class="py-2 text-slate-600">${this.t('portfolio.feedback_example')}</p>` : nothing}
                     ${this.aiFeedback ? html`
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <!-- Critical Observation -->
@@ -504,6 +535,9 @@ export class PortfolioView extends Localized(LitElement) {
                     </div>
                 </div>
 
+                ${this.saveError ? html`<p role="alert" class="text-red-700">${this.t('portfolio.save_failed')}
+                    <button class="ml-2 underline" @click=${() => this._flushEdits(this._edits)}>${this.t('portfolio.retry_save')}</button>
+                </p>` : nothing}
                 <!-- SWOT Analysis -->
                 <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                     <div class="p-6 border-b border-slate-100 flex justify-between items-center">
