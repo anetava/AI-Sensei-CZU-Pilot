@@ -31,12 +31,12 @@ service firebase.storage {
     // Allow students to upload practical work
     // Matches path: practical_uploads/{sessionId}/{fileName}
     match /practical_uploads/{sessionId}/{fileName} {
-      // Allow read: Professors need to see it, Students need to see their own
-      allow read: if request.auth != null;
-      
-      // Allow write: User can upload if they are authenticated
-      // Security check: filename must start with the user's UID to prevent overwriting others' work
-      allow write: if request.auth != null && fileName.matches(request.auth.uid + '.*');
+      function isOwnPhoto() {
+        return request.auth != null && fileName.matches('.+_[0-9]+[.]jpg')
+          && fileName.replace('_[0-9]+[.]jpg$', '') == request.auth.uid;
+      }
+      allow read: if isProfessor() || isOwnPhoto();
+      allow write: if isOwnPhoto();
     }
     // ---------------------------------------------
 

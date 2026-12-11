@@ -126,7 +126,17 @@ service cloud.firestore {
     }
     match /practical_submissions/{submissionId} {
       allow read: if (resource.data.studentId == request.auth.uid) || isProfessor();
-      allow create: if isSignedIn(); // Students create submissions
+      function validOwnPhoto() {
+        let photo = request.resource.data;
+        let parts = photo.storagePath.split('/');
+        return photo.keys().hasOnly(['sessionId', 'studentId', 'storagePath', 'submittedAt', 'status'])
+          && photo.studentId == request.auth.uid && photo.status == 'pending'
+          && photo.submittedAt == request.time && parts.size() == 3
+          && parts[0] == 'practical_uploads' && parts[1] == photo.sessionId
+          && parts[2].matches('.+_[0-9]+[.]jpg')
+          && parts[2].replace('_[0-9]+[.]jpg$', '') == request.auth.uid;
+      }
+      allow create: if isSignedIn() && validOwnPhoto();
       allow update: if isProfessor(); // Professor grades it
       allow delete: if request.auth != null && request.auth.uid == resource.data.studentId;
     }
@@ -134,7 +144,8 @@ service cloud.firestore {
     // Kolekcia pre metadáta súborov (index pre Storage)
     match /fileMetadata/{fileId} {
       allow create: if isProfessor() && request.resource.data.ownerId == request.auth.uid;
-      allow read, delete: if (isSignedIn() && resource.data.ownerId == request.auth.uid) || request.auth.token.get('email', '') == 'profesor@profesor.cz';
+      allow read, delete: if isOwner(resource.data.ownerId) ||
+        (isProfessor() && request.auth.token.get('email', '') == 'profesor@profesor.cz');
       allow update: if (isSignedIn() && resource.data.ownerId == request.auth.uid);
     }
 

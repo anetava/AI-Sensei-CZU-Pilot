@@ -5,9 +5,7 @@ const { HttpsError } = require("firebase-functions/v2/https");
 
 // --- KONFIGURACE MODELU ---
 const LOCATION = "europe-west1";
-const PROJECT_ID = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
-const FIREBASE_CONFIG = process.env.FIREBASE_CONFIG ? JSON.parse(process.env.FIREBASE_CONFIG) : {};
-const STORAGE_BUCKET = process.env.STORAGE_BUCKET || FIREBASE_CONFIG.storageBucket || (PROJECT_ID === "ai-sensei-prod" ? "ai-sensei-prod.firebasestorage.app" : "ai-sensei-czu-pilot.firebasestorage.app");
+import { storageBucketName } from "./storage-project";
 
 // Lazy loading global variables
 let vertex_ai: any = null;
@@ -364,7 +362,7 @@ async function generateJsonFromPrompt(prompt: string, systemInstruction?: string
 // exports.generateJsonFromPrompt = generateJsonFromPrompt;
 
 async function generateTextFromDocuments(filePaths: string[], prompt: string, systemInstruction?: string): Promise<string> {
-    const bucket = getStorage().bucket(process.env.STORAGE_BUCKET || STORAGE_BUCKET);
+    const bucket = getStorage().bucket(storageBucketName());
     const parts: Part[] = [];
     let loadedFiles = 0;
     
@@ -407,7 +405,7 @@ async function generateTextFromDocuments(filePaths: string[], prompt: string, sy
 // exports.generateTextFromDocuments = generateTextFromDocuments;
 
 async function generateJsonFromDocuments(filePaths: string[], prompt: string, systemInstruction?: string): Promise<any> {
-    const bucket = getStorage().bucket(process.env.STORAGE_BUCKET || STORAGE_BUCKET);
+    const bucket = getStorage().bucket(storageBucketName());
     const parts: Part[] = [];
     
     // OPRAVA: Iterácia s čistením cesty a inteligentným fallbackom

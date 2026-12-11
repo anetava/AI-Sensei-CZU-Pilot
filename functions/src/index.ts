@@ -18,6 +18,11 @@ import * as GeminiAPI from "./gemini-api";
 import { SUBMISSION_STATUS, SUBMISSION_OUTCOME } from "./shared-constants";
 import { generateClassReport } from "./analytics";
 import { exportAnonymizedData } from "./export-engine";
+import { storageBucketName } from "./storage-project";
+import {
+    documentId, hasAssignedGroup, isLegacyAdmin, isPracticalPhoto,
+    requireCaller, requireCourseFile, requireLegacyAdmin, requireProfessor
+} from "./legacy-access";
 
 // Lazy load heavy dependencies
 // const pdf = require("pdf-parse");
@@ -68,16 +73,6 @@ function loadPdfParser(): (buffer: Buffer, options?: any) => Promise<any> {
 }
 
 const DEPLOY_REGION = "europe-west1";
-// Dynamically determine storage bucket based on environment
-const FIREBASE_CONFIG = process.env.FIREBASE_CONFIG ? JSON.parse(process.env.FIREBASE_CONFIG) : {};
-const PROJECT_ID = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
-// Hardcode fallback to ensure it's never undefined in emulator/dev
-const STORAGE_BUCKET = FIREBASE_CONFIG.storageBucket || (PROJECT_ID === "ai-sensei-prod" ? "ai-sensei-prod.firebasestorage.app" : "ai-sensei-czu-pilot.firebasestorage.app");
-
-if (!STORAGE_BUCKET) {
-    logger.error("CRITICAL: STORAGE_BUCKET could not be determined.");
-}
-
 initializeApp();
 const db = getFirestore();
 const corsHandler = cors({ origin: true });
@@ -114,7 +109,7 @@ exports.startMagicGeneration = onCall({
         throw new HttpsError("invalid-argument", "Missing lessonId.");
     }
 
-    const lessonRef = db.collection("lessons").doc(lessonId);
+    const lessonRef = db.collection("lessons").doc(documentId(lessonId));
 
     // --- DEBUG LOGGING SETUP ---
     const debugLogs: string[] = [];
@@ -145,7 +140,7 @@ exports.startMagicGeneration = onCall({
         log(`[Magic] Config loaded: Slides=${magicSlidesCount}, Quiz=${magicQuizCount}, Flashcards=${magicFlashcardCount}`);
 
         const pdf = loadPdfParser();
-        const bucket = getStorage().bucket(STORAGE_BUCKET);
+        const bucket = getStorage().bucket(storageBucketName());
 
         // 1. PDF Extraction
         let fullTextContext = "";
@@ -164,7 +159,7 @@ exports.startMagicGeneration = onCall({
                      // 2. Legacy Fallback Check
                      // If the file was historically in 'main-course', we check if we should allow it.
                      const isLegacy = rawPath.includes("courses/main-course/");
-                     const isAdmin = request.auth.token.email === "profesor@profesor.cz";
+                     const isAdmin = isLegacyAdmin(request.auth);
 
                      let buffer, finalPath;
 
@@ -196,7 +191,7 @@ exports.startMagicGeneration = onCall({
                      if (finalPath.toLowerCase().endsWith(".pdf")) {
                          const pdfData = await pdf(buffer);
                          text = pdfData.text;
-                         log(`[Magic] PDF ${finalPath}: ${text.length} chars. Snippet: "${text.substring(0, 100)}..."`);
+                         log(`[Magic] Read ${text.length} characters from the source PDF.`);
 
                          // --- FALLBACK: Gemini Vision for Scans ---
                          if (text.trim().length < 100) {
@@ -645,7 +640,7 @@ exports.generatePodcastAudio = onCall({
         logger.log(`Audio segments concatenated. Total size: ${finalAudioBuffer.length} bytes.`);
 
         // 4. Uloženie do Firebase Storage
-        const bucket = getStorage().bucket(STORAGE_BUCKET);
+        const bucket = getStorage().bucket(storageBucketName());
 
         // Ak máme episodeIndex, vytvoríme unikátny názov súboru
         let filePath = `podcasts/${lessonId}.mp3`;
@@ -674,7 +669,7 @@ exports.generatePodcastAudio = onCall({
         // alebo ak je to posledný generovaný (to je asi OK).
         // Ale UI bude používať vrátený `storagePath`, takže toto pole vo Firestore je skôr fallback.
 
-        await db.collection("lessons").doc(lessonId).update({
+        await db.collection("lessons").doc(documentId(lessonId)).update({
             podcast_audio_path: filePath,
             podcast_generated_at: FieldValue.serverTimestamp()
         });
@@ -722,7 +717,7 @@ exports.generateComicPanelImage = onCall({
 
         const imageBase64 = await GeminiAPI.generateImageFromPrompt(enhancedPrompt);
 
-        const bucket = getStorage().bucket(STORAGE_BUCKET);
+        const bucket = getStorage().bucket(storageBucketName());
         const fileName = `comic_${lessonId}_${panelIndex}_${Date.now()}.png`;
         const storagePath = `courses/${request.auth.uid}/media/generated/${fileName}`;
         const file = bucket.file(storagePath);
@@ -765,7 +760,10 @@ exports.generateContent = onCall({
     memory: "2GiB",
     cors: true
 }, async (request: CallableRequest) => {
-    const { contentType, promptData, filePaths } = request.data;
+    const caller = requireProfessor(request.auth);
+    const { contentType, promptData, filePaths = [] } = request.data ?? {};
+    if (!Array.isArray(filePaths)) throw new HttpsError("invalid-argument", "Neplatný seznam souborů.");
+    const ownedPaths = filePaths.map(path => requireCourseFile(path, storageBucketName(), caller));
     if (!contentType || !promptData) {
         throw new HttpsError("invalid-argument", "Missing contentType or promptData.");
     }
@@ -1055,7 +1053,7 @@ Each script object must have: 'speaker' ("Host" or "Guest"), 'text' (string).`;
         // RAG Pipeline Logic
         if (filePaths && filePaths.length > 0) {
             // RAG-based response
-            logger.log(`[RAG] Starting RAG process for prompt: "${finalPrompt}" with ${filePaths.length} files.`);
+            logger.log(`[RAG] Starting generation with ${filePaths.length} source files.`);
 
 
 
@@ -1064,7 +1062,7 @@ Each script object must have: 'speaker' ("Host" or "Guest"), 'text' (string).`;
 
             // 2. Fetch all chunks from the relevant files
             const allChunks: any[] = [];
-            for (const filePath of filePaths) {
+            for (const filePath of ownedPaths) {
                 // Ensure filePath is a valid string
                 if (!filePath || typeof filePath !== "string") continue;
 
@@ -1078,7 +1076,11 @@ Each script object must have: 'speaker' ("Host" or "Guest"), 'text' (string).`;
                 // Odstránime príponu (napr. .pdf, .txt), aby sme získali čisté ID dokumentu
                 const fileId = rawFileId.includes(".") ? rawFileId.split(".").shift() : rawFileId;
 
-                const chunksSnapshot = await db.collection(`fileMetadata/${fileId}/chunks`).get();
+                if (!fileId) continue;
+                // Older chunks have no provenance. The existing document fallback
+                // reads the authorized object directly until it is reindexed.
+                const chunksSnapshot = await db.collection("fileMetadata").doc(documentId(fileId)).collection("chunks")
+                    .where("ownerId", "==", caller.uid).where("storagePath", "==", filePath).get();
                 chunksSnapshot.forEach((doc: QueryDocumentSnapshot) => {
                     allChunks.push(doc.data());
                 });
@@ -1171,12 +1173,11 @@ exports.processFileForRAG = onCall({ region: DEPLOY_REGION, timeoutSeconds: 540,
     }
 
     // Debug Log for Environment Variables
-    logger.log(`[RAG] Environment Check - GCLOUD_PROJECT: ${process.env.GCLOUD_PROJECT}, GCP_PROJECT: ${process.env.GCP_PROJECT}, STORAGE_BUCKET: ${STORAGE_BUCKET}`);
+    logger.log(`[RAG] Environment Check - GCLOUD_PROJECT: ${process.env.GCLOUD_PROJECT}, GCP_PROJECT: ${process.env.GCP_PROJECT}, STORAGE_BUCKET: ${storageBucketName()}`);
 
     const { fileId } = request.data;
-    if (!fileId) {
-        throw new HttpsError("invalid-argument", "Missing fileId.");
-    }
+    documentId(fileId);
+    let authorized = false;
 
     try {
         logger.log(`[RAG] Starting processing for fileId: ${fileId}`);
@@ -1196,8 +1197,10 @@ exports.processFileForRAG = onCall({ region: DEPLOY_REGION, timeoutSeconds: 540,
         }
 
         // 1. Download file from Storage
-        const bucket = getStorage().bucket(STORAGE_BUCKET);
-        const file = bucket.file(storagePath);
+        const bucket = getStorage().bucket(storageBucketName());
+        const ownedPath = requireCourseFile(storagePath, bucket.name, request.auth);
+        authorized = true;
+        const file = bucket.file(ownedPath);
         const [fileBuffer] = await file.download();
         logger.log(`[RAG] Downloaded ${storagePath} (${(fileBuffer.length / 1024).toFixed(2)} KB)`);
 
@@ -1214,10 +1217,7 @@ exports.processFileForRAG = onCall({ region: DEPLOY_REGION, timeoutSeconds: 540,
             const pdfData = await pdf(fileBuffer);
             text = pdfData.text;
 
-            // --- DEBUG LOGGING FOR PDF EXTRACTION ---
             logger.log(`[RAG] PDF Stats - Pages: ${pdfData.numpages}, Text Length: ${text.length}`);
-            logger.log(`[RAG] Extracted Text Snippet (first 100 chars): "${text.substring(0, 100)}"`);
-            // ----------------------------------------
 
         } catch (pdfError: any) {
             logger.error("[RAG] PDF parsing failed:", pdfError);
@@ -1262,6 +1262,8 @@ exports.processFileForRAG = onCall({ region: DEPLOY_REGION, timeoutSeconds: 540,
                         text: chunkText,
                         embedding: embedding,
                         fileId: fileId,
+                        ownerId,
+                        storagePath: ownedPath,
                         chunkIndex: i + index,
                         createdAt: FieldValue.serverTimestamp(),
                     });
@@ -1283,10 +1285,11 @@ exports.processFileForRAG = onCall({ region: DEPLOY_REGION, timeoutSeconds: 540,
 
     } catch (error: any) {
         logger.error(`[RAG] Error processing file ${fileId}:`, error);
-        // Attempt to mark the file as failed in Firestore
+        // A rejected request must never change another user's file status.
+        if (!authorized) throw error;
         try {
             const errorMessage = error instanceof Error ? error.message : String(error);
-            await db.collection("fileMetadata").doc(fileId).update({ ragStatus: "failed", error: errorMessage });
+            await db.collection("fileMetadata").doc(documentId(fileId)).update({ ragStatus: "failed", error: errorMessage });
         } catch (updateError) {
             logger.error(`[RAG] Failed to update file metadata with error status for ${fileId}:`, updateError);
         }
@@ -1309,11 +1312,23 @@ exports.processFileForRAG = onCall({ region: DEPLOY_REGION, timeoutSeconds: 540,
     }
 });
 
+async function readableLesson(caller: NonNullable<CallableRequest["auth"]>, id: unknown) {
+    const lesson = await db.collection("lessons").doc(documentId(id)).get();
+    const data = lesson.data();
+    if (data && (caller.token.role === "professor" || data.ownerId === caller.uid)) return data;
+    if (data && caller.token.role === "student") {
+        const profile = await db.collection("users").doc(caller.uid).get();
+        if (hasAssignedGroup(data.assignedToGroups, profile.get("memberOfGroups"))) return data;
+    }
+    throw new HttpsError("permission-denied", "K této lekci nemáte přístup.");
+}
+
 exports.getAiAssistantResponse = onCall({
     region: DEPLOY_REGION,
     timeoutSeconds: 300, // <-- ZMENENÉ (5 minút) - AI volanie môže byť pomalé
     memory: "2GiB"
 }, async (request: CallableRequest) => {
+    const caller = requireCaller(request.auth);
     const { lessonId, userQuestion, mode, role } = request.data;
 
     // Only userQuestion is mandatory now
@@ -1322,10 +1337,14 @@ exports.getAiAssistantResponse = onCall({
     }
 
     // 1. Context Awareness: Get User Info
-    const userRole = request.auth?.token.role || "student";
+    const userRole = caller.token.role || "student";
     const userLanguage = request.data.language || "cs"; // Default to Czech
 
     try {
+        let lessonData;
+        if (lessonId && lessonId !== "general" && lessonId !== "guide-bot") {
+            lessonData = await readableLesson(caller, lessonId);
+        }
         let prompt;
 
         // --- MODE A: MISSION SIMULATION (Role-Play) ---
@@ -1342,35 +1361,27 @@ exports.getAiAssistantResponse = onCall({
             4. SAFETY: If the user deviates significantly, steer them back to the mission objectives.
             `;
 
-             // Fetch Lesson Data for Context (Mission Config)
-             if (lessonId) {
-                const lessonRef = db.collection("lessons").doc(lessonId);
-                const lessonDoc = await lessonRef.get();
-                if (lessonDoc.exists) {
-                    const lessonData = lessonDoc.data();
-                    const missionConfig = lessonData?.mission_config || {};
-                    // Check top-level activeCrisis or legacy mission_config.active_crisis
-                    const activeCrisis = lessonData?.activeCrisis || missionConfig.active_crisis || null;
+            if (lessonData) {
+                const missionConfig = lessonData.mission_config || {};
+                // Check top-level activeCrisis or legacy mission_config.active_crisis
+                const activeCrisis = lessonData?.activeCrisis || missionConfig.active_crisis || null;
 
-                    const contextData = {
-                        mission_title: lessonData?.title,
-                        mission_briefing: missionConfig.briefing || "Classified",
-                        user_role_details: missionConfig.roles && Array.isArray(missionConfig.roles) ? missionConfig.roles.find((r: any) => r.title === simRole) : null,
-                        active_crisis: activeCrisis
-                    };
+                const contextData = {
+                    mission_title: lessonData?.title,
+                    mission_briefing: missionConfig.briefing || "Classified",
+                    user_role_details: missionConfig.roles && Array.isArray(missionConfig.roles) ? missionConfig.roles.find((r: any) => r.title === simRole) : null,
+                    active_crisis: activeCrisis
+                };
 
-                    prompt = `${systemContext}
+                prompt = `${systemContext}
 
-                    MISSION CONTEXT (CLASSIFIED):
-                    ${JSON.stringify(contextData).substring(0, 10000)}
+                MISSION CONTEXT (CLASSIFIED):
+                ${JSON.stringify(contextData).substring(0, 10000)}
 
-                    INCOMING TRANSMISSION FROM AGENT: "${userQuestion}"`;
-                } else {
-                     prompt = `${systemContext}\n\nINCOMING TRANSMISSION: "${userQuestion}"`;
-                }
-             } else {
-                 prompt = `${systemContext}\n\nINCOMING TRANSMISSION: "${userQuestion}"`;
-             }
+                INCOMING TRANSMISSION FROM AGENT: "${userQuestion}"`;
+            } else {
+                prompt = `${systemContext}\n\nINCOMING TRANSMISSION: "${userQuestion}"`;
+            }
         }
         // --- MODE B: STANDARD ASSISTANT (Pedagogical) ---
         else {
@@ -1392,14 +1403,6 @@ exports.getAiAssistantResponse = onCall({
                  User Question: "${userQuestion}"`;
             } else {
                 // 2. Context Awareness: Fetch Latest Lesson Data
-                const lessonRef = db.collection("lessons").doc(lessonId);
-                const lessonDoc = await lessonRef.get();
-
-                if (!lessonDoc.exists) {
-                    throw new HttpsError("not-found", "Lesson not found");
-                }
-
-                const lessonData = lessonDoc.data();
                 const lessonTitle = lessonData?.title || "Untitled Lesson";
 
                 // Serialize content efficiently (avoid huge raw dumps if possible, but for now we include core fields)
@@ -1507,7 +1510,7 @@ exports.sendMessageFromStudent = onCall({ region: DEPLOY_REGION }, async (reques
     }
 
     try {
-        const studentDoc = await db.collection("students").doc(studentId).get();
+        const studentDoc = await db.collection("students").doc(documentId(studentId)).get();
         if (!studentDoc.exists) {
             throw new HttpsError("not-found", "Profil studenta nebyl nalezen.");
         }
@@ -1534,8 +1537,10 @@ exports.sendMessageFromStudent = onCall({ region: DEPLOY_REGION }, async (reques
 });
 
 exports.sendMessageToStudent = onCall({ region: DEPLOY_REGION, secrets: ["TELEGRAM_BOT_TOKEN"] }, async (request: CallableRequest) => {
+    requireProfessor(request.auth);
     const { studentId, text } = request.data;
-    if (!studentId || !text) {
+    documentId(studentId);
+    if (!text) {
         throw new HttpsError("invalid-argument", "Chybí ID studenta nebo text zprávy.");
     }
     try {
@@ -1563,7 +1568,7 @@ exports.sendMessageToStudent = onCall({ region: DEPLOY_REGION, secrets: ["TELEGR
 
         await batch.commit();
 
-        const studentDoc = await db.collection("students").doc(studentId).get();
+        const studentDoc = await db.collection("students").doc(documentId(studentId)).get();
         if (studentDoc.exists && studentDoc.data()?.telegramChatId) {
             const chatId = studentDoc.data()?.telegramChatId;
             const notificationText = `*Nová zpráva od profesora:*\n\n${text}`;
@@ -1578,6 +1583,7 @@ exports.sendMessageToStudent = onCall({ region: DEPLOY_REGION, secrets: ["TELEGR
 
 // ... (Rest of file unchanged) ...
 exports.getGlobalAnalytics = onCall({ region: DEPLOY_REGION }, async (request: CallableRequest) => {
+    requireProfessor(request.auth);
     try {
         // ... (kód zostáva nezmenený) ...
         // 1. Získať počet študentov
@@ -1623,7 +1629,7 @@ exports.getGlobalAnalytics = onCall({ region: DEPLOY_REGION }, async (request: C
         // Získať mená študentov
         const topStudents: any[] = [];
         for (const [studentId, count] of sortedActivity) {
-            const studentDoc = await db.collection("students").doc(studentId).get();
+            const studentDoc = await db.collection("students").doc(documentId(studentId)).get();
             if (studentDoc.exists) {
                 topStudents.push({
                     name: studentDoc.data()?.name || "Neznámý student",
@@ -1653,15 +1659,13 @@ exports.getAiStudentSummary = onCall({
     timeoutSeconds: 300, // <-- ZMENENÉ (5 minút) - AI volanie môže byť pomalé
     memory: "2GiB"
 }, async (request: CallableRequest) => {
+    requireProfessor(request.auth);
     const { studentId } = request.data;
-    if (!studentId) {
-        logger.error("getAiStudentSummary called without studentId.");
-        throw new HttpsError("invalid-argument", "Chybí ID studenta.");
-    }
+    documentId(studentId);
 
     try {
         // 1. Získať dáta študenta
-        const studentDoc = await db.collection("students").doc(studentId).get();
+        const studentDoc = await db.collection("students").doc(documentId(studentId)).get();
         if (!studentDoc.exists) {
             throw new HttpsError("not-found", "Student nebyl nalezen.");
         }
@@ -1728,7 +1732,7 @@ ${promptContext}
 
         // ===== NOVÝ KROK: Uloženie analýzy do profilu študenta =====
         try {
-            const studentRef = db.collection("students").doc(studentId);
+            const studentRef = db.collection("students").doc(documentId(studentId));
             await studentRef.update({
                 aiSummary: {
                     text: summary, // Vygenerovaný text
@@ -1988,7 +1992,7 @@ exports.joinClass = onCall({ region: DEPLOY_REGION, cors: true }, async (request
         const initialGroupDoc = querySnapshot.docs[0];
         const groupId = initialGroupDoc.id;
         const groupRef = groupsRef.doc(groupId);
-        const studentRef = db.collection("students").doc(studentId);
+        const studentRef = db.collection("students").doc(documentId(studentId));
         const userRef = db.collection("users").doc(studentId);
 
         let groupName = "Unknown Class";
@@ -2078,7 +2082,7 @@ exports.registerUserWithRole = onCall({ region: DEPLOY_REGION }, async (request:
         // 3. ATOMIC WRITE: Create Firestore Documents
         const batch = db.batch();
 
-        const userDocRef = db.collection("users").doc(userId);
+        const userDocRef = db.collection("users").doc(documentId(userId));
         batch.set(userDocRef, {
             email: email,
             role: role,
@@ -2118,11 +2122,7 @@ exports.registerUserWithRole = onCall({ region: DEPLOY_REGION }, async (request:
 });
 
 exports.admin_setUserRole = onCall({ region: DEPLOY_REGION }, async (request: CallableRequest) => {
-    // 1. Verify caller is the admin
-    if (request.auth?.token.email !== "profesor@profesor.cz") {
-        logger.warn(`Unauthorized role change attempt by ${request.auth?.token.email}`);
-        throw new HttpsError("unauthenticated", "Tato akce vyžaduje oprávnění administrátora.");
-    }
+    requireLegacyAdmin(request.auth);
 
     const { userId, newRole } = request.data;
 
@@ -2136,13 +2136,14 @@ exports.admin_setUserRole = onCall({ region: DEPLOY_REGION }, async (request: Ca
 
     try {
         // Set custom claims
-        await getAuth().setCustomUserClaims(userId, { role: newRole });
+        const account = await getAuth().getUser(userId);
+        await getAuth().setCustomUserClaims(userId, { ...account.customClaims, role: newRole });
 
         // 3. Update user role in Firestore
-        const userRef = db.collection("users").doc(userId);
+        const userRef = db.collection("users").doc(documentId(userId));
         await userRef.update({ role: newRole });
 
-        logger.log(`Admin ${request.auth.token.email} successfully changed role of user ${userId} to ${newRole}`);
+        logger.log(`Admin ${request.auth?.token.email} successfully changed role of user ${userId} to ${newRole}`);
 
         // 4. Return success
         return { success: true, message: "Role uživatele byla úspěšně změněna." };
@@ -2171,7 +2172,7 @@ exports.onUserCreate = functions.firestore.document("users/{userId}").onCreate(a
             return;
         }
 
-        await getAuth().setCustomUserClaims(userId, { role: role });
+        await getAuth().setCustomUserClaims(userId, { ...user.customClaims, role: role });
         logger.log(`Custom claim set for user ${userId}: role=${role}`);
     } catch (error) {
         logger.error(`Error setting custom claim for user ${userId}:`, error);
@@ -2226,7 +2227,7 @@ exports.getSecureUploadUrl = onCall({ region: DEPLOY_REGION }, async (request: C
         // 3. Generovanie Signed URL
         const storage = getStorage();
         // Použijeme predvolený bucket projektu alebo fallback
-        const bucketName = STORAGE_BUCKET || "ai-sensei-czu-pilot.firebasestorage.app";
+        const bucketName = storageBucketName();
         const bucket = storage.bucket(bucketName);
         const file = bucket.file(filePath);
 
@@ -2285,8 +2286,9 @@ exports.finalizeUpload = onCall({ region: DEPLOY_REGION }, async (request: Calla
 
     logger.log(`Starting finalizeUpload for docId: ${docId}, filePath: ${filePath}`);
 
-    const currentUserId = request.auth.uid;
-    const docRef = db.collection("fileMetadata").doc(docId);
+    const caller = requireProfessor(request.auth);
+    const currentUserId = caller.uid;
+    const docRef = db.collection("fileMetadata").doc(documentId(docId));
 
     try {
         const doc = await docRef.get();
@@ -2306,8 +2308,12 @@ exports.finalizeUpload = onCall({ region: DEPLOY_REGION }, async (request: Calla
         }
 
         const storage = getStorage();
-        const bucket = storage.bucket(STORAGE_BUCKET);
-        const file = bucket.file(filePath);
+        const bucket = storage.bucket(storageBucketName());
+        const ownedPath = requireCourseFile(filePath, bucket.name, caller);
+        if (ownedPath !== metadata?.storagePath) {
+            throw new HttpsError("permission-denied", "Cesta neodpovídá evidovanému souboru.");
+        }
+        const file = bucket.file(ownedPath);
 
         try {
             logger.log(`Attempting to set metadata on gs://${bucket.name}/${filePath}...`);
@@ -2345,15 +2351,12 @@ exports.finalizeUpload = onCall({ region: DEPLOY_REGION }, async (request: Calla
 // =================== DATA MIGRATION FUNCTION ======================
 // ==================================================================
 exports.admin_migrateFileMetadata = onCall({ region: DEPLOY_REGION }, async (request: CallableRequest) => {
-    // 1. Authorize: Only the admin can run this
-    if (request.auth?.token.email !== "profesor@profesor.cz") {
-        throw new HttpsError("unauthenticated", "This action requires administrator privileges.");
-    }
+    requireLegacyAdmin(request.auth);
 
     logger.log("Starting metadata migration process...");
     const fileMetadataCollection = db.collection("fileMetadata");
     const storage = getStorage();
-    const bucket = storage.bucket(STORAGE_BUCKET);
+    const bucket = storage.bucket(storageBucketName());
 
     let processedCount = 0;
     let errorCount = 0;
@@ -2416,13 +2419,9 @@ exports.admin_migrateFileMetadata = onCall({ region: DEPLOY_REGION }, async (req
 // =================== EMERGENCY ROLE RESTORE =======================
 // ==================================================================
 exports.emergency_restoreProfessors = onCall({ region: DEPLOY_REGION }, async (request: CallableRequest) => {
-    // 1. Authorize: Bypass role check, use email for the admin
-    if (request.auth?.token.email !== "profesor@profesor.cz") {
-        logger.warn(`Unauthorized emergency role restore attempt by ${request.auth?.token.email}`);
-        throw new HttpsError("unauthenticated", "This action requires special administrator privileges.");
-    }
+    requireLegacyAdmin(request.auth);
 
-    logger.log(`Emergency role restore initiated by ${request.auth.token.email}...`);
+    logger.log(`Emergency role restore initiated by ${request.auth?.token.email}...`);
     const usersCollection = db.collection("users");
     const auth = getAuth();
     let updatedCount = 0;
@@ -2441,7 +2440,8 @@ exports.emergency_restoreProfessors = onCall({ region: DEPLOY_REGION }, async (r
             const email = userData.email || "N/A";
 
             try {
-                await getAuth().setCustomUserClaims(userId, { role: "professor" });
+                const account = await auth.getUser(userId);
+                await auth.setCustomUserClaims(userId, { ...account.customClaims, role: "professor" });
                 logger.log(`Successfully restored role 'professor' for user: ${userId} (${email})`);
                 updatedCount++;
             } catch (error) {
@@ -2480,16 +2480,13 @@ exports.emergency_restoreProfessors = onCall({ region: DEPLOY_REGION }, async (r
 // =================== ADMIN NUKE FUNCTION ==========================
 // ==================================================================
 exports.admin_nuke_all_files = onCall({ region: DEPLOY_REGION, timeoutSeconds: 540, memory: "1GiB" }, async (request: CallableRequest) => {
-    // 1. Authorize: Only the admin can run this
-    if (request.auth?.token.email !== "profesor@profesor.cz") {
-        throw new HttpsError("unauthenticated", "This action requires administrator privileges.");
-    }
+    requireLegacyAdmin(request.auth);
 
     logger.log("WARNING: Nuke initiated by admin. Deleting ALL fileMetadata and Storage files.");
 
     const fileMetadataCollection = db.collection("fileMetadata");
     const storage = getStorage();
-    const bucket = storage.bucket(STORAGE_BUCKET);
+    const bucket = storage.bucket(storageBucketName());
 
     let deletedDocs = 0;
     let deletedFiles = 0;
@@ -2554,11 +2551,7 @@ exports.admin_nuke_all_files = onCall({ region: DEPLOY_REGION, timeoutSeconds: 5
 });
 
 exports.admin_migrateStudentRoles = onCall({ region: DEPLOY_REGION }, async (request: CallableRequest) => {
-    // 1. Authorize: Only the admin can run this
-    if (request.auth?.token.email !== "profesor@profesor.cz") {
-        logger.warn(`Unauthorized role migration attempt by ${request.auth?.token.email}`);
-        throw new HttpsError("unauthenticated", "This action requires administrator privileges.");
-    }
+    requireLegacyAdmin(request.auth);
 
     logger.log("Starting student role migration process...");
     const studentsCollection = db.collection("students");
@@ -2712,8 +2705,8 @@ exports.evaluatePracticalSubmission = onDocumentWritten({
         return;
     }
 
-    if (!submission.sessionId || !submission.storagePath) {
-        logger.warn(`Submission ${submissionId} missing sessionId or storagePath.`);
+    if (!isPracticalPhoto(submission.storagePath, submission.sessionId, submission.studentId)) {
+        logger.warn(`Submission ${submissionId} has an invalid practical upload reference.`);
         return;
     }
 
@@ -2732,7 +2725,7 @@ exports.evaluatePracticalSubmission = onDocumentWritten({
         }
 
         // 2. Securely access the file & Generate Signed URL
-        const bucket = getStorage().bucket(STORAGE_BUCKET);
+        const bucket = getStorage().bucket(storageBucketName());
         const file = bucket.file(submission.storagePath);
 
         // Generate a long-lived Signed URL for the Professor View
@@ -3017,7 +3010,7 @@ exports.triggerCrisis = onCall({
     }
 
     try {
-        const lessonRef = db.collection("lessons").doc(lessonId);
+        const lessonRef = db.collection("lessons").doc(documentId(lessonId));
         const lessonDoc = await lessonRef.get();
 
         if (!lessonDoc.exists) {
@@ -3068,33 +3061,30 @@ exports.resolveCrisis = onCall({
     }
 
     try {
-        const lessonRef = db.collection("lessons").doc(lessonId);
+        const lessonRef = db.collection("lessons").doc(documentId(lessonId));
 
         // 1. Fetch current crisis data to calculate stats
-        const lessonDoc = await lessonRef.get();
-        if (lessonDoc.exists) {
-            const data = lessonDoc.data() || {};
-            const activeCrisis = data.activeCrisis;
+        const data = await readableLesson(request.auth, lessonId);
+        const activeCrisis = data.activeCrisis;
 
-            if (activeCrisis && activeCrisis.timestamp) {
-                // Calculate Duration
-                const startTime = activeCrisis.timestamp.toDate ? activeCrisis.timestamp.toDate() : new Date(activeCrisis.timestamp);
-                const now = new Date();
-                const durationMs = now.getTime() - startTime.getTime();
+        if (activeCrisis && activeCrisis.timestamp) {
+            // Calculate Duration
+            const startTime = activeCrisis.timestamp.toDate ? activeCrisis.timestamp.toDate() : new Date(activeCrisis.timestamp);
+            const now = new Date();
+            const durationMs = now.getTime() - startTime.getTime();
 
-                // Log Analytics Event
-                await db.collection("crisis_logs").add({
-                    studentId: request.auth.uid,
-                    lessonId: lessonId,
-                    crisisTitle: activeCrisis.title || "Unknown Crisis",
-                    durationMs: durationMs,
-                    resolvedAt: FieldValue.serverTimestamp(),
-                    // We can attempt to find classId later or store it here if known.
-                    // For now, we store the raw event.
-                });
+            // Log Analytics Event
+            await db.collection("crisis_logs").add({
+                studentId: request.auth.uid,
+                lessonId: lessonId,
+                crisisTitle: activeCrisis.title || "Unknown Crisis",
+                durationMs: durationMs,
+                resolvedAt: FieldValue.serverTimestamp(),
+                // We can attempt to find classId later or store it here if known.
+                // For now, we store the raw event.
+            });
 
-                logger.log(`Crisis resolved by ${request.auth.uid} in ${durationMs}ms`);
-            }
+            logger.log(`Crisis resolved by ${request.auth.uid} in ${durationMs}ms`);
         }
 
         // We can just delete the field to "resolve" it
@@ -3105,6 +3095,7 @@ exports.resolveCrisis = onCall({
         return { success: true, message: "Crisis resolved." };
 
     } catch (error: any) {
+        if (error instanceof HttpsError) throw error;
         logger.error("Error in resolveCrisis:", error);
         throw new HttpsError("internal", "Failed to resolve crisis.");
     }

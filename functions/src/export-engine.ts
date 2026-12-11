@@ -4,9 +4,7 @@ import { getStorage } from "firebase-admin/storage";
 import * as logger from "firebase-functions/logger";
 
 // Duplicate bucket logic to ensure consistency
-const PROJECT_ID = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
-const FIREBASE_CONFIG = process.env.FIREBASE_CONFIG ? JSON.parse(process.env.FIREBASE_CONFIG) : {};
-const STORAGE_BUCKET = FIREBASE_CONFIG.storageBucket || (PROJECT_ID === "ai-sensei-prod" ? "ai-sensei-prod.firebasestorage.app" : "ai-sensei-czu-pilot.firebasestorage.app");
+import { storageBucketName } from "./storage-project";
 
 export const exportAnonymizedData = onCall({
     region: "europe-west1",
@@ -162,7 +160,7 @@ export const exportAnonymizedData = onCall({
         }
 
         // 6. Upload to Storage
-        const bucket = getStorage().bucket(STORAGE_BUCKET);
+        const bucket = getStorage().bucket(storageBucketName());
         const fileName = `exports/${classId}_${Date.now()}.${extension}`;
         const file = bucket.file(fileName);
 
