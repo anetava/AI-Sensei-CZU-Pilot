@@ -1,5 +1,9 @@
 {
   "teacher_tools": {
+    "embed_open": "Experimentar o Adaptio no portal",
+    "embed_close": "Fechar demonstração",
+    "embed_title": "Demonstração do Adaptio",
+    "embed_fallback": "Abrir o Adaptio em outra aba",
     "menu": "Menu do professor",
     "close_menu": "Fechar menu",
     "adaptio": "Adaptio",
@@ -15,8 +19,8 @@
     "new_tab": "Abre em uma nova aba.",
     "feedback_intro": "Escolha o material com o qual deseja trabalhar.",
     "reflexe_title": "REFLEXE · Estúdio acadêmico",
-    "reflexe_body": "Analise o feedback sobre suas aulas e escolha o próximo passo. O estúdio salva seus registros no navegador em uso.",
-    "reflexe_open": "Abrir REFLEXE",
+    "reflexe_body": "Escolha e adapte perguntas para o fim da aula ou o meio do semestre. O estúdio salva suas anotações no navegador em uso.",
+    "reflexe_open": "Abrir feedback",
     "portfolio_title": "Reflexão sobre a prática docente",
     "portfolio_body": "Revise observações de aula e práticas de ensino, registre sua reflexão ou solicite feedback sobre seu próprio portfólio.",
     "portfolio_open": "Abrir reflexão sobre a prática"
