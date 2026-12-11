@@ -1,6 +1,6 @@
-import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import { html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { BaseView } from './base-view.js';
-import { doc, getDoc, updateDoc, setDoc, arrayUnion, arrayRemove, collection, getDocs, where, query, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { doc, getDoc, updateDoc, setDoc, collection, getDocs, where, query, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { ref, getDownloadURL, uploadString } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { db, auth, functions, storage } from '../../firebase-init.js';
 import { showToast } from '../../utils/utils.js';
@@ -29,6 +29,9 @@ import './editor/professor-header-editor.js';
 
 import { sanitizeMermaidCode } from './editor/utils-parsing.mjs';
 import { processFileForRAG, uploadMultipleFiles, uploadSingleFile, renderMediaLibraryFiles, getSelectedFiles, clearSelectedFiles } from '../../utils/upload-handler.js';
+
+// Reopening a lesson while its previous write is still in flight reuses that writer.
+const unfinishedWrites = new Map();
 
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -107,53 +110,55 @@ export class LessonEditor extends BaseView {
     this._isGenerating = false;
     this._magicStatus = '';
     this._loadingTimeout = null;
-    this._pendingUpdates = {};
-    this._saveTimeout = null;
+    this._editSession = null;
+    this._saveFailed = false;
   }
 
   createRenderRoot() { return this; } // Light DOM enabled
 
-  // --- NOVÁ OCHRANA (Fix pre miznutie obsahu) ---
+  _isActive(session) {
+      return !!session && this.isConnected && this._editSession === session &&
+          auth.currentUser?.uid === session.uid && (this.lesson?.id || null) === session.id &&
+          (session.id || this.lesson?.createdAt === session.draftStamp);
+  }
+
+  _sessionForLesson() {
+      if (this._isActive(this._editSession)) return this._editSession;
+      const previous = this._editSession;
+      this._editSession = null;
+      if (previous?.id) this._finishSession(previous);
+      this._magicUnsubscribe?.();
+      this._magicUnsubscribe = null;
+      this._activeTool = null;
+      this._isLoading = false;
+      this._uploading = false;
+      this._processingRAG = false;
+      this._saveFailed = false;
+      this.isSaving = false;
+      if (!this.lesson || !auth.currentUser || !this.isConnected ||
+          (this.lesson.ownerId && this.lesson.ownerId !== auth.currentUser.uid)) return null;
+      const id = this.lesson.id || null;
+      const uid = auth.currentUser.uid;
+      const key = id ? JSON.stringify([uid, id]) : null;
+      this._editSession = unfinishedWrites.get(key) || {
+          id, uid, key, draftStamp: this.lesson.createdAt,
+          pending: {}, writing: {}, timer: null, task: null, creating: null
+      };
+      this._editSession.editor = this;
+      this.isSaving = !!this._editSession.task;
+      if (id && !this.isSaving && Object.keys(this._editSession.pending).length) {
+          this._saveFailed = true;
+      }
+      return this._editSession;
+  }
+
   willUpdate(changedProperties) {
       if (changedProperties.has('lesson')) {
-          const oldLesson = changedProperties.get('lesson');
-          const incomingLesson = this.lesson;
-
-          if (oldLesson && incomingLesson) {
-              // 1. Skontrolujeme, či my máme obsah
-              const localHasContent = (
-                  (oldLesson.podcast_script && oldLesson.podcast_script.length > 0) ||
-                  (oldLesson.comic_script && oldLesson.comic_script.length > 0) ||
-                  (oldLesson.test && oldLesson.test.length > 0)
-              );
-
-              // 2. Skontrolujeme, či rodič (aplikácia) posiela prázdne dáta
-              const incomingIsEmpty = (
-                  (!incomingLesson.podcast_script || incomingLesson.podcast_script.length === 0) &&
-                  (!incomingLesson.comic_script || incomingLesson.comic_script.length === 0) &&
-                  (!incomingLesson.test || incomingLesson.test.length === 0)
-              );
-
-              // 3. Ak áno, zablokujeme prepísanie a vrátime náš obsah
-              if (localHasContent && incomingIsEmpty) {
-                  console.warn("[LessonEditor] 🛡️ PARENT GUARD: Ignorujem prázdny update od rodiča.");
-                  
-                  this.lesson = {
-                      ...incomingLesson, // Nové metadata (napr. ID)
-                      ...oldLesson,      // Ale starý obsah
-                      // Explicitne vrátime kľúčové polia
-                      podcast_script: oldLesson.podcast_script,
-                      comic_script: oldLesson.comic_script,
-                      test: oldLesson.test,
-                      quiz: oldLesson.quiz,
-                      flashcards: oldLesson.flashcards,
-                      presentation: oldLesson.presentation,
-                      mindmap: oldLesson.mindmap,
-                      social_post: oldLesson.social_post,
-                      text_content: oldLesson.text_content,
-                      content: oldLesson.content
-                  };
-              }
+          const session = this._sessionForLesson();
+          // A parent refresh may race an outstanding write. Only keep locally edited fields
+          // from this document and account. Explicit empty values are meaningful edits.
+          if (session && (Object.keys(session.pending).length || Object.keys(session.writing).length)) {
+              this.lesson = { ...this.lesson, ...session.writing, ...session.pending };
           }
       }
       super.willUpdate(changedProperties);
@@ -206,11 +211,16 @@ export class LessonEditor extends BaseView {
 
   async connectedCallback() {
       super.connectedCallback();
-      this.addEventListener('lesson-updated', this._handleLessonUpdatedEvent);
       this.addEventListener('publish-changed', this._handlePublishChanged);
       this._unsubscribe = translationService.subscribe(() => this.requestUpdate());
 
       this._authUnsubscribe = auth.onAuthStateChanged(async (user) => {
+          if (this._editSession && this._editSession.uid !== user?.uid) {
+              this._availableClasses = [];
+              this._availableSubjects = [];
+              this.lesson = null;
+              this._sessionForLesson();
+          }
           if (user) {
               await Promise.all([
                   this._fetchAvailableClasses(),
@@ -239,148 +249,106 @@ export class LessonEditor extends BaseView {
 
   disconnectedCallback() {
       super.disconnectedCallback();
-      this.removeEventListener('lesson-updated', this._handleLessonUpdatedEvent);
       this.removeEventListener('publish-changed', this._handlePublishChanged);
       if (this._unsubscribe) this._unsubscribe();
       if (this._authUnsubscribe) this._authUnsubscribe();
-      if (this._magicUnsubscribe) this._magicUnsubscribe();
+      this._magicUnsubscribe?.();
+      this._magicUnsubscribe = null;
+      const previous = this._editSession;
+      this._editSession = null;
+      if (previous?.id) this._finishSession(previous);
       if (this._loadingTimeout) clearTimeout(this._loadingTimeout);
   }
 
-  _handleLessonUpdatedEvent(e) {
-      if (e.detail) {
-          let updates = e.detail;
-          if (e.detail.partial) {
-              updates = e.detail.partial;
-          }
-
-          // VERIFICATION LOGGING for State Integrity
-          const previousKeys = this.lesson ? Object.keys(this.lesson) : "null";
-          const incomingKeys = updates ? Object.keys(updates) : "null";
-          console.log("[State Merge] Previous Keys:", previousKeys, "Incoming Keys:", incomingKeys);
-
-          // ARCHITECTURAL FIX: Deep Clone & Safe Merge
-          let safeCurrentState = {};
-          try {
-              if (this.lesson) {
-                   // CRITICAL: Deep clone to detach from Proxy
-                  safeCurrentState = JSON.parse(JSON.stringify(this.lesson));
-              } else {
-                  safeCurrentState = {
-                      title: '',
-                      content: { blocks: [] },
-                      files: [],
-                      assignedToGroups: [],
-                  };
-              }
-          } catch (err) {
-              console.error("[State Merge] Clone failed, falling back to shallow copy", err);
-              safeCurrentState = this.lesson ? { ...this.lesson } : {};
-          }
-
-          // 2. Perform Merge on POJO
-          const nextState = { ...safeCurrentState, ...updates };
-
-          // 3. Integrity Guard Clauses (Ochrana kľúčov)
-          const criticalKeys = [
-              'id', 'content', 'files', 'assignedToGroups', 'ownerId', 'createdAt',
-              'podcast_script', 'comic_script', 'test', 'quiz', 'flashcards', 'mindmap', 
-              'social_post', 'slides', 'presentation', 'text_content'
-          ];
-          
-          criticalKeys.forEach(key => {
-              if (safeCurrentState[key] !== undefined && nextState[key] === undefined) {
-                  console.warn(`[State Merge] Guard: Restoring missing key '${key}' from previous state.`);
-                  nextState[key] = safeCurrentState[key];
-              }
-          });
-
-          // 4. Update Component State
-          this.lesson = nextState;
-          this.requestUpdate();
-
-          // 5. Accumulate Patch & Save
-          this._pendingUpdates = { ...this._pendingUpdates, ...updates };
-          this._debouncedSave();
+  _finishSession(session) {
+      clearTimeout(session.timer);
+      if (session.editor === this) session.editor = null;
+      if (session.uid === auth.currentUser?.uid) {
+          this._flush(session).catch(() => {});
+      } else {
+          session.pending = {};
+          if (unfinishedWrites.get(session.key) === session) unfinishedWrites.delete(session.key);
       }
   }
 
-  _debouncedSave() {
-      if (this._saveTimeout) clearTimeout(this._saveTimeout);
+  _handleLessonUpdatedEvent(e) {
+      e.stopPropagation();
+      if (e.currentTarget.lesson?.id !== this.lesson?.id) return;
+      this._applyPatch(e.detail?.partial || e.detail);
+  }
 
-      this.isSaving = true; // Show "Saving..." immediately
-      this.requestUpdate();
+  _notifyParent(detail, type = 'lesson-updated') {
+      // Only the active editor can update the router's cached lesson.
+      const creating = type === 'lesson-saved' && location.hash === '#editor';
+      if (!creating && location.hash !== '#editor/' + encodeURIComponent(detail.id)) return;
+      this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
+  }
 
-      this._saveTimeout = setTimeout(async () => {
-          if (Object.keys(this._pendingUpdates).length === 0) {
-               this.isSaving = false;
-               this.requestUpdate();
-               return;
-          }
+  _applyPatch(fields, immediate = false) {
+      const session = this._sessionForLesson();
+      if (!session || !fields) return;
+      // Identity and ownership come from the document, never a tool event.
+      const { id, ownerId, createdAt, updatedAt, ...changes } = fields;
+      const patch = deepSanitize(changes);
+      if (!Object.keys(patch).length) return;
+      this.lesson = { ...this.lesson, ...patch };
+      session.pending = { ...session.pending, ...patch };
+      if (!session.id) return;
+      unfinishedWrites.set(session.key, session);
+      this._notifyParent({ id: session.id, ...patch });
+      this._saveFailed = false;
+      this.isSaving = true;
+      clearTimeout(session.timer);
+      if (immediate) return this._flush(session);
+      session.timer = setTimeout(() => this._flush(session).catch(() => {}), 2000);
+  }
 
-          const rawUpdates = { ...this._pendingUpdates };
-          this._pendingUpdates = {}; // Clear pending queue
-
-          // SANITIZATION FIX: Ensure no undefined values reach Firestore
-          const updatesToCommit = deepSanitize(rawUpdates);
-
-          try {
-              if (!this.lesson.id) {
-                   console.warn("Attempting patch on unsaved lesson. Skipping.");
-                   return;
+  _flush(session) {
+      clearTimeout(session.timer);
+      if (session.task) return session.task;
+      if (!session.id || !Object.keys(session.pending).length) return Promise.resolve();
+      const write = async () => {
+          while (Object.keys(session.pending).length) {
+              if (auth.currentUser?.uid !== session.uid) {
+                  session.pending = {};
+                  return;
               }
-
-              // Add timestamp
-              updatesToCommit.updatedAt = new Date().toISOString();
-
-              console.log("Auto-saving patch:", updatesToCommit); // VERIFICATION LOG
-
-              const lessonRef = doc(db, 'lessons', this.lesson.id);
-              await updateDoc(lessonRef, updatesToCommit);
-
-              // If no new updates arrived during save, stop spinner
-              if (Object.keys(this._pendingUpdates).length === 0) {
-                  this.isSaving = false;
+              session.writing = session.pending;
+              session.pending = {};
+              try {
+                  await updateDoc(doc(db, 'lessons', session.id), {
+                      ...session.writing, updatedAt: new Date().toISOString()
+                  });
+              } catch (error) {
+                  if (auth.currentUser?.uid === session.uid) {
+                      session.pending = { ...session.writing, ...session.pending };
+                      if (session.editor?._isActive(session)) {
+                          session.editor._saveFailed = true;
+                          showToast(translationService.t('common.error'), true);
+                      }
+                  }
+                  throw error;
+              } finally {
+                  session.writing = {};
               }
-              this.requestUpdate();
-
-          } catch (error) {
-              console.error("Auto-save failed", error);
-              this.isSaving = false;
-              this.requestUpdate();
-              // Restore pending updates to retry next time
-              this._pendingUpdates = { ...updatesToCommit, ...this._pendingUpdates };
-              showToast(translationService.t('common.error'), true);
           }
-      }, 2000); // 2 second debounce
+      };
+      session.task = write().finally(() => {
+          session.task = null;
+          if (!Object.keys(session.pending).length && unfinishedWrites.get(session.key) === session) {
+              unfinishedWrites.delete(session.key);
+          }
+          if (session.editor?._isActive(session)) {
+              session.editor.isSaving = false;
+              session.editor.requestUpdate();
+          }
+      });
+      return session.task;
   }
 
   _handlePublishChanged(e) {
       const isPublished = e.detail.isPublished;
-      const status = isPublished ? 'published' : 'draft';
-
-      console.log(`[LessonEditor] Toggle Publish: ${isPublished} -> Status: ${status}. Triggering save.`);
-
-      const updates = {
-          isPublished: isPublished,
-          status: status
-      };
-
-      // 1. Update Local State
-      this.lesson = {
-          ...this.lesson,
-          ...updates
-      };
-      this.requestUpdate();
-
-      // 2. Queue for Persistence
-      this._pendingUpdates = {
-          ...this._pendingUpdates,
-          ...updates
-      };
-
-      // 3. Force Persistence
-      this._debouncedSave();
+      this._applyPatch({ isPublished, status: isPublished ? 'published' : 'draft' }, true)?.catch(() => {});
   }
 
   _initNewLesson() {
@@ -433,6 +401,7 @@ export class LessonEditor extends BaseView {
 
           const q = query(collection(db, 'groups'), where('ownerId', '==', user.uid));
           const querySnapshot = await getDocs(q);
+          if (!this.isConnected || auth.currentUser?.uid !== user.uid) return;
           this._availableClasses = querySnapshot.docs.map(doc => ({
               id: doc.id,
               ...doc.data()
@@ -450,6 +419,7 @@ export class LessonEditor extends BaseView {
 
           const q = query(collection(db, 'lessons'), where('ownerId', '==', user.uid));
           const querySnapshot = await getDocs(q);
+          if (!this.isConnected || auth.currentUser?.uid !== user.uid) return;
           const subjects = new Set();
           querySnapshot.docs.forEach(doc => {
               const data = doc.data();
@@ -462,60 +432,56 @@ export class LessonEditor extends BaseView {
   }
 
   async _handleSave() {
-    if (!this.lesson.title) {
-        if (this._wizardMode) return;
-        this.lesson.title = translationService.t('lesson.new');
-    }
-
-    this.isSaving = true;
-    try {
-      const user = auth.currentUser;
-      if (!user) throw new Error(translationService.t('media.login_required'));
-
-      let lessonData = {
-        ...this.lesson,
-        assignedToGroups: this._selectedClassIds,
-        files: this._uploadedFiles,
-        updatedAt: new Date().toISOString(),
-        ownerId: user.uid,
-        intent: this.lesson.intent || null,
-        language: translationService.currentLanguage || 'cs',
-      };
-
-      lessonData = deepSanitize(lessonData);
-
-      if (!lessonData.id) {
-          lessonData.createdAt = new Date().toISOString();
-          const newDocRef = doc(collection(db, 'lessons'));
-          lessonData.id = newDocRef.id;
-          await setDoc(newDocRef, lessonData);
-          this.lesson = lessonData;
-          showToast(translationService.t('common.saved'));
-
-          this.dispatchEvent(new CustomEvent('lesson-updated', {
-              detail: this.lesson,
-              bubbles: true,
-              composed: true
-          }));
-
-      } else {
-          const lessonRef = doc(db, 'lessons', this.lesson.id);
-          await updateDoc(lessonRef, lessonData);
-          showToast(translationService.t('common.saved'));
-          this.dispatchEvent(new CustomEvent('lesson-updated', {
-              detail: this.lesson,
-              bubbles: true,
-              composed: true
-          }));
+      const session = this._sessionForLesson();
+      if (!session) throw new Error(translationService.t('media.login_required'));
+      if (session.id) {
+          this._saveFailed = false;
+          this.isSaving = true;
+          try {
+              await this._flush(session);
+          } finally {
+              if (this._isActive(session)) this.isSaving = false;
+          }
+          return this._isActive(session) ? session.id : null;
       }
-
-    } catch (error) {
-      console.error('Error saving lesson:', error);
-      showToast(translationService.t('common.error'), true);
-      throw error;
-    } finally {
-      this.isSaving = false;
-    }
+      if (!this.lesson.title && this._wizardMode) return null;
+      if (session.creating) return session.creating;
+      const newRef = doc(collection(db, 'lessons'));
+      const timestamp = new Date().toISOString();
+      const data = deepSanitize({
+          ...this.lesson, id: newRef.id, ownerId: session.uid,
+          title: this.lesson.title || translationService.t('lesson.new'),
+          language: translationService.currentLanguage || 'cs', createdAt: timestamp, updatedAt: timestamp
+      });
+      session.pending = {};
+      this.isSaving = true;
+      session.creating = (async () => {
+          try {
+              await setDoc(newRef, data);
+              const active = this._isActive(session);
+              session.id = newRef.id;
+              session.key = JSON.stringify([session.uid, session.id]);
+              if (Object.keys(session.pending).length) unfinishedWrites.set(session.key, session);
+              if (active) {
+                  this.lesson = { ...data, ...session.pending };
+                  this._notifyParent(this.lesson, 'lesson-saved');
+              }
+              await this._flush(session);
+              if (!this._isActive(session)) return null;
+              showToast(translationService.t('common.saved'));
+              return session.id;
+          } catch (error) {
+              if (this._isActive(session)) {
+                  this._saveFailed = true;
+                  showToast(translationService.t('common.error'), true);
+              }
+              throw error;
+          } finally {
+              session.creating = null;
+              if (this._isActive(session)) this.isSaving = false;
+          }
+      })();
+      return session.creating;
   }
 
   _handleBackToHub() {
@@ -545,18 +511,10 @@ export class LessonEditor extends BaseView {
 
   _handleClassToggle(classId) {
       const idStr = String(classId);
-      const currentIds = (this._selectedClassIds || []).map(String);
-
-      if (currentIds.includes(idStr)) {
-          this._selectedClassIds = currentIds.filter(id => id !== idStr);
-      } else {
-          this._selectedClassIds = [...currentIds, idStr];
-      }
-      if (this.lesson) {
-          this.lesson = { ...this.lesson, assignedToGroups: this._selectedClassIds };
-      }
-      this.requestUpdate();
-      if(this.lesson.title && !this._wizardMode) this._handleSave();
+      const currentIds = (this.lesson?.assignedToGroups || []).map(String);
+      const assignedToGroups = currentIds.includes(idStr) ? currentIds.filter(id => id !== idStr) : [...currentIds, idStr];
+      this._selectedClassIds = assignedToGroups;
+      this._applyPatch({ assignedToGroups }, true)?.catch(() => {});
   }
 
   async _handleFilesSelected(e) {
@@ -578,10 +536,12 @@ export class LessonEditor extends BaseView {
           return;
       }
 
+      const session = this._sessionForLesson();
+      if (!session) return;
       if (!this.lesson.id) {
           showToast(translationService.t('lesson.draft_creating'), false);
           try {
-              await this._handleSave();
+              if (!await this._handleSave()) return;
           } catch (err) {
               console.error("Auto-save failed before upload", err);
               e.target.value = '';
@@ -600,6 +560,7 @@ export class LessonEditor extends BaseView {
               console.log('Upload progress:', progress);
           });
 
+          if (!this._isActive(session)) return;
           const newFiles = uploadResult.successful.map(f => ({
               id: f.fileId,
               name: f.fileName,
@@ -609,11 +570,12 @@ export class LessonEditor extends BaseView {
           }));
 
           this._uploadedFiles = [...this._uploadedFiles, ...newFiles];
-          this.lesson = { ...this.lesson, files: this._uploadedFiles };
-          if(this.lesson.title) await this._handleSave();
+          await this._applyPatch({ files: this._uploadedFiles }, true);
+          if (!this._isActive(session)) return;
 
           this._processingRAG = true;
           for (const file of newFiles) {
+              if (!this._isActive(session)) return;
               if (file.name.toLowerCase().endsWith('.pdf') || file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.docx')) {
                   try {
                         await processFileForRAG(file.id);
@@ -629,16 +591,17 @@ export class LessonEditor extends BaseView {
           console.error("Upload error:", error);
           showToast(translationService.t('lesson.upload_error'), true);
       } finally {
-          this._uploading = false;
-          this._processingRAG = false;
+          if (this._isActive(session)) {
+              this._uploading = false;
+              this._processingRAG = false;
+          }
           e.target.value = '';
       }
   }
 
   async _handleDeleteFile(fileIndex) {
       this._uploadedFiles = this._uploadedFiles.filter((_, i) => i !== fileIndex);
-      this.lesson = { ...this.lesson, files: this._uploadedFiles };
-      if(this.lesson.title) await this._handleSave();
+      await this._applyPatch({ files: this._uploadedFiles }, true);
   }
 
   _handleOpenLibrary() {
@@ -647,6 +610,8 @@ export class LessonEditor extends BaseView {
 
       const user = auth.currentUser;
       const courseId = user ? user.uid : null;
+      const session = this._sessionForLesson();
+      if (!session) return;
       clearSelectedFiles();
       // Pass user.uid, but the handler logic will be updated to fetch all user files
       renderMediaLibraryFiles(courseId, "modal-media-list");
@@ -655,6 +620,7 @@ export class LessonEditor extends BaseView {
       const close = () => { modal.classList.add('hidden'); cleanup(); };
 
       const confirm = async () => {
+          if (!this._isActive(session)) { close(); return; }
           const selected = getSelectedFiles();
           if (selected.length > 0) {
                const newFiles = selected.map(f => ({
@@ -670,8 +636,7 @@ export class LessonEditor extends BaseView {
 
                if (uniqueNewFiles.length > 0) {
                    this._uploadedFiles = [...this._uploadedFiles, ...uniqueNewFiles];
-                   this.lesson = { ...this.lesson, files: this._uploadedFiles };
-                   if(this.lesson.title) await this._handleSave();
+                   await this._applyPatch({ files: this._uploadedFiles }, true);
                    showToast(translationService.t('professor.editor.library_files_added', { count: uniqueNewFiles.length }));
                }
           }
@@ -917,179 +882,72 @@ export class LessonEditor extends BaseView {
       this._magicStatus = translationService.t('common.magic_status_generating') || "Starting magic...";
       this.requestUpdate();
 
+      const session = this._sessionForLesson();
       try {
-          // Save lesson first
-          await this._handleSave();
-
-          // Start listener immediately (Backup / Fallback)
-          this._startMagicListener();
-
-          // Call backend AND await result for Optimistic Update
-          const startMagic = httpsCallable(functions, 'startMagicGeneration', { timeout: 540000 });
-          const result = await startMagic({
-              lessonId: this.lesson.id,
-              filePaths: filePaths,
-              lessonTopic: this.lesson.topic || ""
-          });
-
-          // OPTIMISTIC UPDATE: Inject data immediately
-          if (result.data && result.data.data) {
-              console.log("Optimistic Update with Magic Data:", result.data.data);
-              const newData = result.data.data;
-
-              // Helper to normalize optimistically
-              const safeOptimistic = {
-                  ...newData,
-                  test: Array.isArray(newData.test) ? newData.test : (newData.test?.questions || []),
-                  podcast_script: Array.isArray(newData.podcast_script) ? newData.podcast_script : (newData.podcast_script?.script || []),
-                  comic_script: Array.isArray(newData.comic_script) ? newData.comic_script : (newData.comic?.panels || []),
-                  mindmap: typeof newData.mindmap === 'string' ? newData.mindmap : (newData.mindmap?.mermaid || ''),
-                  social_post: newData.social_post || { platform: 'LinkedIn', content: '', hashtags: '' },
-                  flashcards: newData.flashcards || { cards: [] }
-              };
-
-              // ARCHITECTURAL FIX: Explicitly queue magic data for persistence
-              // This prevents manual edits from overwriting/losing magic content
-              // if backend writes haven't propagated or are partial.
-              const updates = { ...safeOptimistic, magicStatus: 'ready' };
-
-              // 1. Update Local State
-              this.lesson = { ...this.lesson, ...updates };
-
-              // 2. Queue for Persistence
-              this._pendingUpdates = { ...this._pendingUpdates, ...updates };
-
-              // 3. Trigger Save
-              this._debouncedSave();
-
-              this._isLoading = false;
-              this._magicStatus = "";
-              this._wizardMode = false;
-              showToast(translationService.t('lesson.magic_done') || "Magic generation complete!");
-              this.requestUpdate();
-          }
-
-      } catch (e) {
-          console.error("Magic generation failed:", e);
-          showToast(translationService.t('lesson.magic_failed') || "Generation failed", true);
+          const id = await this._handleSave();
+          if (!id || !this._isActive(session)) return;
+          this._startMagicListener(true);
+          const generate = httpsCallable(functions, 'startMagicGeneration', { timeout: 540000 });
+          await generate({ lessonId: id, filePaths, lessonTopic: this.lesson.topic || '' });
+          if (!this._isActive(session)) return;
+          // The callable persists the final presentation including image URLs. Its response is
+          // an earlier generation result; writing it back would discard images and later edits.
+          const saved = await getDoc(doc(db, 'lessons', id));
+          if (this._isActive(session) && saved.exists()) this._receiveMagicSnapshot(session, saved.data());
+      } catch (error) {
+          if (!this._isActive(session)) return;
+          console.error('Magic generation failed:', error);
+          this._magicUnsubscribe?.();
+          this._magicUnsubscribe = null;
           this._isLoading = false;
+          showToast(translationService.t('lesson.magic_failed'), true);
       }
   }
 
-  _startMagicListener() {
-      if (this._magicUnsubscribe) return;
-
-      console.log("Starting Magic Listener for lesson:", this.lesson.id);
-      const lessonRef = doc(db, 'lessons', this.lesson.id);
-
-      this._magicUnsubscribe = onSnapshot(lessonRef, (docSnap) => {
-          if (docSnap.exists()) {
-              const data = docSnap.data();
-
-              // Explicitly map new fields with safe defaults to ensure frontend stability
-              const safeData = {
-                  ...data,
-                  test: Array.isArray(data.test) ? data.test : (data.test?.questions || []),
-                  podcast_script: Array.isArray(data.podcast_script) ? data.podcast_script : (data.podcast_script?.script || []),
-                  comic_script: Array.isArray(data.comic_script) ? data.comic_script : (data.comic?.panels || []),
-                  mindmap: typeof data.mindmap === 'string' ? data.mindmap : (data.mindmap?.mermaid || ''),
-                  social_post: data.social_post || { platform: 'LinkedIn', content: '', hashtags: '' },
-                  flashcards: data.flashcards || { cards: [] }
-              };
-
-              // --- CRITICAL: Detach Local State for Comparison ---
-              // Use a detached copy of the current lesson to avoid Proxy issues during comparison
-              let localState = {};
-              try {
-                  localState = JSON.parse(JSON.stringify(this.lesson || {}));
-              } catch (e) {
-                  localState = { ...this.lesson };
-              }
-
-              // --- ANTI-WIPE GUARD ---
-              // Detects if the server snapshot is "stale" (empty) while local state is populated.
-              const criticalFields = ['podcast_script', 'comic_script', 'test', 'mindmap', 'flashcards', 'social_post', 'content', 'slides'];
-
-              const checkContent = (v) => {
-                  if (!v) return false;
-                  if (Array.isArray(v)) return v.length > 0;
-                  if (typeof v === 'string') return v.length > 0;
-                  // Handle object wrappers
-                  if (v.cards && Array.isArray(v.cards)) return v.cards.length > 0;
-                  if (v.content && typeof v.content === 'string') return v.content.length > 0; 
-                  if (v.questions && Array.isArray(v.questions)) return v.questions.length > 0;
-                  if (v.slides && Array.isArray(v.slides)) return v.slides.length > 0;
-                  if (v.blocks && Array.isArray(v.blocks)) return v.blocks.length > 0;
-                  if (v.panels && Array.isArray(v.panels)) return v.panels.length > 0;
-                  if (v.mermaid && typeof v.mermaid === 'string') return v.mermaid.length > 0;
-                  if (v.script && Array.isArray(v.script)) return v.script.length > 0;
-                  return false;
-              };
-
-              for (const field of criticalFields) {
-                  const localVal = localState[field];
-                  const serverVal = safeData[field];
-
-                  if (checkContent(localVal) && !checkContent(serverVal)) {
-                       console.warn(`[Anti-Wipe] CRITICAL: Server snapshot missing content for '${field}' while local exists. Aborting update.`);
-                       return;
-                  }
-              }
-
-              // CRITICAL FIX: Merge Priority
-              // If we have pending updates, or just finished saving, we prioritize LOCAL state + PENDING patches
-              // over the (potentially stale) server snapshot.
-              const hasPendingUpdates = Object.keys(this._pendingUpdates).length > 0;
-
-              if (this.isSaving || hasPendingUpdates) {
-                  this.lesson = {
-                      ...safeData, // Server is base
-                      ...localState, // Local keeps optimistics
-                      ...this._pendingUpdates // Pending overwrites everything
-                  };
-              } else {
-                  // Standard sync: Server is truth, but merge gently
-                  this.lesson = { ...localState, ...safeData };
-              }
-
-              if (data.debug_logs && Array.isArray(data.debug_logs)) {
-                  console.groupCollapsed("Magic Debug Logs");
-                  data.debug_logs.forEach(log => console.log(log));
-                  console.groupEnd();
-              }
-
-              const currentStatus = this.lesson.magicStatus;
-
-              if (currentStatus === 'generating') {
-                   this._isLoading = true;
-                   this._magicStatus = data.magicProgress || "Generating...";
-              } else if (currentStatus === 'ready') {
-                   this._isLoading = false;
-                   this._magicStatus = "";
-                   this._wizardMode = false;
-                   showToast(translationService.t('lesson.magic_done') || "Magic generation complete!");
-
-                   if (this._magicUnsubscribe) {
-                       this._magicUnsubscribe();
-                       this._magicUnsubscribe = null;
-                   }
-              } else if (currentStatus === 'error') {
-                   this._isLoading = false;
-                   showToast("Generation error occurred.", true);
-                   if (this._magicUnsubscribe) {
-                       this._magicUnsubscribe();
-                       this._magicUnsubscribe = null;
-                   }
-              }
-              this.requestUpdate();
-          }
-      }, (error) => {
-          console.error("Magic listener error:", error);
+  _startMagicListener(waitForStart = false) {
+      const session = this._sessionForLesson();
+      if (!session?.id || this._magicUnsubscribe) return;
+      this._magicUnsubscribe = onSnapshot(doc(db, 'lessons', session.id), snapshot => {
+          if (!this._isActive(session) || !snapshot.exists()) return;
+          const data = snapshot.data();
+          if (waitForStart && data.magicStatus !== 'generating') return;
+          waitForStart = false;
+          this._receiveMagicSnapshot(session, data);
+      }, error => {
+          if (!this._isActive(session)) return;
+          this._magicUnsubscribe = null;
+          console.error('Magic listener error:', error);
       });
   }
 
-  // ... rest of the file ...
-  
+  _receiveMagicSnapshot(session, data) {
+      const fields = { ...data };
+      // Accept both the older wrapper schema and the newer arrays.
+      if (data.test?.questions) fields.test = data.test.questions;
+      if (data.podcast_script?.script) fields.podcast_script = data.podcast_script.script;
+      if (data.comic_script?.panels) fields.comic_script = data.comic_script.panels;
+      if (!('comic_script' in data) && data.comic?.panels) fields.comic_script = data.comic.panels;
+      if (data.mindmap?.mermaid !== undefined) fields.mindmap = data.mindmap.mermaid;
+      const wasLoading = this._isLoading;
+      this.lesson = { ...fields, ...session.writing, ...session.pending, id: session.id };
+      this._notifyParent(this.lesson);
+      if (data.magicStatus === 'generating') {
+          this._isLoading = true;
+          this._magicStatus = data.magicProgress || translationService.t('common.magic_status_generating');
+      } else if (data.magicStatus === 'ready' || data.magicStatus === 'error') {
+          this._magicUnsubscribe?.();
+          this._magicUnsubscribe = null;
+          this._isLoading = false;
+          this._magicStatus = '';
+          if (data.magicStatus === 'ready') {
+              this._wizardMode = false;
+              if (wasLoading) showToast(translationService.t('lesson.magic_done'));
+          } else if (wasLoading) {
+              showToast(translationService.t('lesson.magic_failed'), true);
+          }
+      }
+  }
+
   async _handleManualCreate() {
       if (!this.lesson.title) {
           showToast(translationService.t('professor.editor.title_required'), true);
@@ -1097,7 +955,7 @@ export class LessonEditor extends BaseView {
       }
       
       try {
-          await this._handleSave();
+          if (!await this._handleSave()) return;
           this._wizardMode = false;
           this._activeTool = null;
           this.requestUpdate();
@@ -1286,7 +1144,7 @@ export class LessonEditor extends BaseView {
                             </label>
                             <input type="text"
                                 .value="${this.lesson.title || ''}"
-                                @input="${e => this.lesson = { ...this.lesson, title: e.target.value }}"
+                                @input="${e => this._applyPatch({ title: e.target.value })}"
                                 class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all text-lg font-semibold text-slate-800"
                                 placeholder="${translationService.t('professor.editor.lessonTitlePlaceholder')}">
                         </div>
@@ -1296,7 +1154,7 @@ export class LessonEditor extends BaseView {
                                 <label class="block text-sm font-bold text-slate-700 mb-2">${translationService.t('professor.editor.subject')}</label>
                                 <input type="text" list="subjects-list"
                                     .value="${this.lesson.subject || ''}"
-                                    @input="${e => this.lesson = { ...this.lesson, subject: e.target.value }}"
+                                    @input="${e => this._applyPatch({ subject: e.target.value })}"
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all font-semibold text-slate-800"
                                     placeholder="${translationService.t('professor.editor.subject_placeholder')}">
                                 <datalist id="subjects-list">
@@ -1307,7 +1165,7 @@ export class LessonEditor extends BaseView {
                                 <label class="block text-sm font-bold text-slate-700 mb-2">${translationService.t('professor.editor.subtitle')}</label>
                                 <input type="text"
                                     .value="${this.lesson.topic || ''}"
-                                    @input="${e => this.lesson = { ...this.lesson, topic: e.target.value }}"
+                                    @input="${e => this._applyPatch({ topic: e.target.value })}"
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
                                     placeholder="${translationService.t('professor.editor.subtitlePlaceholder')}">
                              </div>
@@ -1395,7 +1253,7 @@ export class LessonEditor extends BaseView {
   _renderContentTypeOption(value, icon, label) {
       const isSelected = this.lesson.contentType === value;
       return html`
-        <button @click="${() => this.lesson = { ...this.lesson, contentType: value }}"
+        <button @click="${() => this._applyPatch({ contentType: value })}"
             class="flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${isSelected ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-100 hover:border-slate-200 bg-white text-slate-500'}">
             <span class="text-2xl mb-1">${icon}</span>
             <span class="text-xs font-bold text-center">${label}</span>
@@ -1513,7 +1371,7 @@ export class LessonEditor extends BaseView {
 
   _renderContentCard(type, icon, label, hasContent) {
       return html`
-        <button @click="${() => { this._activeTool = type; this.lesson = { ...this.lesson, contentType: type }; }}"
+        <button @click="${() => { this._activeTool = type; this._applyPatch({ contentType: type }); }}"
             class="relative flex flex-col items-center justify-center p-6 rounded-3xl border-2 transition-all group
             ${hasContent
                 ? 'bg-white border-emerald-100 hover:border-emerald-300 hover:shadow-lg'
@@ -1556,7 +1414,7 @@ export class LessonEditor extends BaseView {
               <div class="flex-1">
                   <input type="text"
                           .value="${this.lesson.title}"
-                          @input="${e => this.lesson = { ...this.lesson, title: e.target.value }}"
+                          @input="${e => this._applyPatch({ title: e.target.value })}"
                           class="w-full bg-transparent border-none p-0 text-2xl font-extrabold text-slate-800 placeholder-slate-300 focus:ring-0 focus:outline-none"
                           placeholder="${translationService.t('professor.editor.lessonTitlePlaceholder')}">
 
@@ -1583,6 +1441,10 @@ export class LessonEditor extends BaseView {
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                         </svg>
                         <span>${translationService.t('common.saving') || 'Ukládání...'}</span>
+                    ` : this._saveFailed ? html`
+                        <button @click=${() => this._handleSave().catch(() => {})}>
+                            ${translationService.t('common.error')} · ${translationService.t('common.save')}
+                        </button>
                     ` : html`
                         <span class="mr-1.5">☁️</span>
                         <span>${translationService.t('all_saved') || 'Vše uloženo'}</span>
@@ -1668,7 +1530,7 @@ export class LessonEditor extends BaseView {
                   id="active-editor" class="w-full h-full block"></editor-view-audio>`;
 
           case 'whiteboard':
-              return html`<editor-view-whiteboard @back=${this._handleBackToHub}
+              return html`<editor-view-whiteboard @lesson-updated=${handleUpdate} @back=${this._handleBackToHub}
                   .lesson=${this.lesson} .isSaving=${this.isSaving}
                   id="active-editor" class="w-full h-full block"></editor-view-whiteboard>`;
 
