@@ -3,6 +3,7 @@ import { doc, getDoc, onSnapshot, updateDoc, arrayUnion, setDoc } from "https://
 import confetti from 'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/+esm';
 import * as firebaseInit from '../../firebase-init.js';
 import { showToast } from '../../utils/utils.js';
+import { renderLessonMarkdown } from '../../utils/lesson-markdown.mjs';
 import { renderPresentation } from './presentation-handler.js';
 import { translationService } from '../../utils/translation-service.js';
 
@@ -708,9 +709,7 @@ export class StudentLessonDetail extends LitElement {
                             <span class="text-4xl">📖</span> Studijní text
                         </h2>
                         <div class="prose prose-lg prose-indigo max-w-none text-slate-600 leading-relaxed">
-                            ${(typeof marked !== 'undefined')
-                                ? html`<div .innerHTML=${marked.parse(safeContent)}></div>`
-                                : html`<p>${safeContent}</p>`}
+                            ${renderLessonMarkdown(safeContent)}
                         </div>
                     </div>
                 ` : ''}
