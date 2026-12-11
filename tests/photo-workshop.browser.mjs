@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { chromium, expect } from '@playwright/test';
+import { buildOriginalPreview } from '../tools/build-original-preview.mjs';
+
+test(
+    'practical teaching in both directions, including a private draft, a corrected observation and manual photo grading',
+    { timeout: 90000 },
+    async (t) => {
+        const temp = await mkdtemp(join(tmpdir(), 'ante-photo-'));
+        t.after(() => rm(temp, { recursive: true, force: true }));
+        const site = process.env.ANTE_ORIGINAL_PREVIEW_DIST || (await buildOriginalPreview(join(temp, 'site')));
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
+        t.after(() => browser.close());
+        const context = await browser.newContext(),
+            origin = 'http://127.0.0.1',
+            errors = [];
+        await context.route('**/*', (route) => {
+            const url = new URL(route.request().url());
+            if (url.origin !== origin) return route.abort();
+            return route.fulfill({ path: join(site, url.pathname === '/' ? 'index.html' : url.pathname) });
+        });
+        async function open(role) {
+            const page = await context.newPage();
+            page.on('pageerror', (err) => {
+                errors.push(err.message);
+                console.error(err.message);
+            });
+            await page.goto(origin);
+            await page.locator('button[data-role="' + role + '"]').click();
+            return page;
+        }
+        const teacher = await open('professor');
+        await expect(teacher.locator('professor-dashboard-view')).toBeVisible();
+        await teacher.goto(origin + '/#practice');
+        const workshop = teacher.locator('photo-workshop');
+        await workshop.getByText('Nové fotografické zadání').click();
+        await workshop.getByText('Použít ukázku dřevěného spoje').click();
+        await expect(workshop.getByLabel('Název úlohy')).toHaveValue('Kontrola dřevěného spoje');
+        const photo = resolve('public/workshop-joint.jpg');
+        await workshop.getByLabel('Vybrat vlastní fotografii').setInputFiles(photo);
+        await workshop.getByLabel('Název úlohy').fill('Přejímka výrobku');
+        await workshop.getByRole('button', { name: 'Zadat třídě' }).click();
+        const model = workshop.locator('photo-exercise');
+        await expect(model.getByText('Zatím nikdo neodevzdal odpověď.')).toBeVisible();
+        const originalImage = await model.locator('img').getAttribute('src');
+        const student = await open('student');
+        async function studentPractice() {
+            await student.getByText('Odborný výcvik', { exact: true }).first().click();
+            await expect(student.locator('photo-exercise h3')).toHaveText('Přejímka výrobku');
+        }
+        await studentPractice();
+        const work = student.locator('photo-exercise');
+        assert.equal(await work.locator('img').getAttribute('src'), originalImage);
+        await expect.poll(() => work.locator('img').evaluate((i) => i.naturalWidth)).toBeGreaterThan(300);
+        await work.getByLabel('Co na tomto místě pozorujete?').fill('Oba díly odděluje mezera.');
+        await work.getByLabel('Jaký další krok navrhujete a proč?').fill('Porovnám ji s výkresem.');
+        await work.getByRole('button', { name: 'Odevzdat učiteli' }).click();
+        await expect(work.getByRole('status')).toContainText('Označte místo');
+        const zone = work.getByRole('button', { name: 'Vpravo uprostřed' });
+        await zone.focus();
+        await zone.press('Space');
+        await work.getByText('Uložit soukromý koncept').click();
+        await expect(work.getByRole('status')).toHaveText('Koncept je uložený.');
+        await expect(model).not.toContainText('Oba díly');
+        await student.reload();
+        await studentPractice();
+        await expect(zone).toHaveAttribute('aria-pressed', 'true');
+        await expect(work.getByLabel('Co na tomto místě pozorujete?')).toHaveValue('Oba díly odděluje mezera.');
+        await work.getByRole('button', { name: 'Odevzdat učiteli' }).click();
+        await expect(model).toContainText('Oba díly odděluje mezera.');
+        await model.getByLabel('Zpětná vazba učitele').fill('Upřesněte místo kontroly.');
+        await model.getByText('Vrátit k dopracování').click();
+        await expect(work).toContainText('Upřesněte místo kontroly.');
+        await work.getByRole('button', { name: 'Uprostřed', exact: true }).click();
+        await work
+            .getByLabel('Jaký další krok navrhujete a proč?')
+            .fill('Porovnám šířku ve středu spoje s tolerancí ve výkresu.');
+        await work.getByRole('button', { name: 'Odevzdat učiteli' }).click();
+        await expect(model).toContainText('šířku ve středu');
+        await model.getByLabel('Zpětná vazba učitele').fill('Místo kontroly i způsob ověření jsou zřejmé.');
+        await model.getByText('Potvrdit splnění').click();
+        await expect(work).toContainText('Pokus 2 · Splněno');
+        await work.getByText('Předchozí pokusy').click();
+        await expect(work.locator('details[open]')).toContainText('Upřesněte místo kontroly.');
+        await model.getByText('Uzavřít příjem odpovědí').click();
+        await expect(student.locator('photo-workshop option:checked')).toContainText('Uzavřené');
+        await model.getByText('Znovu otevřít zadání').click();
+        await expect(student.locator('photo-workshop option:checked')).toContainText('Otevřené');
+
+        await teacher.getByPlaceholder(/Zadejte úkol/).fill('Odevzdejte vlastní fotografii spoje.');
+        await teacher.getByText('Zahájit výcvik', { exact: true }).click();
+        await expect(student.getByText('Odevzdejte vlastní fotografii spoje.', { exact: true })).toBeVisible();
+        await student.locator('#fileInput').setInputFiles(photo);
+        await teacher.getByText('Ruční posouzení', { exact: true }).click();
+        await expect
+            .poll(() =>
+                teacher
+                    .locator('practical-photo img')
+                    .first()
+                    .evaluate((i) => i.naturalWidth),
+            )
+            .toBeGreaterThan(300);
+        await teacher.getByLabel('Známka učitele').selectOption('B');
+        await teacher
+            .getByLabel('Zpětná vazba učitele', { exact: true })
+            .fill('Spoj je zdokumentovaný. Příště doplňte měřítko.');
+        await teacher.getByText('Předat hodnocení studentovi').click();
+        await expect(student.getByText('Hodnocení učitele', { exact: true })).toBeVisible();
+        await expect(student.getByText('Spoj je zdokumentovaný. Příště doplňte měřítko.')).toBeVisible();
+        await student.setViewportSize({ width: 375, height: 800 });
+        await expect.poll(async () => (await work.locator('img').boundingBox()).width).toBeGreaterThan(180);
+        assert.ok((await work.locator('img').boundingBox()).width <= 375);
+        await teacher.getByRole('button', { name: /Ukončit výcvik/ }).click();
+        const archived = teacher.locator('training-archive'),
+            mine = student.locator('training-archive');
+        await archived.getByText('Archiv ukončených výcviků').click();
+        await archived.locator('summary').first().click();
+        await archived.getByText('Ruční posouzení').click();
+        await archived.getByLabel('Známka učitele').selectOption('A');
+        await archived.getByLabel('Zpětná vazba učitele').fill('Kontrola po hodině byla dokončena.');
+        await archived.getByText('Předat hodnocení studentovi').click();
+        await mine.getByText('Moje odevzdané fotografie').click();
+        await mine.locator('summary').first().click();
+        await expect(mine).toContainText('Kontrola po hodině byla dokončena.');
+        await expect.poll(() => mine.locator('img').evaluate((i) => i.naturalWidth)).toBeGreaterThan(300);
+        assert.deepEqual(errors, []);
+    },
+);

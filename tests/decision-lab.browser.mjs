@@ -96,7 +96,9 @@ test(
     await page.evaluate(() => {
       const key = 'ante-original-preview-documents-v1',
         data = JSON.parse(localStorage.getItem(key));
-      data['students/preview-student'].memberOfGroups = [];
+      // joinClass writes to users and the group roster. A stale legacy profile cannot retain access.
+      data['users/preview-student'].memberOfGroups = [];
+      data['groups/ukazkova-trida'].studentIds = [];
       data['practical_sessions/unrelated'] = {
         groupId: 'another-school',
         status: 'active',
@@ -109,7 +111,7 @@ test(
     assert.deepEqual(
       await page.evaluate(
         () =>
-          JSON.parse(localStorage.getItem('ante-original-preview-documents-v1'))['students/preview-student']
+          JSON.parse(localStorage.getItem('ante-original-preview-documents-v1'))['users/preview-student']
             .memberOfGroups,
       ),
       [],

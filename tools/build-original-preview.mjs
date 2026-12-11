@@ -297,7 +297,7 @@ export async function buildOriginalPreview(destination, { adaptioDist } = {}) {
       path.join(temp, 'vendor/licenses.txt'),
       licenses.join('\n\n'),
     );
-    for (const file of ['styles.css', 'studio.css']) {
+    for (const file of ['styles.css', 'studio.css', 'workshop-joint.jpg']) {
       await copyFile(path.join(publicDir, file), path.join(temp, file));
     }
     for (const name of (await readdir(path.join(publicDir, 'locales'))).filter(

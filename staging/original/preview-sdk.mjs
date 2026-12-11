@@ -577,8 +577,30 @@ export function httpsCallable(_functions, name) {
   };
 }
 export const ref = (_base, path) => ({ path });
+// The synthetic cabinet supports the original student-camera exercise without a cloud bucket.
+function practicalFile(path,write) {
+  const match=/^practical_uploads\/([^/]+)\/([^/]+)_([0-9]+)\.jpg$/.exec(path);
+  const user=auth.currentUser, records=loadDocuments();
+  const session=match && records['practical_sessions/'+match[1]];
+  const room=session && records['groups/'+session.groupId];
+  const owner=room?.ownerId===user?.uid && user?.role==='professor';
+  const student=user?.role==='student' && user.uid===match?.[2];
+  if (!room || !(write ? student && session.status==='active' && (room.studentIds || room.students || []).includes(user.uid) && (records['users/'+user.uid]?.memberOfGroups||[]).includes(session.groupId) : owner || student)) return unavailable();
+  return 'ante-preview-photo/'+path;
+}
+export async function uploadBytes(reference,blob) {
+  const key=practicalFile(reference.path,true);
+  if (blob.type!=='image/jpeg' || blob.size>2*1024*1024) return unavailable();
+  const url=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);});
+  localStorage.setItem(key,url);
+  return {ref:reference};
+}
+export async function getBlob(reference) {
+  const value=localStorage.getItem(practicalFile(reference.path,false));
+  if(!value) return unavailable();
+  return new Blob([Uint8Array.from(atob(value.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/jpeg'});
+}
 export const getDownloadURL = unavailable,
-  uploadBytes = unavailable,
   uploadString = unavailable;
 export const deleteObject = unavailable,
   uploadBytesResumable = unavailable;

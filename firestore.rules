@@ -327,9 +327,81 @@ service cloud.firestore {
       // Toto je nutné, aby profesor mohol zapísať ID hodiny do skupiny, aj keď ju nevytvoril.
       allow update: if ((isSignedIn() && request.auth.uid == resource.data.ownerId) || isProfessor())
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId'])
-        && (isOwner(resource.data.ownerId) || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['studentIds', 'students']));
+        && (isOwner(resource.data.ownerId) || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['studentIds', 'students', 'activeSessionId', 'activeTask', 'sessionStatus', 'sessionStartTime']));
       
       allow delete: if isSignedIn() && request.auth.uid == resource.data.ownerId;
+
+      // The material and its class assignment are published together. A task keeps its original photo.
+      match /workshopHosts/{teacherId}/photos/{photoId} {
+        function group() { return get(/databases/$(database)/documents/groups/$(groupId)).data; }
+        function teacher() { return isProfessor() && isOwner(teacherId) && group().ownerId == teacherId; }
+        function member() {
+          return isStudentRole() && group().ownerId == teacherId
+            && request.auth.uid in group().get('studentIds',group().get('students',[]))
+            && groupId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.memberOfGroups;
+        }
+        function photo() { return /databases/$(database)/documents/groups/$(groupId)/workshopHosts/$(teacherId)/photos/$(photoId); }
+        function material() { return /databases/$(database)/documents/groups/$(groupId)/workshopHosts/$(teacherId)/photos/$(photoId)/material/image; }
+        function open() { return get(photo()).data.closed == false; }
+        function text(v,n) { return v is string && v.size() > 0 && v.size() <= n; }
+        allow read: if teacher() || member();
+        allow create: if teacher() && request.resource.data.keys().hasOnly(['title','prompt','alt','closed','createdAt'])
+          && text(request.resource.data.title,140) && text(request.resource.data.prompt,1600)
+          && text(request.resource.data.alt,400) && request.resource.data.closed == false
+          && request.resource.data.createdAt == request.time && getAfter(material()).data.jpeg is string;
+        allow update: if teacher() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed'])
+          && request.resource.data.closed is bool;
+        match /material/{id} {
+          allow get: if id == 'image' && (teacher() || member());
+          allow create: if teacher() && id == 'image' && !exists(photo()) && getAfter(photo()).data.createdAt == request.time
+            && request.resource.data.keys().hasOnly(['jpeg']) && text(request.resource.data.jpeg,320000);
+        }
+        match /answers/{studentId} {
+          function own() { return isOwner(studentId) && member(); }
+          function validAnswer(d) {
+            return d.keys().hasOnly(['name','zone','observation','action','submittedAt','attempt','state','previous'])
+              && text(d.name,160) && d.zone is int && d.zone >= 0 && d.zone < 9
+              && text(d.observation,1600) && text(d.action,1600) && d.attempt is int
+              && d.state == 'submitted' && d.submittedAt == request.time;
+          }
+          function history(id) {
+            return /databases/$(database)/documents/groups/$(groupId)/workshopHosts/$(teacherId)/photos/$(photoId)/answers/$(studentId)/history/$(id);
+          }
+          allow get: if teacher() || own();
+          allow list: if teacher();
+          allow create: if own() && open() && validAnswer(request.resource.data)
+            && request.resource.data.attempt == 1 && !('previous' in request.resource.data);
+          allow update: if (teacher() && resource.data.state == 'submitted'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','feedback','reviewedAt'])
+            && request.resource.data.state in ['revise','accepted'] && text(request.resource.data.feedback,2000)
+            && request.resource.data.reviewedAt == request.time
+            && (request.resource.data.state == 'accepted' || open()))
+            || (own() && open() && resource.data.state == 'revise' && validAnswer(request.resource.data)
+              && request.resource.data.attempt == resource.data.attempt + 1
+              && request.resource.data.previous.matches('[a-zA-Z0-9_-]{1,80}')
+              && !exists(history(request.resource.data.previous))
+              && getAfter(history(request.resource.data.previous)).data == resource.data);
+          match /history/{archiveId} {
+            function answer() {
+              return /databases/$(database)/documents/groups/$(groupId)/workshopHosts/$(teacherId)/photos/$(photoId)/answers/$(studentId);
+            }
+            allow read: if teacher() || own();
+            allow create: if own() && getAfter(answer()).data.previous == archiveId
+              && get(answer()).data.state == 'revise' && request.resource.data == get(answer()).data
+              && getAfter(answer()).data.attempt == request.resource.data.attempt + 1;
+          }
+        }
+        match /drafts/{studentId} {
+          function own() { return isOwner(studentId) && member(); }
+          allow get, delete: if own();
+          allow create, update: if own() && open() && request.resource.data.keys().hasOnly(['observation','action','zone','attempt','version'])
+            && request.resource.data.zone is int && request.resource.data.zone >= -1 && request.resource.data.zone < 9
+            && request.resource.data.attempt is int && request.resource.data.attempt >= 1
+            && request.resource.data.version is int && request.resource.data.version >= 1
+            && request.resource.data.observation is string && request.resource.data.observation.size() <= 1600
+            && request.resource.data.action is string && request.resource.data.action.size() <= 1600;
+        }
+      }
 
       // Classroom polls use a protected membership record and a teacher-specific namespace.
       match /pollHosts/{teacherId} {
@@ -400,11 +472,9 @@ service cloud.firestore {
         }
       }
 
-      // --- DEDICATED SIGNAL CHANNEL (Live Status) ---
-      // This allows ANY Professor to update the live signal, bypassing group ownership locks.
       match /live_status/current {
-        allow read: if isSignedIn();
-        allow write: if isProfessor();
+        allow read: if trainingOwner(groupId) || trainingMember(groupId);
+        allow write: if trainingOwner(groupId);
       }
     }
 
@@ -455,25 +525,47 @@ service cloud.firestore {
     }
 
     // Odborný výcvik (Praxe)
+    function trainingOwner(groupId) {
+      return isProfessor() && isOwner(get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId);
+    }
+    function trainingMember(groupId) {
+      let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
+      return isStudentRole() && request.auth.uid in group.get('studentIds', group.get('students', []))
+        && groupId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.memberOfGroups;
+    }
     match /practical_sessions/{sessionId} {
-      // Študent musí vedieť prečítať session, na ktorú ukazuje Pointer
-      allow read: if isSignedIn(); 
-      allow create, update, delete: if isProfessor();
+      allow read: if trainingOwner(resource.data.groupId) || trainingMember(resource.data.groupId);
+      allow create: if trainingOwner(request.resource.data.groupId) && isOwner(request.resource.data.professorId);
+      allow update: if trainingOwner(resource.data.groupId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['groupId','professorId']);
+      allow delete: if trainingOwner(resource.data.groupId);
     }
     match /practical_submissions/{submissionId} {
-      allow read: if (resource.data.studentId == request.auth.uid) || isProfessor();
+      function session(id) { return get(/databases/$(database)/documents/practical_sessions/$(id)).data; }
+      allow read: if isOwner(resource.data.studentId) || trainingOwner(session(resource.data.sessionId).groupId);
       function validOwnPhoto() {
         let photo = request.resource.data;
         let parts = photo.storagePath.split('/');
-        return photo.keys().hasOnly(['sessionId', 'studentId', 'storagePath', 'submittedAt', 'status'])
+        return photo.keys().hasOnly(['sessionId', 'studentId', 'storagePath', 'submittedAt', 'status', 'task'])
           && photo.studentId == request.auth.uid && photo.status == 'pending'
           && photo.submittedAt == request.time && parts.size() == 3
           && parts[0] == 'practical_uploads' && parts[1] == photo.sessionId
           && parts[2].matches('.+_[0-9]+[.]jpg')
           && parts[2].replace('_[0-9]+[.]jpg$', '') == request.auth.uid;
       }
-      allow create: if isSignedIn() && validOwnPhoto();
-      allow update: if isProfessor(); // Professor grades it
+      allow create: if isStudentRole() && validOwnPhoto()
+        && trainingMember(session(request.resource.data.sessionId).groupId)
+        && session(request.resource.data.sessionId).status == 'active'
+        && (!('task' in request.resource.data) || (request.resource.data.task is string
+          && request.resource.data.task == session(request.resource.data.sessionId).get('task',session(request.resource.data.sessionId).get('activeTask',''))
+          && request.resource.data.task.size() > 0));
+      allow update: if trainingOwner(session(resource.data.sessionId).groupId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['humanReview'])
+        && request.resource.data.humanReview.keys().hasOnly(['grade','feedback','reviewedAt'])
+        && request.resource.data.humanReview.grade in ['A','B','C','D','F']
+        && request.resource.data.humanReview.feedback is string
+        && request.resource.data.humanReview.feedback.size() > 0 && request.resource.data.humanReview.feedback.size() <= 2000
+        && request.resource.data.humanReview.reviewedAt == request.time;
       allow delete: if request.auth != null && request.auth.uid == resource.data.studentId;
     }
 

@@ -41,8 +41,18 @@ service firebase.storage {
         return request.auth != null && fileName.matches('.+_[0-9]+[.]jpg')
           && fileName.replace('_[0-9]+[.]jpg$', '') == request.auth.uid;
       }
-      allow read: if isProfessor() || isOwnPhoto();
-      allow write: if isOwnPhoto();
+      function session() {
+        return firestore.get(/databases/(default)/documents/practical_sessions/$(sessionId)).data;
+      }
+      function group() {
+        let groupId = session().groupId;
+        return firestore.get(/databases/(default)/documents/groups/$(groupId)).data;
+      }
+      allow read: if isOwnPhoto() || (isProfessor() && request.auth.uid == group().ownerId);
+      allow create: if isOwnPhoto() && request.auth.token.role == 'student'
+        && session().status == 'active' && request.auth.uid in group().get('studentIds',group().get('students',[]))
+        && request.resource.contentType == 'image/jpeg' && request.resource.size > 0
+        && request.resource.size <= 12 * 1024 * 1024;
     }
     // ---------------------------------------------
 

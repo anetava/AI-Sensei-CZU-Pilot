@@ -16,7 +16,8 @@ import * as textToSpeech from "@google-cloud/text-to-speech"; // Import pre TTS
 // Import local API using TypeScript syntax
 import { lessonTutor, lessonPassages } from './lesson-tutor';
 import * as GeminiAPI from "./gemini-api";
-import { SUBMISSION_STATUS, SUBMISSION_OUTCOME } from "./shared-constants";
+import { practicalAssessment } from "./practical-assessment";
+import { SUBMISSION_STATUS } from "./shared-constants";
 import { generateClassReport } from "./analytics";
 import { exportAnonymizedData } from "./export-engine";
 import { readVisibleLesson, teacherLesson, publishedFor, resolveClassCrisis } from "./lesson-access";
@@ -2621,39 +2622,31 @@ exports.evaluatePracticalSubmission = onDocumentWritten({
     const submissionId = event.params.submissionId;
 
     // EXIT IF: data.status is NOT 'pending'. (Only process if the status explicitly requests evaluation).
-    if (submission.status !== SUBMISSION_STATUS.PENDING) {
+    if (submission.status !== SUBMISSION_STATUS.PENDING || submission.humanReview) {
         return;
     }
 
-    if (!isPracticalPhoto(submission.storagePath, submission.sessionId, submission.studentId)) {
-        logger.warn(`Submission ${submissionId} has an invalid practical upload reference.`);
-        return;
+    async function finish(fields: FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>) {
+        const ref = db.collection("practical_submissions").doc(submissionId);
+        await db.runTransaction(async (tx) => {
+            const current = (await tx.get(ref)).data() as typeof submission;
+            if (!current || current.humanReview || current.status !== SUBMISSION_STATUS.PENDING
+                || current.storagePath !== submission.storagePath || current.studentId !== submission.studentId
+                || current.sessionId !== submission.sessionId) return;
+            tx.update(ref, fields);
+        });
     }
 
     try {
-        // 1. Get the task description from the parent Session
+        if (!isPracticalPhoto(submission.storagePath, submission.sessionId, submission.studentId)) {
+            throw new Error('Invalid photo reference');
+        }
         const sessionDoc = await db.collection("practical_sessions").doc(submission.sessionId).get();
-        if (!sessionDoc.exists) {
-            logger.warn(`Session ${submission.sessionId} not found.`);
-            return;
-        }
-        // Standardized schema uses 'task' field (replaces legacy activeTask)
-        const task = sessionDoc.data()?.task || sessionDoc.data()?.activeTask;
-        if (!task) {
-            logger.warn(`Session ${submission.sessionId} has no task description.`);
-            return;
-        }
+        const task = submission.task || sessionDoc.data()?.task || sessionDoc.data()?.activeTask;
+        if (typeof task !== 'string' || !task.trim()) throw new Error('Missing practical task');
 
-        // 2. Securely access the file & Generate Signed URL
         const bucket = getStorage().bucket(storageBucketName());
         const file = bucket.file(submission.storagePath);
-
-        // Generate a long-lived Signed URL for the Professor View
-        // (This acts as the "Keymaster" allowing the frontend to view the private file)
-        const [signedUrl] = await file.getSignedUrl({
-            action: "read",
-            expires: Date.now() + 7 * 24 * 60 * 60 * 1000 // Valid for 7 days
-        });
 
         // Download for analysis
         const [buffer] = await file.download();
@@ -2677,7 +2670,7 @@ exports.evaluatePracticalSubmission = onDocumentWritten({
 
         INSTRUCTIONS:
         1. Analyze the image to verify if it demonstrates the completion of the task.
-        2. CHECK FOR INVALID CONTENT: If the image is blurry, black, irrelevant (e.g., a selfie, meme, random object), or does not match the task, you MUST fail it.
+        2. Use only visible evidence. When the photograph is unreadable, unrelated, or insufficient to judge the task, return status "needs_review" and explain in Czech what the teacher should check. Do not infer identity, dimensions, compliance or safety from appearance.
         3. If the task is completed, evaluate the quality.
         4. CRITICAL: The 'feedback' field MUST be written in the CZECH language, regardless of the prompt language.
 
@@ -2689,26 +2682,10 @@ exports.evaluatePracticalSubmission = onDocumentWritten({
 
         const evaluation = await GeminiAPI.generateJsonFromMultimodal(systemPrompt, base64Image, mimeType);
 
-        // 4. Atomic Update of the Submission Document
-        const outcome = evaluation.status || (evaluation.grade === "F" ? SUBMISSION_OUTCOME.FAIL : SUBMISSION_OUTCOME.PASS);
-
-        await snapshot.ref.update({
-            grade: evaluation.grade || "N/A",
-            feedback: evaluation.feedback || "Evaluation failed.",
-            result: outcome, // Pass/Fail outcome
-            status: SUBMISSION_STATUS.EVALUATED, // Lifecycle status: Always 'evaluated' on success
-            imageUrl: signedUrl, // The Keymaster's link
-            evaluatedAt: FieldValue.serverTimestamp()
-        });
-
-        logger.log(`Submission ${submissionId} evaluated. Result: ${outcome}, Grade: ${evaluation.grade}`);
-
+        await finish({...practicalAssessment(evaluation), status:SUBMISSION_STATUS.EVALUATED, evaluatedAt:FieldValue.serverTimestamp()});
     } catch (error) {
-        logger.error(`Error evaluating submission ${submissionId}:`, error);
-        await snapshot.ref.update({
-            status: SUBMISSION_STATUS.ERROR,
-            error: error instanceof Error ? error.message : "Unknown error"
-        });
+        logger.warn('Practical photo assessment needs teacher review', {submissionId});
+        await finish({status:SUBMISSION_STATUS.ERROR, error:'Fotografii se nepodařilo automaticky posoudit. Práci může ohodnotit učitel.'});
     }
 });
 

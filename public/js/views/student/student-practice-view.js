@@ -1,13 +1,22 @@
-import { LitElement, html } from "https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js";
+import '../../photo-workshop/archive.js';
+import '../../photo-workshop/workshop.js';
+import {practicalResult} from '../../photo-workshop/legacy-photo.js';
+import {photoLabels} from '../../photo-workshop/labels.mjs';
+import {translationService} from '../../utils/translation-service.js';
+import { Localized } from '../../utils/localization-mixin.js';
+import { LitElement, html, nothing } from "https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js";
 import { collection, query, where, onSnapshot, addDoc, serverTimestamp, doc, getDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+import { ref, uploadBytes } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { db, auth, storage } from "../../firebase-init.js";
 import { SUBMISSION_STATUS, SUBMISSION_OUTCOME } from "../../shared-constants.js";
 import { compressImage } from "../../utils/image-utils.js";
 
-export class StudentPracticeView extends LitElement {
+export class StudentPracticeView extends Localized(LitElement) {
     static properties = {
         activeSession: { type: Object },
+        photoGroups: {state:true},
+        photoClass: {state:true},
+        groupError: {state:true},
         selectedGroupId: { type: String },
         submission: { type: Object },
         isUploading: { type: Boolean },
@@ -24,6 +33,7 @@ export class StudentPracticeView extends LitElement {
         this.activeSession = null;
         this.selectedGroupId = null;
         this.sessionsMap = new Map();
+        this.photoGroups=[];
         this.submission = null;
         this.isUploading = false;
         this.isProcessing = false;
@@ -35,167 +45,72 @@ export class StudentPracticeView extends LitElement {
         this._sessionListeners = [];
     }
 
-    async firstUpdated() {
-        await this._fetchActiveSession();
+    firstUpdated() {
+        this._stopAuth=auth.onAuthStateChanged(user=>{
+            this._stopProfile?.();
+            this._resetGroups();
+            if (!user || !this.isConnected) return;
+            this._stopProfile=onSnapshot(doc(db,'users',user.uid), snap=>{
+                if (auth.currentUser?.uid!==user.uid || !this.isConnected) return;
+                const groups=[...new Set((snap.data()?.memberOfGroups||[]).filter(id=>typeof id==='string' && id))];
+                if (this._membership===JSON.stringify(groups)) return;
+                this._resetGroups();
+                this._membership=JSON.stringify(groups);
+                this.userGroups=groups;
+                this.hasNoGroups=!groups.length;
+                for (const id of groups) this._watchGroup(id,this._epoch);
+            },()=>{this._resetGroups();this.groupError=true;});
+        });
+    }
+
+    _resetGroups() {
+        this.retryFor=null;
+        this._epoch=Symbol(); this._membership=null;
+        this._sessionListeners.forEach(stop=>stop()); this._sessionListeners=[];
+        this._unsubscribeSubmission?.(); this._unsubscribeSubmission=null;
+        this.sessionsMap.clear(); this.activeSession=null; this.submission=null;
+        this.photoGroups=[]; this.userGroups=[]; this.selectedGroupId=null; this.photoClass=null;
+        this.hasNoGroups=false; this.groupError=false;
     }
 
     disconnectedCallback() {
+        this._stopAuth?.(); this._stopProfile?.(); this._resetGroups();
         super.disconnectedCallback();
-        if (this._unsubscribeSession) this._unsubscribeSession();
-        if (this._unsubscribeSubmission) this._unsubscribeSubmission();
     }
 
-    async _fetchActiveSession() {
-        const user = auth.currentUser;
-        if (!user) return;
-
-        try {
-            const userDoc = await getDoc(doc(db, 'students', user.uid));
-            let groups = userDoc.data()?.memberOfGroups || [];
-
-            try {
-                const ownedGroupsQuery = query(collection(db, 'groups'), where('ownerId', '==', user.uid));
-                const ownedDocs = await getDocs(ownedGroupsQuery);
-                const ownedIds = ownedDocs.docs.map(d => d.id);
-                groups = [...new Set([...groups, ...ownedIds])];
-            } catch (err) {
-                console.warn("Failed to fetch owned groups:", err);
-            }
-
-            this.userGroups = groups;
-
-            if (groups.length === 0) {
-                this.hasNoGroups = true;
-                this.activeSession = null;
-                this.submission = null;
-                return;
-            }
-            this.hasNoGroups = false;
-
-            if (this._sessionListeners.length > 0) {
-                this._sessionListeners.forEach(unsub => unsub());
-                this._sessionListeners = [];
-            }
-
-            const searchGroups = groups.slice(0, 10);
-            const localStateMap = new Map();
-
-            const updateConsolidatedState = (groupId, source, data) => {
-                if (!localStateMap.has(groupId)) localStateMap.set(groupId, { group: null, signal: null, groupName: '' });
-                const entry = localStateMap.get(groupId);
-
-                if (data && data.groupName) {
-                    entry.groupName = data.groupName;
-                }
-
-                entry[source] = data;
-
-                const active = entry.group || entry.signal;
-
-                if (active) {
-                    this.sessionsMap.set(groupId, {
-                        id: active.id,
-                        task: active.task || "Načítám zadání...",
-                        groupId: groupId,
-                        groupName: entry.groupName || `Třída ${groupId}`
-                    });
-                } else {
-                    if (this.sessionsMap.has(groupId)) {
-                        this.sessionsMap.delete(groupId);
-                    }
-                }
-
-                this._recalculateActiveSession();
-            };
-
-            searchGroups.forEach(groupId => {
-                const groupRef = doc(db, 'groups', groupId);
-                const unsubGroup = onSnapshot(groupRef, (docSnap) => {
-                    if (docSnap.exists()) {
-                        const data = docSnap.data();
-                        const groupName = data.name || "Třída";
-
-                        if (data.sessionStatus === 'active' && data.activeSessionId) {
-                            updateConsolidatedState(groupId, 'group', {
-                                id: data.activeSessionId,
-                                task: data.activeTask,
-                                groupName: groupName
-                            });
-                        } else {
-                            updateConsolidatedState(groupId, 'group', null);
-                             if (!localStateMap.has(groupId)) localStateMap.set(groupId, { group: null, signal: null, groupName: '' });
-                             localStateMap.get(groupId).groupName = groupName;
-                        }
-                    } else {
-                        updateConsolidatedState(groupId, 'group', null);
-                    }
-                }, err => console.warn("Group listener error", err));
-                this._sessionListeners.push(unsubGroup);
-
-                const signalRef = doc(db, 'groups', groupId, 'live_status', 'current');
-                const unsubSignal = onSnapshot(signalRef, (docSnap) => {
-                    if (docSnap.exists()) {
-                        const data = docSnap.data();
-                        if (data.status === 'active' && data.activeSessionId) {
-                            updateConsolidatedState(groupId, 'signal', {
-                                id: data.activeSessionId,
-                                task: data.task
-                            });
-                        } else {
-                            updateConsolidatedState(groupId, 'signal', null);
-                        }
-                    } else {
-                        updateConsolidatedState(groupId, 'signal', null);
-                    }
-                }, err => console.warn("Signal listener error", err));
-                this._sessionListeners.push(unsubSignal);
-            });
-
-            this._unsubscribeSession = () => {
-                this._sessionListeners.forEach(unsub => unsub());
-                this._sessionListeners = [];
-            };
-        } catch (e) {
-            console.error("Error fetching session:", e);
-        }
+    _watchGroup(id,epoch) {
+        let group,signal;
+        const update=()=>{
+            if(this._epoch!==epoch) return;
+            const source=group?.activeSessionId && group.sessionStatus==='active'
+                ? {id:group.activeSessionId,task:group.activeTask} :
+                group && signal?.activeSessionId && signal.status==='active' ? {id:signal.activeSessionId,task:signal.task} : null;
+            if(source) this.sessionsMap.set(id,{...source,groupId:id,groupName:group?.name || 'Třída'});
+            else this.sessionsMap.delete(id);
+            this._recalculateActiveSession();
+        };
+        this._sessionListeners.push(onSnapshot(doc(db,'groups',id), snap=>{
+            if(this._epoch!==epoch) return;
+            const data=snap.data();
+            group=(data?.studentIds || data?.students || []).includes(auth.currentUser?.uid) ? data : null;
+            this.photoGroups=this.photoGroups.filter(g=>g.id!==id);
+            if(group?.ownerId) this.photoGroups=[...this.photoGroups,{id,...group}].sort((a,b)=>String(a.name || '').localeCompare(String(b.name || '')));
+            if(!this.photoGroups.some(g=>g.id===this.photoClass)) this.photoClass=this.photoGroups[0]?.id;
+            update();
+        },()=>{if(this._epoch===epoch)this.groupError=true;}));
+        this._sessionListeners.push(onSnapshot(doc(db,'groups',id,'live_status','current'), snap=>{
+            signal=snap.data(); update();
+        },()=>{signal=null;update();}));
     }
 
     _recalculateActiveSession() {
-        const activeSessionsList = Array.from(this.sessionsMap.values());
-
-        if (activeSessionsList.length === 0) {
-            this.activeSession = null;
-            this.submission = null;
-            this.requestUpdate();
-            return;
-        }
-
-        if (activeSessionsList.length === 1) {
-            const session = activeSessionsList[0];
-            if (!this.activeSession || this.activeSession.id !== session.id) {
-                this.selectedGroupId = session.groupId;
-                this.activeSession = session;
-                this._checkSubmission(session.id);
-            } else if (JSON.stringify(this.activeSession) !== JSON.stringify(session)) {
-                 this.activeSession = session;
-            }
-             this.requestUpdate();
-            return;
-        }
-
-        if (this.selectedGroupId && this.sessionsMap.has(this.selectedGroupId)) {
-            const session = this.sessionsMap.get(this.selectedGroupId);
-             if (!this.activeSession || JSON.stringify(this.activeSession) !== JSON.stringify(session)) {
-                this.activeSession = session;
-                if (this.activeSession.id !== session.id) {
-                    this._checkSubmission(session.id);
-                }
-             }
-        } else {
-             const session = activeSessionsList[0];
-             this.selectedGroupId = session.groupId;
-             this.activeSession = session;
-             this._checkSubmission(session.id);
+        const session=this.sessionsMap.get(this.selectedGroupId) || this.sessionsMap.values().next().value || null;
+        const changed=this.activeSession?.id!==session?.id;
+        this.activeSession=session;
+        if(session) this.selectedGroupId=session.groupId;
+        if(changed) {
+            this._unsubscribeSubmission?.(); this.submission=null;
+            if(session) this._checkSubmission(session.id);
         }
         this.requestUpdate();
     }
@@ -212,8 +127,9 @@ export class StudentPracticeView extends LitElement {
         );
 
         this._unsubscribeSubmission = onSnapshot(q, (snapshot) => {
+            if (!this.isConnected || auth.currentUser?.uid!==user.uid || this.activeSession?.id!==sessionId) return;
             if (!snapshot.empty) {
-                const doc = snapshot.docs[0];
+                const doc = snapshot.docs.reduce((a,b)=>(a.data().submittedAt?.toMillis?.()??0)>(b.data().submittedAt?.toMillis?.()??0)?a:b);
                 this.submission = { id: doc.id, ...doc.data() };
             } else {
                 this.submission = null;
@@ -225,32 +141,27 @@ export class StudentPracticeView extends LitElement {
         const file = e.target.files[0];
         if (!file) return;
 
+        const sessionId=this.activeSession?.id, task=this.activeSession?.task, user=auth.currentUser;
+        if (!sessionId || !task?.trim() || !user || this.isProcessing || this.isUploading) return;
         this.isProcessing = true;
         this.uploadError = null;
         let fileToUpload = file;
 
         try {
-            try {
-                fileToUpload = await compressImage(file);
-            } catch (compressionError) {
-                console.warn("Image compression failed, proceeding with original file:", compressionError);
-            }
-
-            this.isProcessing = false;
-            this.isUploading = true;
-
-            const user = auth.currentUser;
-            if (!user) throw new Error("User not authenticated");
-
+            fileToUpload = await compressImage(file);
+            if (auth.currentUser?.uid!==user.uid || this.activeSession?.id!==sessionId || !this.isConnected) return;
+            this.isProcessing=false;
+            this.isUploading=true;
             const timestamp = Date.now();
-            const storagePath = `practical_uploads/${this.activeSession.id}/${user.uid}_${timestamp}.jpg`;
+            const storagePath = `practical_uploads/${sessionId}/${user.uid}_${timestamp}.jpg`;
             const storageRef = ref(storage, storagePath);
 
-            await uploadBytes(storageRef, fileToUpload);
+            await uploadBytes(storageRef, fileToUpload, {contentType:'image/jpeg'});
 
             await addDoc(collection(db, 'practical_submissions'), {
-                sessionId: this.activeSession.id,
+                sessionId,
                 studentId: user.uid,
+                task,
                 storagePath: storagePath,
                 submittedAt: serverTimestamp(),
                 status: SUBMISSION_STATUS.PENDING
@@ -260,11 +171,22 @@ export class StudentPracticeView extends LitElement {
             console.error("Upload failed:", error);
             this.uploadError = "Nepodařilo se nahrát fotografii. Zkuste to prosím znovu.";
         } finally {
+            this.isProcessing = false;
             this.isUploading = false;
         }
     }
 
     render() {
+        const selected=this.photoGroups.find(g=>g.id===this.photoClass);
+        const l=photoLabels(translationService.currentLanguage);
+        return html`<div class="max-w-3xl mx-auto p-4 space-y-4">
+            ${this.groupError?html`<p role="alert">${l.failed}</p>`:nothing}
+            ${selected?html`<label class="block font-semibold">${l.group}<select class="block p-2 rounded-lg border"
+                @change=${e=>{this.photoClass=e.target.value;}}>${this.photoGroups.map(g=>html`<option value=${g.id} ?selected=${selected.id===g.id}>${g.name}</option>`)}</select></label>
+                <photo-workshop .groupId=${selected.id} .host=${selected.ownerId}></photo-workshop>`:nothing}
+            ${this._renderLive()}<training-archive></training-archive></div>`;
+    }
+    _renderLive() {
         if (this.hasNoGroups) {
              return html`
                 <div class="max-w-2xl mx-auto p-6 mt-12">
@@ -286,8 +208,8 @@ export class StudentPracticeView extends LitElement {
                         <div class="mx-auto w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mb-6">
                             <svg class="w-8 h-8 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/></svg>
                         </div>
-                        <h2 class="text-2xl font-bold text-slate-800 mb-2">Žádný aktivní výcvik</h2>
-                        <p class="text-slate-600">V tuto chvíli neprobíhá žádný odborný výcvik. Počkejte na pokyn mistra.</p>
+                        <h2 class="text-2xl font-bold text-slate-800 mb-2">Žádný živý výcvik</h2>
+                        <p class="text-slate-600">Živý výcvik zahajuje učitel. Fotografická zadání své třídy najdete výše.</p>
                     </div>
                 </div>
             `;
@@ -331,7 +253,7 @@ export class StudentPracticeView extends LitElement {
                             </div>
                         </div>
 
-                        ${this.submission ? this._renderSubmissionStatus() : this._renderUploadForm()}
+                        ${this.submission && this.retryFor!==this.submission.id ? this._renderSubmissionStatus() : this._renderUploadForm()}
                     </div>
                 </div>
             </div>
@@ -420,11 +342,11 @@ export class StudentPracticeView extends LitElement {
     }
 
     _renderSubmissionStatus() {
-        const s = this.submission;
+        const s = practicalResult(this.submission);
         let themeClass = "bg-yellow-50 border-yellow-200";
         let titleColor = "text-yellow-800";
         let icon = html`<svg class="w-12 h-12 text-yellow-500 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`;
-        let statusText = "AI hodnotí tvou práci...";
+        let statusText = "Odevzdáno k posouzení";
         let isDone = false;
         let isFail = false;
 
@@ -460,16 +382,7 @@ export class StudentPracticeView extends LitElement {
 
                 <h2 class="text-2xl font-bold ${titleColor} mb-2">${statusText}</h2>
 
-                ${s.imageUrl ? html`
-                    <div class="relative group mt-6 mb-6">
-                        <img
-                            src="${s.imageUrl}"
-                            alt="Odevzdaná práce"
-                            class="w-full max-h-[400px] object-cover rounded-xl shadow-lg ring-1 ring-slate-900/5 bg-white"
-                        >
-                    </div>
-                ` : ''}
-
+                <practical-photo .path=${s.storagePath} .legacyUrl=${s.imageUrl} label="Odevzdaná práce"></practical-photo>
                 ${isDone ? html`
                     <div class="bg-white rounded-xl border border-slate-100 p-6 shadow-sm text-left">
                         ${s.status === SUBMISSION_STATUS.EVALUATED ? html`
@@ -480,7 +393,7 @@ export class StudentPracticeView extends LitElement {
                             <div>
                                 <h3 class="text-sm font-bold text-slate-900 mb-2 flex items-center gap-2">
                                     <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"></path></svg>
-                                    Hodnocení mistra (AI):
+                                    ${s.humanReview?'Hodnocení učitele':'Hodnocení AI'}
                                 </h3>
                                 <div class="prose prose-sm text-slate-600 italic bg-slate-50 p-4 rounded-lg border border-slate-100 relative">
                                     <span class="absolute top-2 left-2 text-3xl text-slate-200 leading-none">"</span>
@@ -502,26 +415,21 @@ export class StudentPracticeView extends LitElement {
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
                                 Zkusit to znovu
                             </button>
-                            <p class="text-xs text-red-400 mt-2">Předchozí pokus bude smazán.</p>
+                            <p class="text-xs text-red-400 mt-2">Předchozí pokus zůstane uložen.</p>
                         </div>
                     ` : ''}
                 ` : html`
-                    <p class="text-slate-500 text-sm mt-4 animate-pulse">Analyzuji fotografii, vydrž chvilku...</p>
+                    <p class="text-slate-500 text-sm mt-4 animate-pulse">Zde se zobrazí zpětná vazba.</p>
                 `}
             </div>
         `;
     }
 
-    async _handleRetry() {
-        if (this.submission) {
-            if(!confirm("Opravdu chcete smazat tento pokus a začít znovu?")) return;
-            try {
-                await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js").then(m => m.deleteDoc(doc(db, 'practical_submissions', this.submission.id)));
-            } catch (e) {
-                console.error("Delete failed", e);
-                alert("Nepodařilo se restartovat úkol.");
-            }
-        }
+    _handleRetry() {
+        this.retryFor=this.submission?.id;
+        this.uploadError=null;
+        this.requestUpdate();
     }
+
 }
 customElements.define('student-practice-view', StudentPracticeView);

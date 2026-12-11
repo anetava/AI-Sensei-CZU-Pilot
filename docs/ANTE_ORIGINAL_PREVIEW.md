@@ -37,3 +37,12 @@ ANTE_ORIGINAL_PREVIEW_DIST=/tmp/ante-private-release node --test tests/original-
 `ANTE_ADAPTIO_DEMO_DIST` musí být exportována také pro tento rozšířený prohlížečový test. Test otevře skutečný kabinet, vyzkouší obě role v Adaptio, uloží sebereflexi, znovu načte portfolio a otevře lekci ve studentské třídě. Každý požadavek mimo testovací původ v průběhu této kontroly způsobí selhání testu.
 
 Sestavení obsahuje místní kopie front-endových knihoven, písma a českých, anglických a portugalských překladů. Testovací zámek závislostí používá dostupný npm balíček Fabric 5.3.0. Produkční HTML odkazuje na variantu CDN 5.3.1. Pro testy proti Firebase emulátorům použijte export `bundleOriginal({outfile, mode: 'firebase'})` z téhož nástroje, který zahrnuje skutečné Firebase SDK 10.12.2.
+
+## Praktická výuka s fotografií
+
+1. Vstupte jako ukázkový učitel a otevřete **Odborný výcvik → Nové fotografické zadání**. Vyberte vlastní JPEG, PNG nebo WebP, případně použijte modelový obrázek dřevěného spoje. Doplňte název, popis obrázku a úkol, poté zvolte **Zadat třídě**.
+2. V druhé kartě stejného prohlížeče otevřete studenta a **Odborný výcvik**. Vyberte místo na fotografii myší, dotykem nebo klávesnicí. Popište pozorování a navrhněte další krok. Koncept zůstane soukromý až do odevzdání.
+3. V kartě učitele zkontrolujte označené místo a odpověď. Připojte slovní hodnocení a zvolte **Vrátit k dopracování** nebo **Potvrdit splnění**. Po novém odevzdání obě role vidí původní odpověď i komentář v předchozích pokusech.
+4. Pro opačný postup zadejte v části **Nový výcvik** slovní úkol a spusťte výcvik. Student nahraje vlastní fotografii. Učitel ji ohodnotí v **Ruční posouzení**. Po skončení lze práci posoudit v **Archivu ukončených výcviků**. Student ji najde v **Moje odevzdané fotografie**.
+
+Ukázkový snímek dřevěného spoje byl vytvořen pomocí AI. Soukromý kabinet ukládá cvičné fotografie a odpovědi v daném prohlížeči. Pro společnou výuku z různých zařízení je potřeba samostatný školní backend. Používejte zde modelové podklady.

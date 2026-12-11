@@ -15,7 +15,7 @@ import { CABINET_EMULATOR_PROJECT as projectId } from '../public/js/firebase-pro
 
 const publicDir = new URL('../public/', import.meta.url);
 
-test('original signed-in cabinet opens Adaptio and feedback, localizes practice and keeps student navigation separate', {timeout: 90000}, async t => {
+test('original signed-in cabinet opens Adaptio, feedback and authenticates a two-account photo assignment and student upload', {timeout: 90000}, async t => {
   assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:9099');
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080');
   assert.equal(process.env.GCLOUD_PROJECT, projectId);
@@ -33,6 +33,9 @@ test('original signed-in cabinet opens Adaptio and feedback, localizes practice 
     if (role === 'student') await db.doc('students/' + uid).set({email, role, name: role, memberOfGroups: []});
     accounts[role] = {uid,email};
   }
+  const group=randomUUID();
+  await db.doc('groups/'+group).set({name:'Cvičná dílna',ownerId:accounts.professor.uid,studentIds:[accounts.student.uid]});
+  await db.doc('users/'+accounts.student.uid).update({memberOfGroups:[group]});
   const temp = await mkdtemp(join(tmpdir(), 'ante-original-real-'));
   t.after(() => rm(temp, {recursive:true,force:true}));
   const outfile = join(temp, 'app.js');
@@ -42,11 +45,12 @@ test('original signed-in cabinet opens Adaptio and feedback, localizes practice 
     .replace(/<link[^>]*href="https:[^>]*>/g,'');
   const files = new Map([
     ['/', ['text/html',html]],
+    ['/workshop-joint.jpg', ['image/jpeg',await readFile(new URL('workshop-joint.jpg',publicDir))]],
     ['/js/app.js', ['text/javascript',await readFile(outfile)]],
     ['/styles.css', ['text/css',await readFile(new URL('styles.css', publicDir))]],
     ['/studio.css', ['text/css',await readFile(new URL('studio.css', publicDir))]],
     ['/locales/cs.json', ['application/json',await readFile(new URL('locales/cs.json', publicDir))]],
-    ['/__/firebase/init.json', ['application/json',JSON.stringify({projectId,apiKey:'local-emulator',appId:'local-emulator',authDomain:projectId+'.firebaseapp.com'})]]
+    ['/__/firebase/init.json', ['application/json',JSON.stringify({projectId,apiKey:'local-emulator',appId:'local-emulator',storageBucket:projectId+'.appspot.com',authDomain:projectId+'.firebaseapp.com'})]]
   ]);
   const server = createServer((req,res) => {
     const pathname = new URL(req.url,'http://127.0.0.1').pathname;
@@ -68,7 +72,7 @@ test('original signed-in cabinet opens Adaptio and feedback, localizes practice 
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
-      if (url.protocol === 'data:' || [origin,'http://127.0.0.1:9099','http://127.0.0.1:8080'].includes(url.origin)) return route.continue();
+      if (url.protocol === 'data:' || [origin,'http://127.0.0.1:9099','http://127.0.0.1:8080','http://127.0.0.1:9199'].includes(url.origin)) return route.continue();
       blocked.push(url.hostname); return route.abort();
     });
     await page.goto(origin);
@@ -113,6 +117,38 @@ test('original signed-in cabinet opens Adaptio and feedback, localizes practice 
   await expect(student.locator('student-dashboard')).toBeAttached();
   await expect(student.getByRole('button',{name:/^Adaptio$/})).toHaveCount(0);
   await expect(student.locator('teacher-tools-view')).toHaveCount(0);
+  await teacher.setViewportSize({width:1280,height:840});
+  await teacher.goto(origin+'/#practice');
+  const assignments=teacher.locator('photo-workshop');
+  await assignments.getByText('Nové fotografické zadání').click();
+  await assignments.getByText('Použít ukázku dřevěného spoje').click();
+  await assignments.getByText('Zadat třídě').click();
+  await student.getByRole('button',{name:'Odborný výcvik',exact:true}).click();
+  const work=student.locator('photo-exercise');
+  await work.getByRole('button',{name:'Uprostřed',exact:true}).click();
+  await work.getByLabel('Co na tomto místě pozorujete?').fill('Mezi díly je vidět mezera.');
+  await work.getByLabel('Jaký další krok navrhujete a proč?').fill('Ověřím rozměry podle výkresu.');
+  await work.getByText('Odevzdat učiteli').click();
+  await assignments.getByLabel('Zpětná vazba učitele').fill('Vysvětlete výběr místa.');
+  await assignments.getByText('Vrátit k dopracování').click();
+  await work.getByLabel('Jaký další krok navrhujete a proč?').fill('Porovnám výkres s šířkou ve středu.');
+  await work.getByText('Odevzdat učiteli').click();
+  await expect(assignments).toContainText('šířkou ve středu');
+  await assignments.getByLabel('Zpětná vazba učitele').fill('Postup je zdůvodněný.');
+  await assignments.getByText('Potvrdit splnění').click();
+  await expect(work).toContainText('Pokus 2 · Splněno');
+  await work.getByText('Předchozí pokusy').click();
+  await expect(work.locator('details[open]')).toContainText('Vysvětlete výběr místa.');
+  await teacher.getByPlaceholder(/Zadejte úkol/).fill('Vyfotografujte spoj.');
+  await teacher.getByText('Zahájit výcvik',{exact:true}).click();
+  await expect(student.getByText('Vyfotografujte spoj.',{exact:true})).toBeVisible();
+  await student.locator('#fileInput').setInputFiles(new URL('workshop-joint.jpg',publicDir).pathname);
+  await teacher.getByText('Ruční posouzení',{exact:true}).click();
+  await expect.poll(()=>teacher.locator('practical-photo img').first().evaluate(i=>i.naturalWidth)).toBeGreaterThan(300);
+  await teacher.getByLabel('Známka učitele').selectOption('B');
+  await teacher.getByLabel('Zpětná vazba učitele',{exact:true}).fill('Příště přiložte měřítko.');
+  await teacher.getByText('Předat hodnocení studentovi').click();
+  await expect(student.getByText('Příště přiložte měřítko.')).toBeVisible();
   assert.deepEqual(errors,[]);
   assert.deepEqual(blocked,[]);
 });

@@ -1,6 +1,10 @@
+import '../../photo-workshop/archive.js';
+import '../../photo-workshop/workshop.js';
+import {practicalResult} from '../../photo-workshop/legacy-photo.js';
+import {repeat} from 'https://cdn.jsdelivr.net/npm/lit-html@3.3.3/directives/repeat.js';
 import { LitElement, html } from "https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js";
 import { ProfessorDataService } from "../../services/professor-data-service.js";
-import { collection, query, where, onSnapshot, orderBy, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, query, where, onSnapshot, orderBy, getDocs, doc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db } from "../../firebase-init.js";
 import { SUBMISSION_STATUS, SUBMISSION_OUTCOME } from "../../shared-constants.js";
 import { Localized } from '../../utils/localization-mixin.js';
@@ -43,6 +47,7 @@ export class PracticeView extends Localized(LitElement) {
     }
 
     disconnectedCallback() {
+        clearTimeout(this._debounceTimer); this.recognition?.abort();
         super.disconnectedCallback();
         if (this._unsubscribeSession) this._unsubscribeSession();
         if (this._unsubscribeSubmissions) this._unsubscribeSubmissions();
@@ -64,8 +69,15 @@ export class PracticeView extends Localized(LitElement) {
     }
 
     async _selectGroup(groupId) {
-        this.selectedGroupId = groupId;
-        this.students = await this.dataService.getStudentsByGroup(groupId);
+        clearTimeout(this._debounceTimer);
+        this.recognition?.abort();
+        this._unsubscribeSession?.(); this._unsubscribeSubmissions?.();
+        this.selectedGroupId = groupId; this.activeSession=null; this.submissions={}; this.students=[];
+        this.activeTask=""; this.saveStatus="Synced";
+        if (!groupId) return;
+        const students=await this.dataService.getStudentsByGroup(groupId);
+        if (!this.isConnected || this.selectedGroupId!==groupId) return;
+        this.students=students;
 
         this.activeTask = "";
 
@@ -75,10 +87,12 @@ export class PracticeView extends Localized(LitElement) {
         const q = query(sessionsRef, where('groupId', '==', groupId), where('status', '==', 'active'), orderBy('startTime', 'desc'));
 
         this._unsubscribeSession = onSnapshot(q, (snapshot) => {
+            if (!this.isConnected || this.selectedGroupId!==groupId) return;
             if (!snapshot.empty) {
                 const doc = snapshot.docs[0];
+                const changed=this.activeSession?.id!==doc.id;
                 this.activeSession = { id: doc.id, ...doc.data() };
-                this.activeTask = this.activeSession.task || "";
+                if (changed || this.saveStatus==='Synced') this.activeTask=this.activeSession.task || "";
                 this._listenForSubmissions(this.activeSession.id);
             } else {
                 this.activeSession = null;
@@ -92,10 +106,13 @@ export class PracticeView extends Localized(LitElement) {
 
         const q = query(collection(db, 'practical_submissions'), where('sessionId', '==', sessionId));
         this._unsubscribeSubmissions = onSnapshot(q, (snapshot) => {
+            if (!this.isConnected || this.activeSession?.id!==sessionId) return;
             const subs = {};
             snapshot.forEach(doc => {
                 const data = doc.data();
-                subs[data.studentId] = { id: doc.id, ...data };
+                const last=subs[data.studentId];
+                if (!last || (data.submittedAt?.toMillis?.()??0)>=(last.submittedAt?.toMillis?.()??0))
+                    subs[data.studentId] = { id: doc.id, ...data };
             });
             this.submissions = subs;
             this.requestUpdate();
@@ -115,8 +132,11 @@ export class PracticeView extends Localized(LitElement) {
     async _updateTask() {
         if (!this.activeSession) return;
         this.saveStatus = 'Saving...';
-        await this.dataService.updateActiveTask(this.activeSession.id, this.activeTask);
-        this.saveStatus = 'Synced';
+        const id=this.activeSession.id, text=this.activeTask;
+        try {
+            await this.dataService.updateActiveTask(id,text);
+            if (this.activeSession?.id===id && this.activeTask===text) this.saveStatus='Synced';
+        } catch { if(this.activeSession?.id===id) this.saveStatus='Failed'; }
     }
 
     _handleInput(e) {
@@ -126,10 +146,10 @@ export class PracticeView extends Localized(LitElement) {
         this.activeTask = newValue;
         this.saveStatus = 'Typing...';
 
-        console.log(`%c[Tracepoint A] View Layer: User typed '${newValue.substring(0, 20)}...'`, "color: blue; font-weight: bold");
+        const sessionId=this.activeSession?.id;
 
         this._debounceTimer = setTimeout(() => {
-             this._triggerAutoSave();
+             if (sessionId && sessionId===this.activeSession?.id) this._triggerAutoSave();
         }, 1000);
     }
 
@@ -184,20 +204,23 @@ export class PracticeView extends Localized(LitElement) {
         }
     }
 
-    async _handleDeleteSubmission(submissionId) {
-        if(!confirm("Opravdu chcete smazat tuto práci? Student bude muset úkol vypracovat znovu.")) return;
+    async _reviewWork(event, row) {
+        event.preventDefault();
+        const form=event.currentTarget, values=new FormData(form), grade=values.get('grade'), feedback=values.get('feedback').trim();
+        if (!feedback || !['A','B','C','D','F'].includes(grade)) return;
+        const id=row.sessionId, ref=doc(db,'practical_submissions',row.id);
+        const submit=form.querySelector('button'); submit.disabled=true;
+        const status=form.querySelector('[role=status]'); status.textContent='';
         try {
-            await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js").then(m => m.deleteDoc(m.doc(db, 'practical_submissions', submissionId)));
-        } catch (e) {
-            console.error("Delete failed", e);
-            alert("Chyba při mazání.");
-        }
-    }
-
-    _handleManualEvaluate(submissionId) {
-        // Placeholder for manual evaluation logic
-        console.log("Manual evaluate triggered for", submissionId);
-        alert("Funkce ručního hodnocení zatím není implementována.");
+            await runTransaction(db,async tx=>{
+                const current=(await tx.get(ref)).data();
+                if (current?.sessionId!==id || current.studentId!==row.studentId ||
+                    current.humanReview?.reviewedAt?.toMillis()!==row.humanReview?.reviewedAt?.toMillis()) throw Error();
+                tx.update(ref,{humanReview:{grade,feedback,reviewedAt:serverTimestamp()}});
+            });
+            status.textContent='Posouzení bylo předáno studentovi.';
+        } catch { status.textContent='Posouzení se nepodařilo uložit. Zkontrolujte aktuální verzi.'; }
+        finally {submit.disabled=false;}
     }
 
     render() {
@@ -216,6 +239,9 @@ export class PracticeView extends Localized(LitElement) {
                     </div>
                 </div>
 
+                ${this.selectedGroupId ? html`<photo-workshop .groupId=${this.selectedGroupId} .host=${this.dataService.auth.currentUser?.uid} .teacher=${true}></photo-workshop>` : ''}
+                ${this.selectedGroupId ? html`<training-archive .groupId=${this.selectedGroupId} .teacher=${true}
+                    .students=${this.students} .review=${s=>this._renderReview(s)}></training-archive>` : ''}
                 ${this.selectedGroupId ? this._renderSessionControl() : html`
                     <div class="bg-blue-50 border-l-4 border-blue-500 p-4 rounded-r-lg">
                         <div class="flex">
@@ -235,7 +261,7 @@ export class PracticeView extends Localized(LitElement) {
     _renderSessionControl() {
         const saved = this.saveStatus === 'Synced';
         const saving = this.saveStatus === 'Saving...';
-        const saveLabel = saved ? this.t('common.saved') : saving ? this.t('common.saving') : this.t('teaching_practice.unsaved');
+        const saveLabel = !this.activeSession ? (this.activeTask ? this.t('teaching_practice.unsaved') : '') : this.saveStatus==='Failed' ? this.t('common.save_failed') : saved ? this.t('common.saved') : saving ? this.t('common.saving') : this.t('teaching_practice.unsaved');
         const inputArea = html`
             <div class="flex gap-3 items-start">
                 <textarea
@@ -259,7 +285,7 @@ export class PracticeView extends Localized(LitElement) {
                     ${saved ? html`<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>` : ''}
                     ${saveLabel}
                  </div>
-                 <button class="text-sm font-medium text-blue-600 hover:text-blue-800 disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1 rounded hover:bg-blue-50 transition-colors" ?disabled="${saved || saving}" @click="${this._handleManualSave}">Uložit nyní</button>
+                 <button class="text-sm font-medium text-blue-600 hover:text-blue-800 disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1 rounded hover:bg-blue-50 transition-colors" ?disabled="${!this.activeSession || saved || saving}" @click="${this._handleManualSave}">Uložit nyní</button>
             </div>
         `;
 
@@ -304,8 +330,17 @@ export class PracticeView extends Localized(LitElement) {
         return 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window;
     }
 
+    _renderReview(sub) {
+        return repeat([sub],s=>s.id,s=>html`<details class="p-4 bg-slate-50"><summary class="font-semibold">Ruční posouzení</summary>
+                    <form class="space-y-2" @submit=${e=>this._reviewWork(e,s)}>
+                    <label class="block">Známka učitele<select required name="grade" class="block border p-2"><option value="">Vyberte známku</option>
+                    ${['A','B','C','D','F'].map(g=>html`<option value=${g} ?selected=${s.humanReview?.grade===g}>${g}</option>`)}</select></label>
+                    <label class="block">Zpětná vazba učitele<textarea required maxlength="2000" name="feedback" class="block w-full border p-2" .value=${s.humanReview?.feedback||''}></textarea></label>
+                    <button class="font-semibold text-indigo-700">Předat hodnocení studentovi</button><p role="status"></p></form></details>`);
+    }
+
     _renderStudentCard(student) {
-        const sub = this.submissions[student.id];
+        const sub = practicalResult(this.submissions[student.id]);
 
         let statusBadge = html`<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-800">Čeká se</span>`;
         let cardBorder = "border-slate-200";
@@ -343,31 +378,11 @@ export class PracticeView extends Localized(LitElement) {
                 <!-- Body -->
                 <div class="p-4 flex-1">
                     ${sub ? html`
-                        ${sub.imageUrl ? html`
-                            <a href="${sub.imageUrl}" target="_blank" class="block relative group/image overflow-hidden rounded-lg cursor-zoom-in">
-                                <img
-                                    src="${sub.imageUrl}"
-                                    alt="Práce studenta"
-                                    class="w-full h-48 object-cover rounded-lg transform group-hover/image:scale-105 transition-transform duration-300"
-                                    loading="lazy"
-                                >
-                                <div class="absolute inset-0 bg-black/0 group-hover/image:bg-black/10 transition-colors flex items-center justify-center">
-                                    <div class="opacity-0 group-hover/image:opacity-100 bg-white/90 p-2 rounded-full shadow-lg transition-opacity">
-                                        <svg class="w-5 h-5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"></path></svg>
-                                    </div>
-                                </div>
-                            </a>
-                        ` : sub.storagePath ? html`
-                            <div class="w-full h-48 bg-slate-100 rounded-lg flex flex-col items-center justify-center text-slate-400 gap-2">
-                                <svg class="animate-spin h-8 w-8 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                                <span class="text-xs font-medium">Načítání obrázku...</span>
-                            </div>
-                        ` : ''}
-
+                        <practical-photo .path=${sub.storagePath} .legacyUrl=${sub.imageUrl} label="Odevzdaná práce"></practical-photo>
                         ${sub.status === SUBMISSION_STATUS.EVALUATED ? html`
                             <div class="mt-4">
                                 <div class="flex items-center justify-between mb-2">
-                                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wide">Hodnocení AI</span>
+                                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wide">${sub.humanReview?'Hodnocení učitele':'Hodnocení AI'}</span>
                                     <span class="text-lg font-bold ${sub.result === SUBMISSION_OUTCOME.FAIL ? 'text-red-600' : 'text-blue-600'}">${sub.grade}</span>
                                 </div>
                                 <p class="text-sm text-slate-600 bg-white/50 p-2 rounded-lg border border-slate-100">${sub.feedback}</p>
@@ -379,7 +394,7 @@ export class PracticeView extends Localized(LitElement) {
                         ` : html`
                             <div class="mt-4 flex items-center gap-2 text-blue-600 text-sm bg-blue-50 p-2 rounded-lg border border-blue-100">
                                 <svg class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                                Probíhá analýza...
+                                Odevzdáno k posouzení
                             </div>
                         `}
                     ` : html`
@@ -394,22 +409,7 @@ export class PracticeView extends Localized(LitElement) {
 
                 <!-- Footer (Actions) -->
                 ${sub ? html`
-                <div class="p-4 bg-slate-50 border-t ${cardBorder} flex justify-end gap-2">
-                    <button
-                        @click="${() => this._handleManualEvaluate(sub.id)}"
-                        class="px-3 py-1.5 text-xs font-bold text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                        title="Znovu vyhodnotit (Manuálně)"
-                    >
-                        Přehoodnotit
-                    </button>
-                    <button
-                        @click="${() => this._handleDeleteSubmission(sub.id)}"
-                        class="px-3 py-1.5 text-xs font-bold text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                        title="Smazat pokus a nechat studenta opakovat"
-                    >
-                        Resetovat
-                    </button>
-                </div>
+                ${this._renderReview(sub)}
                 ` : ''}
             </div>
         `;

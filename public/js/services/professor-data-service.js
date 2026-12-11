@@ -1,5 +1,5 @@
 import {overviewMetrics} from './analytics-overview.mjs';
-import { collection, getDocs, query, orderBy, where, doc, updateDoc, addDoc, serverTimestamp, limit, writeBatch, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, getDocs, query, orderBy, where, doc, updateDoc, addDoc, serverTimestamp, limit, writeBatch, runTransaction, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db, auth } from '../firebase-init.js';
 import { showToast, getCollectionPath } from '../utils/utils.js';
 
@@ -14,64 +14,22 @@ export class ProfessorDataService {
     async createPracticalSession(groupId, activeTask = '') {
         if (!this.db || !this.auth.currentUser) return null;
         try {
-            // Step 1: Query existing active sessions
-            const q = query(
-                collection(this.db, 'practical_sessions'),
-                where('groupId', '==', groupId),
-                where('status', '==', 'active')
-            );
-            const snapshot = await getDocs(q);
-
-            // Step 2: Initialize batch
-            const batch = writeBatch(this.db);
-
-            // Step 3: End existing sessions
-            snapshot.forEach(docSnap => {
-                batch.update(docSnap.ref, {
-                    status: 'ended',
-                    endedAt: serverTimestamp()
-                });
+            const group = doc(this.db,'groups',groupId);
+            const newSessionRef = doc(collection(this.db,'practical_sessions'));
+            await runTransaction(this.db, async tx => {
+                const room = (await tx.get(group)).data();
+                if (room?.ownerId !== this.auth.currentUser?.uid) throw Error('Třída se změnila.');
+                if (room.activeSessionId) {
+                    const previous = doc(this.db,'practical_sessions',room.activeSessionId);
+                    const current = (await tx.get(previous)).data();
+                    if (current?.status === 'active' && current.groupId === groupId)
+                        tx.update(previous,{status:'ended',endedAt:serverTimestamp()});
+                }
+                tx.set(newSessionRef,{groupId,professorId:room.ownerId,status:'active',task:activeTask,
+                    startTime:serverTimestamp(),createdAt:serverTimestamp()});
+                tx.set(doc(group,'live_status','current'),{activeSessionId:newSessionRef.id,task:activeTask,status:'active',startTime:serverTimestamp()});
+                tx.update(group,{activeSessionId:newSessionRef.id,activeTask,sessionStatus:'active',sessionStartTime:serverTimestamp()});
             });
-
-            // Step 4: Create new session ref
-            const newSessionRef = doc(collection(this.db, 'practical_sessions'));
-
-            const session = {
-                professorId: this.auth.currentUser.uid,
-                groupId: groupId,
-                startTime: serverTimestamp(),
-                status: 'active',
-                task: activeTask,
-                createdAt: serverTimestamp()
-            };
-
-            // Step 5: Queue the set
-            batch.set(newSessionRef, session);
-
-            // Step 6: Update Dedicated Signal Channel (Legacy / Signal)
-            const signalRef = doc(this.db, 'groups', groupId, 'live_status', 'current');
-            // Use set (overwrite) to ensure clean state
-            batch.set(signalRef, {
-                activeSessionId: newSessionRef.id,
-                task: activeTask,
-                status: 'active',
-                startTime: serverTimestamp()
-            });
-
-            // Step 6b: Update Group Document (Embedded Payload Pattern)
-            const groupRef = doc(this.db, 'groups', groupId);
-            batch.update(groupRef, {
-                activeSessionId: newSessionRef.id,
-                activeTask: activeTask,
-                sessionStatus: 'active',
-                sessionStartTime: serverTimestamp()
-            });
-
-            // Step 7: Commit
-            await batch.commit();
-
-            console.log(`%c[Tracepoint B] Service Layer: Session Created & Pointer Updated for Group ${groupId}`, "color: orange; font-weight: bold");
-
             return newSessionRef.id;
         } catch (error) {
             console.error(`%c[Tracepoint B] Service Layer: Error creating practical session:`, "color: red; font-weight: bold", error);
@@ -81,70 +39,34 @@ export class ProfessorDataService {
     }
 
     async updateActiveTask(sessionId, task) {
-         if (!this.db) return;
-         try {
-             console.log(`%c[Tracepoint B] Service Layer: Writing to Firestore path 'practical_sessions/${sessionId}'`, "color: orange; font-weight: bold", { task: task });
-
-             // 1. Update the Session Document (Archive)
-             const sessionRef = doc(this.db, 'practical_sessions', sessionId);
-             await updateDoc(sessionRef, { task: task });
-
-             // 2. Propagate to Dedicated Signal Channel & Group Document
-             const sessionSnap = await getDoc(sessionRef);
-             if (sessionSnap.exists()) {
-                 const { groupId } = sessionSnap.data();
-                 if (groupId) {
-                     // Legacy Signal Channel
-                     const signalRef = doc(this.db, 'groups', groupId, 'live_status', 'current');
-                     await setDoc(signalRef, { task: task }, { merge: true });
-
-                     // Embedded Payload Pattern
-                     const groupRef = doc(this.db, 'groups', groupId);
-                     await updateDoc(groupRef, { activeTask: task });
-                 }
-             }
-         } catch (error) {
-             console.error("Error updating task:", error);
-         }
+        const session=doc(this.db,'practical_sessions',sessionId);
+        await runTransaction(this.db,async tx=>{
+            const current=(await tx.get(session)).data();
+            if (!current || current.status!=='active') throw Error('Výcvik byl ukončen.');
+            const group=doc(this.db,'groups',current.groupId);
+            const room=(await tx.get(group)).data();
+            if (room?.activeSessionId!==sessionId || room.ownerId!==this.auth.currentUser?.uid) throw Error('Výcvik se změnil.');
+            tx.update(session,{task});
+            tx.update(group,{activeTask:task});
+            tx.set(doc(group,'live_status','current'),{task},{merge:true});
+        });
     }
 
     async endPracticalSession(sessionId) {
         if (!this.db) return;
         try {
             const sessionRef = doc(this.db, 'practical_sessions', sessionId);
-            const sessionSnap = await getDoc(sessionRef);
-
-            if (sessionSnap.exists()) {
-                const { groupId } = sessionSnap.data();
-                const batch = writeBatch(this.db);
-
-                // 1. End the session
-                batch.update(sessionRef, {
-                    status: 'completed',
-                    endTime: serverTimestamp()
-                });
-
-                // 2. Update Signal Channel & Group Document to 'ended'
-                if (groupId) {
-                    // Legacy Signal
-                    const signalRef = doc(this.db, 'groups', groupId, 'live_status', 'current');
-                    batch.update(signalRef, {
-                        status: 'ended',
-                        activeSessionId: null,
-                        task: null
-                    });
-
-                    // Embedded Payload Pattern
-                    const groupRef = doc(this.db, 'groups', groupId);
-                    batch.update(groupRef, {
-                        sessionStatus: 'ended',
-                        activeSessionId: null,
-                        activeTask: null
-                    });
+            await runTransaction(this.db,async tx => {
+                const session=(await tx.get(sessionRef)).data();
+                if (!session || session.status!=='active') return;
+                const group=doc(this.db,'groups',session.groupId);
+                const room=(await tx.get(group)).data();
+                tx.update(sessionRef,{status:'completed',endTime:serverTimestamp()});
+                if (room?.activeSessionId===sessionId) {
+                    tx.set(doc(group,'live_status','current'),{status:'ended',activeSessionId:null,task:null},{merge:true});
+                    tx.update(group,{sessionStatus:'ended',activeSessionId:null,activeTask:null});
                 }
-
-                await batch.commit();
-            }
+            });
         } catch (error) {
              console.error("Error ending session:", error);
         }
@@ -174,13 +96,13 @@ export class ProfessorDataService {
     async getStudentsByGroup(groupId) {
         if (!this.db) return [];
         try {
-            const studentsPath = getCollectionPath('students');
+            const studentsPath = getCollectionPath('users');
             const q = query(
                 collection(this.db, studentsPath),
                 where('memberOfGroups', 'array-contains', groupId)
             );
             const snapshot = await getDocs(q);
-            return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            return snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id, name: doc.data().name || doc.data().displayName || doc.data().email || 'Student' }));
         } catch (error) {
             console.error("Error fetching students for group:", error);
             return [];
@@ -292,6 +214,13 @@ export class ProfessorDataService {
             showToast("Chyba při plánování lekce.", "error");
             return false;
         }
+    }
+
+    async ownedClassNames() {
+        const owner=this.auth.currentUser?.uid;
+        if(!owner)return new Map();
+        const snapshot=await getDocs(query(collection(this.db,'groups'),where('ownerId','==',owner)));
+        return new Map(snapshot.docs.map(d=>[d.id,d.data().name]));
     }
 
     async fetchLessons() {
