@@ -107,7 +107,7 @@ export class ObserverView extends Localized(LitElement) {
 
             try {
                 const analyzeFn = httpsCallable(functions, 'analyzeClassroomAudio');
-                const response = await analyzeFn({ audioData: base64data, mimeType: mimeType });
+                const response = await analyzeFn({ audioData: base64data, mimeType, language: this._currentLang });
                 this.result = response.data;
             } catch (err) {
                 console.error("Analysis error:", err);
@@ -181,11 +181,12 @@ export class ObserverView extends Localized(LitElement) {
     }
 
     _renderResult() {
-        const { talkRatio, emotionalTone, methodology, suggestions } = this.result;
+        const { talkRatio, observedSequence, methodology, suggestions } = this.result;
 
-        // Ensure data exists with fallbacks
-        const teacherPct = talkRatio?.teacher || 0;
-        const studentPct = talkRatio?.student || 0;
+        const teacherPct = talkRatio?.teacher;
+        const studentPct = talkRatio?.student;
+        const hasRatio = [teacherPct, studentPct].every(n => Number.isFinite(n) && n >= 0 && n <= 100)
+            && Math.abs(teacherPct + studentPct - 100) < 0.01;
 
         return html`
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -194,7 +195,7 @@ export class ObserverView extends Localized(LitElement) {
                     <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
                         <span class="text-xl">🗣️</span> ${this.t('observer.talk_ratio')}
                     </h3>
-                    <div class="relative h-8 bg-slate-100 rounded-full overflow-hidden flex font-bold text-xs text-white">
+                    ${hasRatio ? html`<div class="relative h-8 bg-slate-100 rounded-full overflow-hidden flex font-bold text-xs text-white">
                         <div style="width: ${teacherPct}%" class="bg-indigo-500 flex items-center justify-center transition-all duration-1000">
                             ${teacherPct > 10 ? `${this.t('observer.teacher')} ${teacherPct} %` : ''}
                         </div>
@@ -205,16 +206,16 @@ export class ObserverView extends Localized(LitElement) {
                     <div class="flex justify-between mt-2 text-sm text-slate-500">
                         <span>${this.t('observer.teacher')}: ${teacherPct} %</span>
                         <span>${this.t('observer.students')}: ${studentPct} %</span>
-                    </div>
+                    </div>` : html`<p>${this.t('observer.insufficient_evidence')}</p>`}
                 </div>
 
-                <!-- Emotional Tone Card -->
+                <!-- Audible classroom interactions -->
                 <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
                     <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-                        <span class="text-xl">🎭</span> ${this.t('observer.tone')}
+                        ${this.t('observer.turn_sequence')}
                     </h3>
                     <div class="text-2xl font-medium text-indigo-900">
-                        ${emotionalTone || '—'}
+                        ${observedSequence?.length ? observedSequence.join(' → ') : this.t('observer.insufficient_evidence')}
                     </div>
                 </div>
 

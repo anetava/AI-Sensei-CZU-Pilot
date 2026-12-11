@@ -2639,7 +2639,7 @@ exports.analyzeClassroomAudio = onCall({
 
     try {
         // 2. Call Gemini
-        const result = await GeminiAPI.generateAudioAnalysis(audioData, mimeType);
+        const result = await GeminiAPI.generateAudioAnalysis(audioData, mimeType, request.data.language);
         return result;
     } catch (error: any) {
         logger.error("Error in analyzeClassroomAudio:", error);

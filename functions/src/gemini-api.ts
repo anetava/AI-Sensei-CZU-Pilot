@@ -5,6 +5,7 @@ const { HttpsError } = require("firebase-functions/v2/https");
 
 // --- KONFIGURACE MODELU ---
 const LOCATION = "europe-west1";
+import { classroomObservations, observationPrompt } from "./observer-observations";
 import { storageBucketName } from "./storage-project";
 
 // Lazy loading global variables
@@ -599,7 +600,7 @@ async function generateJsonFromMultimodal(prompt: string, base64Data: string, mi
         return parsedJson;
     }
     catch (e) {
-        logger.error("[gemini-api:generateJsonFromMultimodal] Failed to parse JSON from Gemini response:", sanitizedJsonText, e);
+        logger.error("[gemini-api:generateJsonFromMultimodal] Invalid JSON in model response.");
         return {
             error: true,
             message: "Model returned a malformed JSON string.",
@@ -613,28 +614,9 @@ async function generateCompetencyGraph(text: string): Promise<any> {
     return await generateJsonFromPrompt(text, systemInstruction);
 }
 
-async function generateAudioAnalysis(base64Data: string, mimeType: string): Promise<any> {
-    const prompt = `
-    ROLE: You are an expert pedagogical supervisor (The Observer).
-    TASK: Analyze the provided classroom audio recording.
-
-    OUTPUT LANGUAGE: Czech (Čeština).
-
-    ANALYSIS DIMENSIONS:
-    1. Talk Ratio: Estimate the percentage of time the Teacher speaks vs. Students.
-    2. Emotional Tone: Describe the overall vibe (e.g., Enthusiastic, Monotone, chaotic, Strict).
-    3. Methodology: Identify teaching methods used (e.g., Lecture, Socratic questioning, Group work).
-    4. Suggestions: Provide 2-3 concrete, actionable tips for improvement.
-
-    OUTPUT FORMAT (JSON):
-    {
-      "talkRatio": { "teacher": number, "student": number },
-      "emotionalTone": "string",
-      "methodology": ["string", "string"],
-      "suggestions": ["string", "string"]
-    }
-    `;
-    return await generateJsonFromMultimodal(prompt, base64Data, mimeType);
+async function generateAudioAnalysis(base64Data: string, mimeType: string, language?: string): Promise<any> {
+    const raw = await generateJsonFromMultimodal(observationPrompt, base64Data, mimeType);
+    return classroomObservations(raw, language);
 }
 
 async function matchInsightsToNodes(insightText: string, nodes: any[]): Promise<string[]> {
