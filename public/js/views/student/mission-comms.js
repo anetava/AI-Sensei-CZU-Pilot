@@ -2,6 +2,7 @@ import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/li
 import { collection, query, where, orderBy, onSnapshot, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { showToast } from '../../utils/utils.js';
+import { renderLessonMarkdown } from '../../utils/lesson-markdown.mjs';
 import { translationService } from '../../utils/translation-service.js';
 import * as firebaseInit from '../../firebase-init.js';
 
@@ -18,6 +19,7 @@ export class MissionComms extends LitElement {
             chatHistory: { type: Array, state: true },
             chatUnsubscribe: { type: Object },
             _isHistoryLoaded: { type: Boolean, state: true },
+            _historyFailed: { type: Boolean, state: true },
             _kickstartInProgress: { type: Boolean, state: true }
         };
     }
@@ -33,6 +35,7 @@ export class MissionComms extends LitElement {
         this.chatHistory = [];
         this.chatUnsubscribe = null;
         this._isHistoryLoaded = false;
+        this._historyFailed = false;
         this._kickstartInProgress = false;
     }
 
@@ -74,7 +77,7 @@ export class MissionComms extends LitElement {
         if (!this.currentUserData || !this.currentUserData.id) {
             return html`
                 <div class="flex items-center justify-center h-full bg-slate-900 text-red-500 font-mono">
-                    ⚠️ LINK LOST: IDENTITY MISSING
+                    ⚠️ ${translationService.t('mission.comms.sign_in')}
                 </div>
             `;
         }
@@ -86,11 +89,11 @@ export class MissionComms extends LitElement {
                     <div class="flex items-center gap-3">
                         <div class="w-3 h-3 rounded-full bg-red-500 animate-pulse"></div>
                         <h3 class="font-mono text-emerald-400 font-bold tracking-widest text-sm">
-                            MISSION://COMMS_LINK
+                            ${translationService.t('mission.comms.title')}
                         </h3>
                     </div>
                     <div class="text-xs font-mono text-slate-500">
-                        OP: ${this.role ? this.role.toUpperCase() : 'UNKNOWN'}
+                        ${translationService.t('mission.dashboard.role_label')}: ${this.role || translationService.t('mission.dashboard.no_role')}
                     </div>
                 </div>
 
@@ -106,13 +109,14 @@ export class MissionComms extends LitElement {
                         <input
                             type="text"
                             id="mission-chat-input"
-                            placeholder="${translationService.t('mission.chat_placeholder') || 'Zadejte příkaz...'}"
+                            placeholder="${translationService.t('mission.chat_placeholder')}"
                             class="flex-grow bg-transparent text-slate-200 placeholder-slate-600 focus:outline-none font-mono text-sm"
                             autocomplete="off"
                             @keypress=${this._handleKeypress}
                         >
                         <button
                             @click=${this._sendMessage}
+                            aria-label="${translationService.t('interactions.send_btn')}"
                             class="text-emerald-500 hover:text-emerald-400 p-1 transition-colors"
                         >
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path></svg>
@@ -125,9 +129,12 @@ export class MissionComms extends LitElement {
 
     _renderChatHistory() {
         if (this.chatHistory.length === 0) {
+            let status = translationService.t('mission.comms.loading');
+            if (this._historyFailed) status = translationService.t('mission.comms.load_failed');
+            else if (this._isHistoryLoaded) status = translationService.t('mission.comms.empty');
             return html`
                 <div class="flex flex-col items-center justify-center h-full text-slate-600 font-mono text-xs opacity-50">
-                    <p>${this.chatUnsubscribe ? 'ESTABLISHING SECURE CONNECTION...' : 'OFFLINE'}</p>
+                    <p>${status}</p>
                 </div>
             `;
         }
@@ -137,12 +144,15 @@ export class MissionComms extends LitElement {
     _renderChatMessage(data) {
         const isUser = data.sender === 'student';
         const isSystem = data.sender === 'system' || data.sender === 'system-error';
+        const text = typeof data.text === 'string' ? data.text : '';
 
         if (isSystem) {
+            const notice = data.sender === 'system-error' && text.startsWith('TRANSMISSION ERROR:')
+                ? translationService.t('mission.comms.reply_failed') : text;
             return html`
                 <div class="flex justify-center my-2">
                     <div class="bg-red-900/20 text-red-400 text-xs font-mono px-3 py-1 rounded border border-red-900/50">
-                        ⚠ SYSTEM ALERT: ${data.text}
+                        ⚠ ${translationService.t('mission.comms.notice')}: ${notice}
                     </div>
                 </div>
             `;
@@ -151,9 +161,9 @@ export class MissionComms extends LitElement {
         if (data.sender === 'ai-typing') {
              return html`
                 <div class="flex items-start gap-3">
-                    <div class="w-8 h-8 rounded bg-slate-800 border border-slate-600 flex items-center justify-center text-emerald-500 text-xs font-mono">HQ</div>
+                    <div class="w-8 h-8 rounded bg-slate-800 border border-slate-600 flex items-center justify-center text-emerald-500 text-xs font-mono">AI</div>
                     <div class="bg-slate-800 text-emerald-500/50 p-3 rounded-lg rounded-tl-none text-sm font-mono border border-slate-700 animate-pulse">
-                        PROCESSING...
+                        ${translationService.t('mission.comms.typing')}
                     </div>
                 </div>
             `;
@@ -164,7 +174,10 @@ export class MissionComms extends LitElement {
             ? 'bg-emerald-900/30 text-emerald-100 border-emerald-800/50 rounded-tr-none'
             : 'bg-slate-800 text-slate-300 border-slate-600 rounded-tl-none';
 
-        const senderLabel = isUser ? 'YOU' : 'HQ';
+        // Older versions saved these status strings as AI replies.
+        const legacyError = data.sender === 'ai' && (text === 'NO RESPONSE' || text === 'NO DATA RECEIVED' || text.startsWith('CONNECTION ERROR:'));
+        const messageText = legacyError ? translationService.t('mission.comms.reply_failed') : text;
+        const senderLabel = isUser ? translationService.t('mission.comms.you') : translationService.t('mission.comms.assistant');
         const labelClass = isUser ? 'text-right' : 'text-left';
 
         // Format timestamp
@@ -176,15 +189,10 @@ export class MissionComms extends LitElement {
             } catch (e) {}
         }
 
-        // Handle HTML content (newlines to <br>)
-        const content = (data.text || '').replace(/\n/g, '<br>');
-        const unsafeContent = document.createElement('div');
-        unsafeContent.innerHTML = content;
-
         return html`
             <div class="flex w-full ${alignClass} mb-2 group">
                 ${!isUser ? html`
-                    <div class="w-8 h-8 rounded bg-slate-800 border border-slate-600 flex-shrink-0 flex items-center justify-center text-emerald-500 text-xs font-mono mr-2">HQ</div>
+                    <div class="w-8 h-8 rounded bg-slate-800 border border-slate-600 flex-shrink-0 flex items-center justify-center text-emerald-500 text-xs font-mono mr-2">AI</div>
                 ` : ''}
 
                 <div class="max-w-[85%] flex flex-col ${isUser ? 'items-end' : 'items-start'}">
@@ -193,12 +201,12 @@ export class MissionComms extends LitElement {
                         <span>${timeStr}</span>
                     </div>
                     <div class="p-3 rounded-lg text-sm font-mono border ${bubbleClass} shadow-sm leading-relaxed whitespace-pre-wrap">
-                        ${unsafeContent.childNodes}
+                        ${isUser ? text : renderLessonMarkdown(messageText)}
                     </div>
                 </div>
 
                 ${isUser ? html`
-                    <div class="w-8 h-8 rounded bg-emerald-900/20 border border-emerald-800/50 flex-shrink-0 flex items-center justify-center text-emerald-500 text-xs font-mono ml-2">OP</div>
+                    <div class="w-8 h-8 rounded bg-emerald-900/20 border border-emerald-800/50 flex-shrink-0 flex items-center justify-center text-emerald-500 text-xs font-mono ml-2">${translationService.t('mission.comms.you')}</div>
                 ` : ''}
             </div>
         `;
@@ -207,10 +215,10 @@ export class MissionComms extends LitElement {
     async _loadChatHistory() {
         if (!this.currentUserData?.id || !this.lessonId) return;
 
-        if (this.chatUnsubscribe) {
-            this.chatUnsubscribe();
-            this._isHistoryLoaded = false;
-        }
+        if (this.chatUnsubscribe) this.chatUnsubscribe();
+        this.chatHistory = [];
+        this._isHistoryLoaded = false;
+        this._historyFailed = false;
 
         try {
             // Filter by type 'mission' to separate from generic 'ai' chat
@@ -223,6 +231,7 @@ export class MissionComms extends LitElement {
 
             this.chatUnsubscribe = onSnapshot(q, async (snapshot) => {
                 this.chatHistory = snapshot.docs.map(doc => doc.data());
+                this._historyFailed = false;
                 this._isHistoryLoaded = true;
 
                 await this.updateComplete;
@@ -232,13 +241,12 @@ export class MissionComms extends LitElement {
                 }
             }, (error) => {
                 console.error("Mission Comms Error:", error);
-                // Silent fail or small indicator?
-                this._isHistoryLoaded = true;
+                this._historyFailed = true;
             });
 
         } catch (error) {
             console.error("Mission Comms Load Error:", error);
-            this._isHistoryLoaded = true;
+            this._historyFailed = true;
         }
     }
 
@@ -273,9 +281,7 @@ export class MissionComms extends LitElement {
             });
             const response = result.data;
 
-            let aiResponseText = response.error
-                ? `CONNECTION ERROR: ${response.error}`
-                : (response.answer || "NO DATA RECEIVED");
+            const aiResponseText = response.error || !response.answer ? translationService.t('mission.comms.reply_failed') : response.answer;
 
             await addDoc(collection(firebaseInit.db, `conversations/${this.currentUserData.id}/messages`), {
                  lessonId: this.lessonId,
@@ -294,7 +300,7 @@ export class MissionComms extends LitElement {
 
     async _sendMessage() {
         if (!this.currentUserData?.id) {
-            showToast("IDENTITY ERROR", true);
+            showToast(translationService.t('mission.comms.sign_in'), true);
             return;
         }
 
@@ -334,7 +340,7 @@ export class MissionComms extends LitElement {
                 });
                 const response = result.data;
 
-                let aiResponseText = response.error ? `ERROR: ${response.error}` : (response.answer || "NO RESPONSE");
+                const aiResponseText = response.error || !response.answer ? translationService.t('mission.comms.reply_failed') : response.answer;
 
                  await addDoc(messageRef, {
                      lessonId: this.lessonId,
@@ -348,7 +354,7 @@ export class MissionComms extends LitElement {
                 console.error("Mission Comms AI Error:", aiError);
                 await addDoc(messageRef, {
                      lessonId: this.lessonId,
-                     text: `TRANSMISSION ERROR: ${aiError.message}`,
+                     text: translationService.t('mission.comms.reply_failed'),
                      sender: 'system-error',
                      type: 'mission',
                      timestamp: serverTimestamp()
@@ -359,7 +365,7 @@ export class MissionComms extends LitElement {
 
         } catch (error) {
             console.error("Error sending message:", error);
-            showToast("TRANSMISSION FAILED", true);
+            showToast(translationService.t('mission.comms.send_failed'), true);
         }
     }
 }

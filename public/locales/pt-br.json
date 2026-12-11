@@ -578,7 +578,7 @@
     "regenerate": "Regenerar Missão",
     "professor_active_desc": "Os alunos verão o botão de alternância da Missão em sua visualização.",
     "dashboard": {
-      "role_label": "Sua Função",
+      "role_label": "Seu papel",
       "objective_label": "Objetivo Secreto",
       "status_label": "Status da Missão",
       "crisis_alert": "⚠️ CRISE ATIVA",
@@ -588,7 +588,21 @@
       "crisis_missing": "Situação de crise",
       "briefing_missing": "Os detalhes ainda não estão disponíveis.",
       "use_chat": "Proponha uma solução no chat da missão."
-    }
+    },
+    "comms": {
+      "sign_in": "Entre para abrir o chat da missão.",
+      "title": "Chat da missão",
+      "empty": "Ainda não há mensagens.",
+      "loading": "Carregando mensagens…",
+      "notice": "Aviso",
+      "typing": "A IA está preparando uma resposta…",
+      "you": "Você",
+      "assistant": "Comando da missão (IA)",
+      "send_failed": "Não foi possível enviar a mensagem. Tente novamente.",
+      "reply_failed": "Não foi possível obter uma resposta da IA. Tente novamente.",
+      "load_failed": "Não foi possível carregar as mensagens."
+    },
+    "chat_placeholder": "Escreva uma mensagem sobre a missão…"
   },
   "header": {
     "brand": "AI Sensei",

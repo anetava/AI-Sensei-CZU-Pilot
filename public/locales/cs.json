@@ -687,7 +687,20 @@
     },
     "crisis_started_toast": "Krize spuštěna: {name}",
     "crisis_resolved_toast": "Krize ukončena",
-    "chat_placeholder": "Napište zprávu k misi…"
+    "chat_placeholder": "Napište zprávu k misi…",
+    "comms": {
+      "sign_in": "Pro otevření chatu mise se přihlaste.",
+      "title": "Chat mise",
+      "empty": "Zatím zde nejsou žádné zprávy.",
+      "loading": "Načítám zprávy…",
+      "notice": "Upozornění",
+      "typing": "AI připravuje odpověď…",
+      "you": "Vy",
+      "assistant": "Vedení mise (AI)",
+      "send_failed": "Zprávu se nepodařilo odeslat. Zkuste to znovu.",
+      "reply_failed": "Odpověď AI se nepodařilo získat. Zkuste to znovu.",
+      "load_failed": "Zprávy se nepodařilo načíst."
+    }
   },
   "header": {
     "brand": "AI Sensei",
