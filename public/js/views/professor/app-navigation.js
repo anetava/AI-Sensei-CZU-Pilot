@@ -1,3 +1,4 @@
+import { isPlatformAdmin } from '../../utils/legacy-access.mjs';
 import { LitElement, html, css } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { translationService } from '../../utils/translation-service.js';
@@ -150,7 +151,7 @@ export class AppNavigation extends LitElement {
 
     render() {
         const t = (key) => translationService.t(key);
-        const isAdmin = this.user?.email === 'profesor@profesor.cz';
+        const isAdmin = isPlatformAdmin(this.user);
 
         return html`
         <aside data-tour="app-navigation-start" class="sidebar">

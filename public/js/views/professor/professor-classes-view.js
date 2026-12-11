@@ -1,3 +1,4 @@
+import { canReadLegacyLibrary } from '../../utils/legacy-access.mjs';
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { collection, query, where, onSnapshot, addDoc, serverTimestamp, getDocs, doc, updateDoc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as firebaseInit from '../../firebase-init.js';
@@ -57,7 +58,7 @@ export class ProfessorClassesView extends LitElement {
 
         const groupsPath = getCollectionPath('groups');
         let q;
-        if (user.email === 'profesor@profesor.cz') {
+        if (canReadLegacyLibrary(user)) {
              q = query(collection(firebaseInit.db, groupsPath));
         } else {
              q = query(collection(firebaseInit.db, groupsPath), where("ownerId", "==", user.uid));

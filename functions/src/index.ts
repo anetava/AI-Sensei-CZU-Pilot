@@ -9,7 +9,7 @@ import { onCall, HttpsError, onRequest } from "firebase-functions/v2/https";
 import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import * as functions from "firebase-functions/v1"; // Import v1 for triggers
 import * as logger from "firebase-functions/logger";
-import cors from "cors";
+import { isTrustedTelegramRequest } from "./telegram-auth";
 import fetch from "node-fetch";
 import * as textToSpeech from "@google-cloud/text-to-speech"; // Import pre TTS
 
@@ -20,7 +20,7 @@ import { generateClassReport } from "./analytics";
 import { exportAnonymizedData } from "./export-engine";
 import { storageBucketName } from "./storage-project";
 import {
-    documentId, hasAssignedGroup, isLegacyAdmin, isPracticalPhoto,
+    documentId, hasAssignedGroup, canReadLegacyLibrary, isPracticalPhoto,
     requireCaller, requireCourseFile, requireLegacyAdmin, requireProfessor
 } from "./legacy-access";
 
@@ -75,7 +75,6 @@ function loadPdfParser(): (buffer: Buffer, options?: any) => Promise<any> {
 const DEPLOY_REGION = "europe-west1";
 initializeApp();
 const db = getFirestore();
-const corsHandler = cors({ origin: true });
 
 async function sendTelegramMessage(chatId: number, text: string) {
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -158,29 +157,30 @@ exports.startMagicGeneration = onCall({
 
                      // 2. Legacy Fallback Check
                      // If the file was historically in 'main-course', we check if we should allow it.
-                     const isLegacy = rawPath.includes("courses/main-course/");
-                     const isAdmin = isLegacyAdmin(request.auth);
+                     const isLegacy = typeof rawPath === "string" &&
+                         (rawPath.startsWith("courses/main-course/media/") || rawPath.startsWith(`gs://${bucket.name}/courses/main-course/media/`));
+                     const legacyReader = canReadLegacyLibrary(request.auth);
 
                      let buffer, finalPath;
 
                      try {
                          // Try Strict Path First
-                         const cleanPath = GeminiAPI.sanitizeStoragePath(targetPath, bucket.name);
+                         const cleanPath = requireCourseFile(targetPath, bucket.name, request.auth);
                          const result = await GeminiAPI.downloadFileWithRetries(bucket, cleanPath);
                          buffer = result.buffer;
                          finalPath = result.finalPath;
                      } catch (strictError) {
                          // Strict path failed (file not found in user's folder).
                          // Check if we can fallback to legacy.
-                         if (isLegacy && isAdmin) {
+                         if (isLegacy && legacyReader) {
                              log(`[Magic] Strict path failed for ${fileName}. Admin fallback to legacy path: ${rawPath}`);
-                             const cleanLegacy = GeminiAPI.sanitizeStoragePath(rawPath, bucket.name);
+                             const cleanLegacy = requireCourseFile(rawPath, bucket.name, request.auth);
                              const result = await GeminiAPI.downloadFileWithRetries(bucket, cleanLegacy);
                              buffer = result.buffer;
                              finalPath = result.finalPath;
                          } else {
                              // Not admin or not legacy -> Enforce isolation (Fail)
-                             log(`[Magic] Strict path failed for ${fileName} and fallback denied. Owner: ${ownerId}, Legacy: ${isLegacy}, Admin: ${isAdmin}`);
+                             log(`[Magic] Strict path failed for ${fileName} and fallback denied. Owner: ${ownerId}, Legacy: ${isLegacy}, Legacy access: ${legacyReader}`);
                              throw strictError;
                          }
                      }
@@ -1764,136 +1764,143 @@ ${promptContext}
 // ==================================================================
 
 
-exports.telegramBotWebhook = onRequest({ region: DEPLOY_REGION, secrets: ["TELEGRAM_BOT_TOKEN"] }, (req: Request, res: any) => {
-    corsHandler(req, res, async () => {
-        // ... (kód zostáva nezmenený, ale s opravami) ...
-        if (req.method !== "POST") {
-            res.status(405).send("Method Not Allowed");
-            return;
-        }
-        const update = req.body;
-        if (!update || !update.message) {
-            res.status(200).send("OK");
-            return;
-        }
+exports.telegramBotWebhook = onRequest({
+    region: DEPLOY_REGION,
+    secrets: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"]
+}, async (req: Request, res: any) => {
+    if (req.method !== "POST") {
+        res.status(405).send("Method Not Allowed");
+        return;
+    }
+    if (!isTrustedTelegramRequest(req.get("X-Telegram-Bot-Api-Secret-Token"), process.env.TELEGRAM_WEBHOOK_SECRET)) {
+        res.status(403).send("Forbidden");
+        return;
+    }
+    const update = req.body;
+    if (update?.message?.chat?.type !== "private" || !Number.isSafeInteger(update.message.chat.id) ||
+        typeof update.message.text !== "string") {
+        res.status(200).send("OK");
+        return;
+    }
 
-        const message = update.message;
-        const chatId = message.chat.id;
-        const text = message.text;
+    const message = update.message;
+    const chatId = message.chat.id;
+    const text = message.text;
 
-        try {
-            if (text && text.startsWith("/start")) {
-                const token = text.split(" ")[1];
-                if (token) {
-                    const q = db.collection("students").where("telegramLinkToken", "==", token).limit(1);
-                    const querySnapshot = await q.get();
-                    if (!querySnapshot.empty) {
-                        const studentDoc = querySnapshot.docs[0];
-                        await studentDoc.ref.update({ 
-                            telegramChatId: chatId,
-                            telegramLinkToken: FieldValue.delete()
-                        });
-                        await sendTelegramMessage(chatId, "✅ Váš účet byl úspěšně propojen! Nyní se můžete ptát AI asistenta na otázky k vaší poslední aktivní lekci.");
-                    } else {
-                        await sendTelegramMessage(chatId, "⚠️ Neplatný nebo již použitý propojovací odkaz.");
-                    }
+    try {
+        if (text && text.startsWith("/start")) {
+            const token = text.split(" ")[1];
+            if (token) {
+                const q = db.collection("students").where("telegramLinkToken", "==", token).limit(2);
+                const linked = await db.runTransaction(async tx => {
+                    const candidates = await tx.get(q);
+                    if (candidates.size !== 1) return false;
+                    const existing = await tx.get(db.collection("students").where("telegramChatId", "==", chatId).limit(2));
+                    const studentRef = candidates.docs[0].ref;
+                    if (existing.docs.some(s => s.id !== studentRef.id)) return false;
+                    tx.update(studentRef, { telegramChatId: chatId, telegramLinkToken: FieldValue.delete() });
+                    return true;
+                });
+                if (linked) {
+                    await sendTelegramMessage(chatId, "✅ Váš účet byl úspěšně propojen! Nyní se můžete ptát AI asistenta na otázky k vaší poslední aktivní lekci.");
                 } else {
-                    await sendTelegramMessage(chatId, "Vítejte! Pro propojení s vaším účtem AI Sensei, prosím, použijte unikátní odkaz, který najdete v aplikaci v sekci 'Telegram'.");
+                    await sendTelegramMessage(chatId, "⚠️ Neplatný nebo již použitý propojovací odkaz.");
                 }
-                res.status(200).send("OK");
-                return;
+            } else {
+                await sendTelegramMessage(chatId, "Vítejte! Pro propojení s vaším účtem AI Sensei, prosím, použijte unikátní odkaz, který najdete v aplikaci v sekci 'Telegram'.");
             }
-
-            const q = db.collection("students").where("telegramChatId", "==", chatId).limit(1);
-            const querySnapshot = await q.get();
-            if (querySnapshot.empty) {
-                await sendTelegramMessage(chatId, "Váš účet není propojen. Prosím, přihlaste se do aplikace a použijte váš unikátní link.");
-                res.status(200).send("OK");
-                return;
-            }
-
-            const studentDoc = querySnapshot.docs[0];
-            const studentId = studentDoc.id;
-            const studentData = studentDoc.data();
-
-            if (text && text.toLowerCase().startsWith("/profesor ")) {
-                const messageForProfessor = text.substring(10).trim();
-                if (!messageForProfessor) {
-                    await sendTelegramMessage(chatId, "Prosím, zadejte text zprávy pro profesora, např.: /profesor Mám dotaz k hodnocení.");
-                    res.status(200).send("OK");
-                    return;
-                }
-
-                const studentName = studentData.name || "Neznámý student";
-                const conversationRef = db.collection("conversations").doc(studentId);
-                await conversationRef.set({
-                    studentId: studentId,
-                    studentName: studentName,
-                    lastMessage: messageForProfessor,
-                    lastMessageTimestamp: FieldValue.serverTimestamp(),
-                    professorHasUnread: true,
-                }, { merge: true });
-                
-                await conversationRef.collection("messages").add({
-                    sender: "student",
-                    text: messageForProfessor,
-                    type: "professor",
-                    lessonId: "general",
-                    timestamp: FieldValue.serverTimestamp(),
-                });
-
-                await sendTelegramMessage(chatId, "Vaše zpráva byla odeslána profesorovi.");
-                res.status(200).send("OK");
-                return;
-            }
-
-            await sendTelegramMessage(chatId, "🤖 AI Sensei přemýšlí...");
-            
-            let lessonContextPrompt = `Answer the student's question in a helpful and informative way. The user's question is: "${text}"`;
-            const lastLessonId = studentData.lastActiveLessonId; 
-
-            if (lastLessonId) {
-                const lessonRef = db.collection("lessons").doc(lastLessonId);
-                const lessonDoc = await lessonRef.get();
-                if (lessonDoc.exists) {
-                    const lessonData = lessonDoc.data();
-                    lessonContextPrompt = `Based on the lesson "${lessonData?.title}", answer the student's question: "${text}"`;
-                }
-            }
-            
-
-            const answer = await GeminiAPI.generateTextFromPrompt(lessonContextPrompt);
-
-            // Uloženie konverzácie z Telegramu do DB
-            try {
-                await db.collection(`conversations/${studentId}/messages`).add({
-                    sender: "student",
-                    text: text,
-                    type: "ai",
-                    lessonId: lastLessonId || "general",
-                    timestamp: FieldValue.serverTimestamp()
-                });
-                 await db.collection(`conversations/${studentId}/messages`).add({
-                    sender: "ai",
-                    text: answer,
-                    type: "ai",
-                    lessonId: lastLessonId || "general",
-                    timestamp: FieldValue.serverTimestamp()
-                });
-            } catch (dbError) {
-                logger.error("Error saving telegram chat to DB:", dbError);
-            }
-
-            await sendTelegramMessage(chatId, answer);
             res.status(200).send("OK");
-
-        } catch (error) {
-            logger.error("Error in Telegram webhook:", error);
-            await sendTelegramMessage(chatId, "Omlouvám se, nastala neočekávaná chyba při zpracování vaší zprávy.");
-            // Je dôležité poslať 200 OK, aby Telegram neopakoval požiadavku
-            res.status(200).send("OK"); 
+            return;
         }
-    });
+
+        const q = db.collection("students").where("telegramChatId", "==", chatId).limit(2);
+        const querySnapshot = await q.get();
+        if (querySnapshot.size !== 1) {
+            await sendTelegramMessage(chatId, "Váš účet není propojen. Prosím, přihlaste se do aplikace a použijte váš unikátní link.");
+            res.status(200).send("OK");
+            return;
+        }
+
+        const studentDoc = querySnapshot.docs[0];
+        const studentId = studentDoc.id;
+        const studentData = studentDoc.data();
+
+        if (text && text.toLowerCase().startsWith("/profesor ")) {
+            const messageForProfessor = text.substring(10).trim();
+            if (!messageForProfessor) {
+                await sendTelegramMessage(chatId, "Prosím, zadejte text zprávy pro profesora, např.: /profesor Mám dotaz k hodnocení.");
+                res.status(200).send("OK");
+                return;
+            }
+
+            const studentName = studentData.name || "Neznámý student";
+            const conversationRef = db.collection("conversations").doc(studentId);
+            await conversationRef.set({
+                studentId: studentId,
+                studentName: studentName,
+                lastMessage: messageForProfessor,
+                lastMessageTimestamp: FieldValue.serverTimestamp(),
+                professorHasUnread: true,
+            }, { merge: true });
+
+            await conversationRef.collection("messages").add({
+                sender: "student",
+                text: messageForProfessor,
+                type: "professor",
+                lessonId: "general",
+                timestamp: FieldValue.serverTimestamp(),
+            });
+
+            await sendTelegramMessage(chatId, "Vaše zpráva byla odeslána profesorovi.");
+            res.status(200).send("OK");
+            return;
+        }
+
+        await sendTelegramMessage(chatId, "🤖 AI Sensei přemýšlí...");
+
+        let lessonContextPrompt = `Answer the student's question in a helpful and informative way. The user's question is: "${text}"`;
+        const lastLessonId = studentData.lastActiveLessonId;
+
+        if (typeof lastLessonId === "string" && lastLessonId && !lastLessonId.includes("/")) {
+            const [lessonDoc, profile] = await db.getAll(
+                db.collection("lessons").doc(documentId(lastLessonId)), db.collection("users").doc(studentId)
+            );
+            if (hasAssignedGroup(lessonDoc.get("assignedToGroups"), profile.get("memberOfGroups"))) {
+                lessonContextPrompt = `Based on the lesson "${lessonDoc.get("title")}", answer the student's question: "${text}"`;
+            }
+        }
+
+        const answer = await GeminiAPI.generateTextFromPrompt(lessonContextPrompt);
+
+        // Uloženie konverzácie z Telegramu do DB
+        try {
+            await db.collection(`conversations/${studentId}/messages`).add({
+                sender: "student",
+                text: text,
+                type: "ai",
+                lessonId: lastLessonId || "general",
+                timestamp: FieldValue.serverTimestamp()
+            });
+             await db.collection(`conversations/${studentId}/messages`).add({
+                sender: "ai",
+                text: answer,
+                type: "ai",
+                lessonId: lastLessonId || "general",
+                timestamp: FieldValue.serverTimestamp()
+            });
+        } catch (dbError) {
+            logger.error("Error saving telegram chat to DB:", dbError);
+        }
+
+        await sendTelegramMessage(chatId, answer);
+        res.status(200).send("OK");
+
+    } catch (error) {
+        logger.error("Error in Telegram webhook:", error);
+        await sendTelegramMessage(chatId, "Omlouvám se, nastala neočekávaná chyba při zpracování vaší zprávy.");
+        // Je dôležité poslať 200 OK, aby Telegram neopakoval požiadavku
+        res.status(200).send("OK");
+    }
 });
 
 // --- FUNKCIA PRE UKLADANIE VÝSLEDKOV KVÍZU ---
@@ -2578,7 +2585,7 @@ exports.admin_migrateStudentRoles = onCall({ region: DEPLOY_REGION }, async (req
                 const email = userRecord.email;
 
                 // SECURITY CHECK: Skip admin or existing professors
-                if (email === "profesor@profesor.cz" || currentClaims.role === "professor") {
+                if (currentClaims.platformAdmin === true || email === "profesor@profesor.cz" || currentClaims.role === "professor") {
                     logger.log(`Skipping admin/professor account: ${email}`);
                     continue;
                 }

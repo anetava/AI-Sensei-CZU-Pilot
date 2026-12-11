@@ -1,3 +1,4 @@
+import { rememberLegacyClaims } from "./utils/legacy-access.mjs";
 import { initializeFirebase, auth, db } from './firebase-init.js';
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getDoc, doc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -12,7 +13,7 @@ async function waitForUserRole(user, maxAttempts = 10) {
         // Vynútime refresh tokenu zo servera
         const tokenResult = await user.getIdTokenResult(true);
         if (tokenResult.claims.role) {
-            return tokenResult.claims.role;
+            return tokenResult.claims;
         }
         console.log(`Čakanie na priradenie roly... pokus ${i + 1}/${maxAttempts}`);
         // Čakáme 2 sekundy pred ďalším pokusom
@@ -37,22 +38,12 @@ async function main() {
             // Zobrazíme loading ihneď, lebo získavanie roly môže trvať
             showGlobalSpinner(translationService.t('common.app_setting_account'));
 
-            let userRole;
-            let tokenResult = await user.getIdTokenResult();
-            userRole = tokenResult.claims.role;
-
-            // Ak rola chýba, predpokladáme, že je to nová registrácia
-            // a funkcia na serveri ešte len beží. Spustíme čakanie.
-            if (!userRole) {
-                console.warn("User role is missing, waiting for backend...");
-                userRole = await waitForUserRole(user);
+            let { claims } = await user.getIdTokenResult();
+            if (!claims.role) {
+                claims = await waitForUserRole(user) || claims;
             }
-
-            // Fallback for the original admin if role is still missing
-            if (!userRole && user.email === 'profesor@profesor.cz') {
-                userRole = 'professor';
-                 console.log("Applying legacy admin fallback role.");
-            }
+            rememberLegacyClaims(user, claims);
+            const userRole = claims.role;
 
             // Skryjeme spinner
             hideGlobalSpinner();

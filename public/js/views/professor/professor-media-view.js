@@ -1,3 +1,4 @@
+import { canReadLegacyLibrary } from '../../utils/legacy-access.mjs';
 // public/js/views/professor/professor-media-view.js
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { auth } from '../../firebase-init.js';
@@ -66,7 +67,7 @@ export class ProfessorMediaView extends Localized(LitElement) {
             }
 
             let filesQuery;
-            if (user.email === 'profesor@profesor.cz') {
+            if (canReadLegacyLibrary(user)) {
                 filesQuery = query(collection(firebaseInit.db, "fileMetadata"), where("courseId", "==", "main-course"));
             } else {
                 // Fetch ALL files belonging to the user, regardless of courseId

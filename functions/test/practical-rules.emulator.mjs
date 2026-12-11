@@ -48,3 +48,71 @@ test('photo can be opened by its owner and a professor', async () => {
   await assert.rejects(getBytes(ref(two.storage, storagePath)), { code: 'storage/unauthorized' });
   await assert.rejects(uploadBytes(ref(two.storage, storagePath), bytes), { code: 'storage/unauthorized' });
 });
+
+test('legacy staff identity retains reads and only provisioned admins can change global settings', async () => {
+  const old = client('historical', 'professor');
+  // Mint test-only claims in independent local SDK app instances.
+  function user(uid, claims) {
+    const app = initializeApp({ projectId, apiKey: 'demo' }, uid);
+    apps.push(app);
+    const db = getFirestore(app);
+    connectFirestoreEmulator(db, '127.0.0.1', localPort('FIRESTORE_EMULATOR_HOST'), { mockUserToken: { sub: uid, ...claims } });
+    return db;
+  }
+  const { getDoc, deleteDoc, updateDoc } = await import('firebase/firestore/lite');
+  const faculty = { role: 'professor', email: 'profesor@profesor.cz' };
+  const reader = user('historic-reader', { ...faculty, email_verified: true });
+  const unverified = user('unverified', faculty);
+  const admin = user('operator', { role: 'professor', platformAdmin: true });
+  const source = 'fileMetadata/owned-source';
+  await setDoc(doc(old.db, source), { ownerId: 'historical', storagePath: 'courses/historical/media/source.pdf' });
+  assert.ok((await getDoc(doc(reader, source))).exists());
+  await assert.rejects(getDoc(doc(unverified, source)), { code: 'permission-denied' });
+  await assert.rejects(deleteDoc(doc(reader, source)), { code: 'permission-denied' });
+  await assert.rejects(updateDoc(doc(old.db, source), { ownerId: 'operator' }), { code: 'permission-denied' });
+  const settings = 'system_settings/ai_config';
+  await setDoc(doc(admin, settings), { language: 'cs' });
+  assert.ok((await getDoc(doc(old.db, settings))).exists());
+  await assert.rejects(setDoc(doc(reader, settings), { language: 'en' }), { code: 'permission-denied' });
+  await deleteDoc(doc(admin, source));
+});
+
+test('Telegram link credentials are server-managed fields on legacy profiles', async () => {
+  const { updateDoc } = await import('firebase/firestore/lite');
+  const profile = doc(one.db, 'students/learner_a');
+  await assert.rejects(setDoc(profile, { telegramChatId: 7 }), { code: 'permission-denied' });
+  await setDoc(profile, { name: 'Student A' });
+  await assert.rejects(updateDoc(profile, { telegramLinkToken: 'client-token' }), { code: 'permission-denied' });
+});
+
+test('private Telegram link, teacher message and assistant run on synthetic legacy records', async () => {
+  localPort('FIRESTORE_EMULATOR_HOST');
+  process.env.GCLOUD_PROJECT = projectId;
+  process.env.FIREBASE_CONFIG = JSON.stringify({ projectId });
+  process.env.FUNCTIONS_EMULATOR = 'true';
+  process.env.TELEGRAM_WEBHOOK_SECRET = 'local-only-secret';
+  delete process.env.TELEGRAM_BOT_TOKEN;
+  const { default: handlers } = await import('../lib/index.js');
+  const { getFirestore: adminDb } = await import('firebase-admin/firestore');
+  const admin = adminDb();
+  const profile = admin.collection('students').doc('telegram-student');
+  const chatId = 1234567;
+  await profile.set({ name: 'Test Student', telegramLinkToken: 'existing-fixture-token' });
+  async function accept(text) {
+    const req = { headers: {}, method: 'POST', get: () => 'local-only-secret',
+      body: { message: { chat: { id: chatId, type: 'private' }, text } } };
+    const res = { status(code) { this.code = code; return this; }, send() {} };
+    await handlers.telegramBotWebhook(req, res);
+    assert.equal(res.code, 200);
+  }
+  await accept('/start existing-fixture-token');
+  const linked = await profile.get();
+  assert.equal(linked.get('telegramChatId'), chatId);
+  assert.equal(linked.get('telegramLinkToken'), undefined);
+  await accept('/profesor Mám dotaz');
+  await accept('Mohu si zopakovat pojmy?');
+  const messages = await admin.collection('conversations/telegram-student/messages').get();
+  assert.equal(messages.size, 3);
+  assert.ok(messages.docs.some(doc => doc.get('type') === 'professor' && doc.get('text') === 'Mám dotaz'));
+  assert.ok(messages.docs.some(doc => doc.get('sender') === 'ai' && doc.get('text').includes('mock')));
+});

@@ -16,8 +16,12 @@ export function requireProfessor(auth: CallableRequest["auth"]): Caller {
 }
 
 export function isLegacyAdmin(caller: Caller): boolean {
-    return caller.token.email === "profesor@profesor.cz" &&
-        (caller.token.email_verified === true || caller.token.role === "professor");
+    return caller.token.platformAdmin === true;
+}
+
+export function canReadLegacyLibrary(caller: Caller): boolean {
+    return isLegacyAdmin(caller) || (caller.token.role === "professor" &&
+        caller.token.email_verified === true && caller.token.email === "profesor@profesor.cz");
 }
 
 export function requireLegacyAdmin(auth: CallableRequest["auth"]): Caller {
@@ -57,7 +61,7 @@ export function requireCourseFile(raw: unknown, bucket: string, caller: Caller):
     const parts = path.split("/");
     if (parts.length !== 4 || parts[0] !== "courses" || parts[2] !== "media" ||
         !parts[3] || parts[3] === "." || parts[3] === ".." ||
-        (parts[1] !== caller.uid && !(parts[1] === "main-course" && isLegacyAdmin(caller)))) {
+        (parts[1] !== caller.uid && !(parts[1] === "main-course" && canReadLegacyLibrary(caller)))) {
         throw new HttpsError("permission-denied", "K tomuto souboru nemáte přístup.");
     }
     return path;

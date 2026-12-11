@@ -6,13 +6,19 @@ service firebase.storage {
       return request.auth != null && request.auth.token.role == 'professor';
     }
 
+    function isPlatformAdmin() {
+      return request.auth != null && request.auth.token.get('platformAdmin', false) == true;
+    }
+
     match /public-assets/{allPaths=**} {
       allow read;
     }
 
     match /courses/{courseId}/media/{allPaths=**} {
       // Allow if the user is a professor AND the folder name matches their UID
-      allow read, write, delete: if isProfessor() && (request.auth.uid == courseId || request.auth.token.email == 'profesor@profesor.cz');
+      allow read: if isPlatformAdmin() || (isProfessor() && (request.auth.uid == courseId ||
+        (request.auth.token.get('email_verified', false) && request.auth.token.get('email', '') == 'profesor@profesor.cz')));
+      allow write: if isPlatformAdmin() || (isProfessor() && request.auth.uid == courseId);
     }
 
     // Podcasts (Audio Lessons)

@@ -1,3 +1,4 @@
+import { canReadLegacyLibrary } from '../../utils/legacy-access.mjs';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { collection, query, where, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db, auth } from '../../firebase-init.js';
@@ -50,7 +51,7 @@ export class ProfessorLibraryView extends LitElement {
         this._isLoading = true;
         try {
             let q;
-            if (user.email === 'profesor@profesor.cz') {
+            if (canReadLegacyLibrary(user)) {
                  q = query(collection(db, 'lessons'), orderBy('updatedAt', 'desc'));
             } else {
                  q = query(collection(db, 'lessons'), where('ownerId', '==', user.uid), orderBy('updatedAt', 'desc'));

@@ -1,3 +1,4 @@
+import { isPlatformAdmin } from '../../utils/legacy-access.mjs';
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import * as firebaseInit from '../../firebase-init.js';
 import { Localized } from '../../utils/localization-mixin.js';
@@ -19,7 +20,7 @@ export class ProfessorNavigation extends Localized(LitElement) {
 
     _isAdmin() {
         const user = firebaseInit.auth.currentUser;
-        return user && user.email === 'profesor@profesor.cz';
+        return user && isPlatformAdmin(user);
     }
 
     _renderNavItem(id, icon, label, isBottom = false) {

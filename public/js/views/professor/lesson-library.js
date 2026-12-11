@@ -1,3 +1,4 @@
+import { canReadLegacyLibrary } from '../../utils/legacy-access.mjs';
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { collection, getDocs, doc, deleteDoc, query, orderBy, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as firebaseInit from '../../firebase-init.js';
@@ -38,7 +39,7 @@ export class LessonLibrary extends Localized(LitElement) {
             }
             const lessonsCollection = collection(firebaseInit.db, 'lessons');
             let q;
-            if (currentUser.email === 'profesor@profesor.cz') {
+            if (canReadLegacyLibrary(currentUser)) {
                 q = query(lessonsCollection, orderBy("createdAt"));
             } else {
                 q = query(
