@@ -14,7 +14,7 @@ test('teachers review, discard or edit a proposed draft before saving', async t 
   await page.route('http://ante.test/**', async route => {
     const file = new URL(route.request().url()).pathname.slice(1);
     if (!file) return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="cs"><body><div id="app"></div></body></html>' });
-    if (!['workspace.mjs', 'lesson.mjs'].includes(file)) return route.abort();
+    if (!['workspace.mjs', 'lesson.mjs', 'data.mjs'].includes(file)) return route.abort();
     await route.fulfill({ contentType: 'text/javascript', body: await readFile(new URL('../public/institution/' + file, import.meta.url)) });
   });
   await page.goto('http://ante.test/');
