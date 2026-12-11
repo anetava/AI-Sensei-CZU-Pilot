@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {chromium, expect} from '@playwright/test';
+import {buildOriginalPreview} from '../tools/build-original-preview.mjs';
+
+test('teacher configures a source-bound workflow, revises a proposal and reopens its unpublished lesson', {timeout: 75000}, async t => {
+    const temp = await mkdtemp(join(tmpdir(), 'ante-studio-'));
+    t.after(() => rm(temp, {recursive:true, force:true}));
+    const output = process.env.ANTE_ORIGINAL_PREVIEW_DIST || await buildOriginalPreview(join(temp, 'dist'));
+    const browser = await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || undefined});
+    t.after(()=>browser.close());
+    const page = await browser.newPage({viewport:{width:950, height:800}});
+    const origin='http://127.0.0.1:8397';
+    const external=[];
+    await page.route('**/*', route=>{
+        const url=new URL(route.request().url());
+        if (url.origin!==origin) {external.push(url.origin); return route.abort();}
+        return route.fulfill({path:join(output,url.pathname==='/'?'index.html':url.pathname)});
+    });
+    await page.goto(origin);
+    await page.getByRole('button',{name:'Vstoupit jako ukázkový učitel'}).click();
+    await page.locator('professor-app').waitFor();
+    await page.goto(origin+'/#agent-studio');
+    const studio=page.locator('agent-studio-view');
+    await expect(studio.getByRole('heading',{name:'Studio agentů'})).toBeVisible();
+    await expect(studio.getByRole('button',{name:'Vytvořit pomocí AI'})).toBeDisabled();
+    await studio.getByLabel('Název agenta a konceptu').fill('Dílna argumentace');
+    await studio.getByLabel('Co mají studenti dokázat?').fill('Zdůvodnit volbu důvěryhodného zdroje.');
+    await studio.getByLabel('Povolený zdroj').selectOption('overeni-zdroje');
+    await studio.getByLabel('Diferenciace').uncheck();
+    await studio.getByRole('button',{name:'Uložit nastavení'}).click();
+    await expect(studio.getByRole('status')).toContainText('uloženo');
+    await page.reload();
+    await studio.getByLabel('Uložené nastavení').selectOption({label:'Dílna argumentace'});
+    await expect(studio.getByLabel('Povolený zdroj')).toHaveValue('overeni-zdroje');
+    await expect(studio.getByLabel('Diferenciace')).not.toBeChecked();
+    await studio.getByRole('button',{name:'Připravit ze šablony'}).click();
+    await expect(studio.getByRole('heading',{name:'Kontrola návrhu'})).toBeVisible();
+    await expect(studio.locator('.output')).toHaveCount(2);
+    const edited='Porovnejte dvě tvrzení a vysvětlete svoji volbu pomocí důkazů ze zdroje.';
+    await studio.locator('.output textarea').first().fill(edited);
+    await studio.getByRole('button',{name:'Schválit a uložit nový koncept'}).click();
+    const link=studio.getByRole('link',{name:'Otevřít v editoru'});
+    await expect(link).toBeVisible();
+    const id=(await link.getAttribute('href')).split('/').pop();
+    const records=await page.evaluate(()=>JSON.parse(localStorage.getItem('ante-original-preview-documents-v1')));
+    assert.equal(records['lessons/'+id].isPublished,false);
+    assert.deepEqual(records['lessons/'+id].assignedToGroups,[]);
+    assert.ok(records['lessons/'+id].text_content.includes(edited));
+    assert.equal(records['lessons/overeni-zdroje'].isPublished,true);
+    await page.reload();
+    await studio.getByRole('link',{name:'Otevřít v editoru'}).click();
+    await expect(page.locator('lesson-editor')).toBeVisible();
+    assert.deepEqual(external,[]);
+});

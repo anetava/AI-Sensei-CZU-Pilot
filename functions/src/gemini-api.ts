@@ -775,3 +775,11 @@ async function generateCrisisScenario(topic: string, currentMilestone: string): 
 
     return await generateJsonFromPrompt(prompt);
 }
+
+// The studio's typed request cannot enable model tools or fetch arbitrary files.
+export async function generateStudioJson(systemInstruction: string, prompt: string): Promise<string> {
+    return streamGeminiResponse({
+        contents: [{role: "user", parts: [{text: prompt}]}],
+        generationConfig: {responseMimeType: "application/json", maxOutputTokens: 2000, temperature: 0.2}
+    }, systemInstruction);
+}

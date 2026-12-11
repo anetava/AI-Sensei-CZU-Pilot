@@ -95,6 +95,37 @@ service cloud.firestore {
         && validPath(request.resource.data);
     }
 
+    // Agent profiles and approval receipts belong only to their author.
+    match /users/{teacher}/studioProfiles/{profile} {
+      allow read: if isOwner(teacher) && isProfessor();
+      allow create, update: if isOwner(teacher) && isProfessor()
+        && request.resource.data.keys().hasOnly(['name','objective','instructions','lessonId','tools','updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.objective is string && request.resource.data.objective.size() >= 3 && request.resource.data.objective.size() <= 500
+        && request.resource.data.instructions is string && request.resource.data.instructions.size() <= 400
+        && request.resource.data.tools is list && request.resource.data.tools.size() > 0 && request.resource.data.tools.size() <= 3
+        && request.resource.data.tools.hasOnly(['plan','difference','assess','curriculum','project','classroom'])
+        && request.resource.data.lessonId is string
+        && get(/databases/$(database)/documents/lessons/$(request.resource.data.lessonId)).data.ownerId == teacher
+        && request.resource.data.updatedAt == request.time;
+    }
+    match /users/{teacher}/studioApprovals/{run} {
+      allow read: if isOwner(teacher) && isProfessor();
+      // Approval is append-only and must create its unpublished lesson in the same commit.
+      allow create: if isOwner(teacher) && isProfessor() && run.matches('[a-f0-9-]{36}')
+        && request.resource.data.keys().hasOnly(['name','objective','sourceId','sourceTitle','mode','tools','sections','createdAt','draftId','language'])
+        && request.resource.data.mode in ['template','model'] && request.resource.data.language in ['cs','en']
+        && request.resource.data.name is string && request.resource.data.objective is string
+        && request.resource.data.sections is list && request.resource.data.sections.size() > 0 && request.resource.data.sections.size() <= 3
+        && request.resource.data.tools is list && request.resource.data.tools.hasOnly(['plan','difference','assess','curriculum','project','classroom'])
+        && request.resource.data.sourceTitle is string && request.resource.data.sourceId is string
+        && get(/databases/$(database)/documents/lessons/$(request.resource.data.sourceId)).data.ownerId == teacher
+        && request.resource.data.createdAt == request.time && request.resource.data.draftId == 'studio-' + run
+        && !exists(/databases/$(database)/documents/lessons/$(request.resource.data.draftId))
+        && getAfter(/databases/$(database)/documents/lessons/$(request.resource.data.draftId)).data.ownerId == teacher
+        && getAfter(/databases/$(database)/documents/lessons/$(request.resource.data.draftId)).data.isPublished == false;
+    }
+
     // Lekcie
     match /lessons/{lessonId} {
       allow read: if (resource.data.ownerId == request.auth.uid) || isProfessor() || 

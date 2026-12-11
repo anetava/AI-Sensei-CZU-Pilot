@@ -1,0 +1,22 @@
+# Agenti v učitelském pracovním postupu
+
+Průzkum k 11. prosinci 2026 vychází z návodů a ceníků provozovatelů. Popis funkce či tarifu dokládá nabídku dodavatele. Účinnost ve výuce by vyžadovala samostatné měření.
+
+| Platforma | Ověřená práce učitele nebo žáka | Obchodní nebo produktové zjištění |
+| --- | --- | --- |
+| Flint | Učitel připraví aktivitu z vlastních instrukcí a materiálů, vyzkouší ji a přiřadí třídě. V hodnocení může pracovat s rubrikou. | Bezplatný učitelský vstup a školní plán mají rozdílné kompetence a integrace. [Průvodce učitele](https://help.flintk12.com/help/articles/get-started-with-flint-for-teachers) · [Školní plán](https://help.flintk12.com/articles/free-for-teachers-and-the-school-plan) |
+| SchoolAI | Učitel může vyhledat, předem vyzkoušet a spustit aktivitu Space. Žák se k aktivitám může v portálu vrátit. | SchoolAI rozlišuje zkušební vstup a tarify Pro a Scale. [Discover](https://help.schoolai.com/en/articles/12859461-discover-your-gateway-to-schoolai) · [Žákovský portál](https://schoolai.com/products/student-portals) · [Tarify](https://schoolai.com/pricing) |
+| MagicSchool | Učitelé sestavují vlastní nástroje a monitorované místnosti pro žáky, nástroje lze organizovat do kolekcí. | Nabídka rozlišuje free, plus a enterprise. [Nástroje pro učitele](https://www.magicschool.ai/ready-made-resources) · [Tarify](https://www.magicschool.ai/pricing) |
+| Mizou | Učitel přidá instrukce, materiály a hodnoticí kritéria. Takto nastavený chatbot podporuje jednotlivé žáky včetně interakce se zvukem či obrázky. | Těžiště produktu leží v individuální interakci v rámci školního zadání. [Školní nabídka](https://mizou.com/school) |
+| Khanmigo | Tutor vede žáka otázkami k vlastnímu postupu. Učitel může připravovat diferencované lekce, exit tickets nebo rubriky. | Pro učitele a rodiny jsou oddělené přístupové modely. [Nástroje](https://www.khanmigo.ai/) · [Přístup](https://khanmigo.ai/pricing) |
+| atama plus, Japonsko | Společnost oznámila vlastní generativní službu pro odpovídání na dotazy žáků ve vzdělávacích centrech od března 2026. | Oddělené nasazení pro přípravu nových vysokoškoláků dokládá jiný kontext práce než běžná výuka ve třídě. [Produkt pro vzdělávací centra](https://corp.atama.plus/news/3171/) · [Příklad vstupní přípravy](https://corp.atama.plus/news/3168/) |
+
+Izraelská školská správa v roce 2025 zahájila projekt zavádění AI a v roce 2026 zveřejnila podklady pro systematické ověřování nástrojů v regulatorních sandboxech. Pro ANTE z toho plyne oddělené demonstrační prostředí a kontrola konkrétního učitelského postupu před použitím ve třídě. [Zavádění AI](https://edu-tech.education.gov.il/events/all-events/future-is-here/) · [Ověřování nástrojů](https://edu-tech.education.gov.il/publications/publications-all/exam-exp-ai/)
+
+Google představil v roce 2025 otevřený Agent Development Kit pro vývoj a orchestraci agentů a v květnu popsal rozšíření správy a komunikace mezi agenty. ANTE zde vystačí s vymezeným krokem modelu, kontrolou výstupu v aplikaci a rozhodnutím učitele. [Google ADK](https://developers.googleblog.com/en/agent-development-kit-easy-to-build-multi-agent-applications/) · [Rozšíření na Google I/O](https://developers.googleblog.com/en/agents-adk-agent-engine-a2a-enhancements-google-io/)
+
+## Realizace v ANTE
+
+Studio v původním kabinetu ukládá soukromé nastavení učitele. Učitel vybírá jednu vlastní textovou lekci, cíl, doplňující instrukce pro model a až tři operace ze šesti možností. Patří mezi ně plánování, diferenciace, formativní hodnocení, práce s cíli a kompetencemi, projektové zadání a rozhodování během hodiny. Návrh prochází kontrolou pořadí částí, rozsahu a doslovných citací. Učitel může upravit každou aktivitu a schválit vznik druhého, nezveřejněného konceptu. Schválený výstup i podklad lze zpětně určit z neměnného potvrzení v jeho kabinetu. Shoda citace s podkladem neověřuje pravdivost celého návrhu.
+
+Veřejný zdrojový kód obsahuje serverový adaptér na stávající Vertex AI. Zapnutí vyžaduje serverové nastavení `ANTE_STUDIO_AI_ENABLED=true` a administrátorem vytvořený záznam `studioAgentGrants/{uid}` s `enabled: true`. Další podmínkou je učitelská role a vlastnictví podkladu. Na jeden den UTC je limit osm požadavků na učitele a sto na službu. Započítá se i již zahájený požadavek s neúspěšným výstupem. Ukázková verze podporuje metodickou šablonu a celý schvalovací postup. Nevolá placenou službu.

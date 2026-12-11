@@ -3115,3 +3115,5 @@ exports.resolveCrisis = onCall({
 
 exports.generateClassReport = generateClassReport;
 exports.exportAnonymizedData = exportAnonymizedData;
+
+export { studioAgent } from './studio-agent';
