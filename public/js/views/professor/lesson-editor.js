@@ -10,6 +10,8 @@ import { callGenerateContent, callGenerateImage } from '../../gemini-api.js';
 
 // Imports of all editors
 import './editor/editor-view-text.js';
+import './editor/editor-method-scenario.js';
+import {methodText} from '../../pedagogy/method-ui.js';
 import './editor/editor-view-presentation.js';
 import './editor/editor-view-quiz.js';
 import './editor/editor-view-test.js';
@@ -1469,6 +1471,11 @@ export class LessonEditor extends BaseView {
           <div class="absolute inset-0 overflow-y-auto custom-scrollbar">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
+              <section class="rounded-xl border border-slate-200 bg-white p-5 flex flex-wrap items-center justify-between gap-4">
+                <div><h3 class="text-xl font-bold text-slate-800">${methodText('title')}</h3><p class="mt-1 text-slate-600">${methodText('intro')}</p></div>
+                <button type="button" class="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white" @click=${() => { this._activeTool = 'method-scenario'; }}>${methodText(this.lesson?.methodScenario ? 'revise' : 'edit')}</button>
+              </section>
+
               <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                  ${this._renderClassesPanel()}
                  ${this._renderFilesPanel()}
@@ -1593,6 +1600,13 @@ export class LessonEditor extends BaseView {
       const files = this.lesson?.files || [];
 
       switch (this._activeTool) {
+          case 'method-scenario':
+              return html`<editor-method-scenario .lesson=${this.lesson} @back=${this._handleBackToHub}
+                @method-approved=${event => {
+                    if (this.lesson.id !== event.detail.id) return;
+                    this.lesson = {...this.lesson, methodScenario:event.detail.scenario};
+                    this.dispatchEvent(new CustomEvent('lesson-saved', {detail:{id:event.detail.id, methodScenario:event.detail.scenario}, bubbles:true, composed:true}));
+                }}></editor-method-scenario>`;
           case 'text': 
               return html`<editor-view-text @back=${this._handleBackToHub} @save=${this._handleSave}
                   .lesson=${this.lesson} .files="${files}" .isSaving=${this.isSaving}

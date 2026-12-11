@@ -1,3 +1,6 @@
+import './student-method-scenario.js';
+import {approvedScenario} from '../../pedagogy/method-engine.mjs';
+import {methodText} from '../../pedagogy/method-ui.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { doc, getDoc, onSnapshot, updateDoc, arrayUnion, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import confetti from 'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/+esm';
@@ -259,6 +262,7 @@ export class StudentLessonDetail extends LitElement {
         if (this.lessonData.quiz) return 'quiz';
         if (this.lessonData.test) return 'test';
         if (this.lessonData.comic) return 'comic'; // Add default comic tab
+        if (this.lessonData.isPublished && approvedScenario(this.lessonData.methodScenario)) return 'method-scenario';
         return 'study';
     }
 
@@ -307,6 +311,10 @@ export class StudentLessonDetail extends LitElement {
         }
         if (ld.test) {
             tabs.push({ id: 'test', label: translationService.t('student.tabs.test'), icon: '📝', desc: translationService.t('student.tabs.desc_test') });
+        }
+
+        if (ld.isPublished && approvedScenario(ld.methodScenario)) {
+            tabs.push({id:'method-scenario', label:methodText('title'), icon:'▤', desc:methodText('studentDesc')});
         }
 
         // 8. Whiteboard
@@ -599,6 +607,10 @@ export class StudentLessonDetail extends LitElement {
 
     _renderContent() {
         switch (this.activeTabId) {
+            case 'method-scenario':
+                return this.lessonData.isPublished && approvedScenario(this.lessonData.methodScenario)
+                  ? html`<student-method-scenario .lessonId=${this.lessonId} .scenario=${this.lessonData.methodScenario}></student-method-scenario>`
+                  : this._renderStudyRoom();
             case 'study':
                 return this._renderStudyRoom();
             case 'podcast':

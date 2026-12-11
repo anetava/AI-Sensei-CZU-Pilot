@@ -50,6 +50,21 @@ service cloud.firestore {
       // Povol read/write pre subkolekciu progress pre vlastníka
       match /progress/{lessonId} {
         allow read, write: if isOwner(studentId);
+        match /methodWork/{revision}/steps/{stepId} {
+          function currentScenario() {
+            let lesson = get(/databases/$(database)/documents/lessons/$(lessonId)).data;
+            let groups = get(/databases/$(database)/documents/users/$(studentId)).data.memberOfGroups;
+            return lesson.isPublished == true && lesson.assignedToGroups.hasAny(groups)
+              && lesson.methodScenario.revision == revision;
+          }
+          allow get: if isOwner(studentId);
+          allow create, update: if isOwner(studentId) && isStudentRole() && currentScenario()
+            && stepId in ['p1', 'p2', 'p3']
+            && (request.resource.data.keys().hasOnly(['text']) ||
+              (stepId == 'p1' && request.resource.data.keys().hasOnly(['text', 'choice']) && request.resource.data.choice in ['a', 'b']))
+            && request.resource.data.text is string && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 3000;
+        }
       }
     }
 
@@ -135,9 +150,25 @@ service cloud.firestore {
         return isStudentRole() && lesson.get('assignedToGroups', []).hasAny(
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.memberOfGroups);
       }
+      function validApproval(lesson) {
+        let scenario = lesson.get('methodScenario', null);
+        return scenario == null || (scenario is map && scenario.version == 1
+          && scenario.approvedBy == request.auth.uid && scenario.approvedBy == lesson.ownerId
+          && scenario.revision is string && scenario.revision.matches('^[a-zA-Z0-9_-]{1,80}$')
+          && scenario.steps is list && scenario.steps.size() == 3);
+      }
+      function keepsScenarioOwner() {
+        let before = resource.data.get('methodScenario', null);
+        let after = request.resource.data.get('methodScenario', null);
+        return (before == null || request.resource.data.ownerId == resource.data.ownerId)
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['methodScenario'])
+            || (isProfessor() && isOwner(resource.data.ownerId) && isOwner(request.resource.data.ownerId)
+              && validApproval(request.resource.data)
+              && (before == null || after == null || after.revision != before.revision)));
+      }
       allow read: if isOwner(resource.data.ownerId) || isProfessor() || inAssignedClass(resource.data);
-      allow create: if isProfessor() && isOwner(request.resource.data.ownerId);
-      allow update: if (isOwner(resource.data.ownerId) || isProfessor())
+      allow create: if isProfessor() && isOwner(request.resource.data.ownerId) && validApproval(request.resource.data);
+      allow update: if (isOwner(resource.data.ownerId) || isProfessor()) && keepsScenarioOwner()
         && (!(isLab(resource.data) || isLab(request.resource.data))
           || (isOwner(resource.data.ownerId) && request.resource.data.ownerId == resource.data.ownerId));
       allow delete: if isOwner(resource.data.ownerId) || (isProfessor() && !isLab(resource.data));

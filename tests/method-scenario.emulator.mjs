@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {initializeApp,deleteApp} from 'firebase/app';
+import {connectFirestoreEmulator,doc,getDocFromServer,getFirestore,setDoc,setLogLevel,updateDoc} from 'firebase/firestore';
+import {initializeApp as admin,deleteApp as endAdmin} from 'firebase-admin/app';
+import {getFirestore as adminStore} from 'firebase-admin/firestore';
+const host=/^127\.0\.0\.1:(\d+)$/.exec(process.env.FIRESTORE_EMULATOR_HOST || '');
+assert.ok(host && process.env.GCLOUD_PROJECT?.startsWith('demo-'), 'Isolated emulator required');
+const projectId=process.env.GCLOUD_PROJECT;
+setLogLevel('silent');
+test('learners write their approved published revision only in the assigned class and retain previous evidence',async t=>{
+  const root=admin({projectId},randomUUID());t.after(()=>endAdmin(root));const db=adminStore(root);
+  const classroom=randomUUID(),lesson=randomUUID();
+  async function learner(groups,role='student'){
+    const uid=randomUUID(),app=initializeApp({projectId,apiKey:'local-test'},uid);t.after(()=>deleteApp(app));
+    await db.doc('users/'+uid).set({role,memberOfGroups:groups});
+    const client=getFirestore(app);connectFirestoreEmulator(client,'127.0.0.1',Number(host[1]),{mockUserToken:{sub:uid,role}});
+    return {uid,client};
+  }
+  const enrolled=await learner([classroom]),peer=await learner([classroom]),outside=await learner([]);
+  const teacher=await learner([],'professor'),another=await learner([],'professor');
+  const source=db.doc('lessons/'+lesson);
+  await source.set({ownerId:teacher.uid,isPublished:true,assignedToGroups:[classroom]});
+  const first = {version:1,revision:'original',approvedBy:teacher.uid,steps:[{},{},{}]};
+  const lessonRef = user => doc(user.client,'lessons',lesson);
+  const evidence=(user,uid=user.uid,revision='original',step='p1')=>doc(user.client,'students',uid,'progress',lesson,'methodWork',revision,'steps',step);
+  const denied=e=>e.code==='permission-denied';
+  await assert.rejects(updateDoc(lessonRef(another),{methodScenario:first}),denied);
+  await assert.rejects(updateDoc(lessonRef(teacher),{methodScenario:{...first,approvedBy:another.uid}}),denied);
+  await updateDoc(lessonRef(teacher),{methodScenario:first});
+  await assert.rejects(updateDoc(lessonRef(teacher),{methodScenario:{...first,topic:'changed',revision:'original'}}),denied);
+  await assert.rejects(updateDoc(lessonRef(another),{ownerId:another.uid}),denied);
+  await setDoc(evidence(enrolled),{text:'Můj pozorovaný výsledek.',choice:'b'});
+  await assert.rejects(setDoc(evidence(enrolled),{text:'x',choice:'c'}),denied);
+  await assert.rejects(setDoc(evidence(enrolled,enrolled.uid,'original','p2'),{text:'x',choice:'a'}),denied);
+  await assert.rejects(getDocFromServer(evidence(peer,enrolled.uid)),denied);
+  await assert.rejects(setDoc(evidence(peer,enrolled.uid),{text:'x'}),denied);
+  await assert.rejects(setDoc(evidence(outside),{text:'x'}),denied);
+  await assert.rejects(setDoc(evidence(enrolled,enrolled.uid,'original','p4'),{text:'x'}),denied);
+  await assert.rejects(setDoc(evidence(enrolled),{text:'x',grade:1}),denied);
+  await updateDoc(lessonRef(teacher),{'methodScenario.revision':'second'});
+  await assert.rejects(updateDoc(evidence(enrolled),{text:'replaced'}),denied);
+  assert.equal((await getDocFromServer(evidence(enrolled))).data().text,'Můj pozorovaný výsledek.');
+  await setDoc(evidence(enrolled,enrolled.uid,'second'),{text:'Nový výstup.'});
+  await source.update({isPublished:false});
+  await assert.rejects(setDoc(evidence(enrolled,enrolled.uid,'second'),{text:'x'}),denied);
+});
