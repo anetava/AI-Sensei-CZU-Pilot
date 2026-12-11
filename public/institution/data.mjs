@@ -2,6 +2,7 @@
 import { LESSON } from './lesson.mjs';
 
 export const LESSON_ID = LESSON.id;
+export const LESSON_TITLE = LESSON.title;
 export const DEMO_SCOPE = Object.freeze({ institutionId: 'linhart', classId: 'digitalni-gramotnost', assignmentId: 'overeni-zdroju' });
 const STORAGE_KEY = 'ante:institution-demo:v1:linhart';
 const classId = DEMO_SCOPE.classId;
@@ -89,7 +90,7 @@ export function createDemoWorkspace({ storage = globalThis.localStorage, locks =
       const student = { ...actors.student, classIds: state.enrolled ? [classId] : [] };
       const roster = [{...actors.admin, classIds: []}, {...actors.teacher, classIds: [classId]}, student];
       const assignment = {
-        id: DEMO_SCOPE.assignmentId, title: LESSON.title, lessonId: LESSON_ID,
+        id: DEMO_SCOPE.assignmentId, title: LESSON_TITLE, lessonId: LESSON_ID,
         instructions: state.instructions, published: state.published
       };
       return {

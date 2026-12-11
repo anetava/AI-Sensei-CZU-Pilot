@@ -88,8 +88,10 @@ export function createFirebaseWorkspace({
       }
       if (me.role !== 'student' || me.classIds?.includes(classId)) {
         const room = await sdk.getDocFromServer(classroom);
-        if (!room.exists()) throw new Error('Třída nebyla nalezena.');
-        view.classRoom = { ...room.data(), id: room.id };
+        if (room.exists()) view.classRoom = { ...room.data(), id: room.id };
+        else if (me.role !== 'admin') throw new Error('Třída nebyla nalezena.');
+      }
+      if (view.classRoom) {
         // Query published assignments as authorization applies to the query itself.
         const task = me.role === 'student'
           ? (await sdk.getDocsFromServer(sdk.query(assignments, sdk.where('published', '==', true)))).docs.find(doc => doc.id === assignmentId)
@@ -153,7 +155,8 @@ export function createFirebaseWorkspace({
       if (typeof enrolled !== 'boolean') throw new Error('Neplatný stav zápisu.');
       const ref = sdk.doc(members, docId(studentId));
       await sdk.runTransaction(db, async tx => {
-        const student = await tx.get(ref);
+        const [student, room] = await Promise.all([tx.get(ref), tx.get(classroom)]);
+        if (!room.exists()) throw new Error('Třída nebyla nalezena.');
         if (!student.exists() || student.data().role !== 'student') throw new Error('Zápis lze změnit pouze studentovi této instituce.');
         tx.update(ref, { classIds: enrolled ? sdk.arrayUnion(classId) : sdk.arrayRemove(classId) });
       });

@@ -33,14 +33,14 @@ test('live adapter handles enrollment, draft privacy, retry-safe publication and
     batch.set(org.collection('members').doc(id), { role, displayName:id, classIds });
   }
   await batch.commit();
-  function connect(uid) {
+  function connect(uid, selectedScope = scope) {
     const app = initializeApp({ projectId, apiKey: 'demo' }, randomUUID());
     clients.push(app);
     const db = sdk.getFirestore(app);
     sdk.connectFirestoreEmulator(db, '127.0.0.1', port, { mockUserToken: { sub: uid } });
     const data = new Map();
     const storage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
-    return createFirebaseWorkspace({ ...scope, sdk, db, auth:{ app,currentUser:{uid} }, hostname:'localhost', storage });
+    return createFirebaseWorkspace({ ...selectedScope, sdk, db, auth:{ app,currentUser:{uid} }, hostname:'localhost', storage });
   }
   const teacher = connect('teacher');
   const learner = connect('participant');
@@ -48,6 +48,12 @@ test('live adapter handles enrollment, draft privacy, retry-safe publication and
   const admin = connect('admin');
   const result = { lessonId:LESSON_ID, completed:true, path:'guided', correct:2, total:3, score:67 };
   const progress = { lessonId: LESSON_ID, version: 1, page: 1, answers: [[0], [], []] };
+
+  const emptyClass = connect('admin', { ...scope, classId: 'budouci-trida' });
+  const emptyClassView = await emptyClass.load();
+  assert.equal(emptyClassView.classRoom, null);
+  assert.equal(emptyClassView.members.length, 4);
+  await assert.rejects(emptyClass.setEnrollment('participant', true), /Třída/);
 
   const closed = await learner.load();
   assert.equal(closed.assignment.published, false);
