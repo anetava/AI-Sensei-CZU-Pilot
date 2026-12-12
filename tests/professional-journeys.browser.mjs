@@ -188,3 +188,36 @@ test('Today and the notification centre show the same authorized unread conversa
     await expect(notice).toHaveCount(1);
     assert.deepEqual(errors,[]);
 });
+
+test('a PDF handed from the studio opens privately in an exam and downloads from a photo preparation', {timeout:90000}, async t=>{
+    const {enter,errors}=await openSchool(t);
+    const page=await enter('professor','wizard');
+    const pdf=await page.context().newPage();
+    await pdf.setContent('<html><body><p>Measurement record V-04. Reference length is 24 mm.</p></body></html>');
+    const bytes=await pdf.pdf();await pdf.close();
+    const name='Protokol-kontroly.pdf';
+    const native=async kind=>{
+        const wizard=page.locator('creation-wizard');
+        await wizard.getByLabel('Druh výuky').selectOption(kind);
+        await wizard.getByLabel('Název přípravy').fill('Kontrola podle výkresu');
+        await wizard.getByText('Podklad k přípravě',{exact:true}).click();
+        await wizard.getByLabel('Připojit PDF').setInputFiles({name,mimeType:'application/pdf',buffer:bytes});
+        await wizard.getByRole('button',{name:'Otevřít editor'}).click();
+    };
+    await native('exam');
+    const author=page.locator('case-set-author');
+    await expect(author.getByLabel('Název a původ podkladu')).toHaveValue(name);
+    await expect(author.getByLabel('Vybraný úryvek odborného podkladu')).toHaveValue(/Reference length is 24 mm/);
+    await author.getByRole('button',{name:'Náhled pro žáka'}).click();
+    const proof=author.getByRole('region',{name:'Žákovský náhled'});
+    await expect(proof).not.toContainText(name);
+    await expect(proof).not.toContainText('Reference length is 24 mm');
+    await page.evaluate(()=>location.hash='wizard');
+    await native('practice');
+    const photo=page.locator('photo-workshop');
+    await expect(photo.getByLabel('Název úlohy')).toHaveValue('Kontrola podle výkresu');
+    const download=page.waitForEvent('download');
+    await photo.getByRole('button',{name:'Stáhnout PDF'}).click();
+    assert.deepEqual(await readFile(await (await download).path()),bytes);
+    assert.deepEqual(errors,[]);
+});

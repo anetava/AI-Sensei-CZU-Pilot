@@ -7,9 +7,9 @@ export function watchRosterDocuments(db, name, ids, changed, failed) {
     const records = new Map();
     let active = true;
     if (!roster.length) changed([]);
-    const stops = roster.map(id => onSnapshot(doc(db, name, id), snapshot => {
+    const stops = roster.map(id => onSnapshot(doc(db, name, id), {includeMetadataChanges:true}, snapshot => {
         if (!active) return;
-        if (snapshot.exists()) records.set(id, {...snapshot.data(), id});
+        if (!snapshot.metadata?.fromCache && snapshot.exists()) records.set(id, {...snapshot.data(), id});
         else records.delete(id);
         changed([...records.values()]);
     }, error => {

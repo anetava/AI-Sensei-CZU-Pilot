@@ -19,6 +19,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
 
         // Research Engine State
         _classes: { state: true, type: Array },
+        _classesError: { state:true },
         _selectedClassId: { state: true, type: String },
         _selectedTopic: { state: true },
         _classReport: { state: true, type: Object },
@@ -50,21 +51,29 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
 
     async connectedCallback() {
         super.connectedCallback();
+        this._themeObserver = new MutationObserver(()=>{
+            this._renderCharts();
+            this._renderClassCharts();
+        });
+        this._themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
         await this._fetchData();
         if(this.isConnected) await this._fetchClasses();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
+        this._themeObserver?.disconnect();
         if (this._reportUnsubscribe) this._reportUnsubscribe();
         this._activityChart?.destroy(); this._gradesChart?.destroy(); this._knowledgeChart?.destroy();
     }
 
     async _fetchData() {
+        const uid=auth.currentUser?.uid;
         this._isLoading = true;
         this._error = null;
         try {
-            this._analyticsData = await this._dataService.getAdvancedAnalytics();
+            const result=await this._dataService.getAdvancedAnalytics();
+            if(this.isConnected && uid===auth.currentUser?.uid)this._analyticsData=result;
         } catch (e) {
             console.error("Error loading analytics:", e);
             this._error = this.t('research.load_failed');
@@ -76,7 +85,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
     async _fetchClasses() {
         const user = auth.currentUser;
         if (!user) return;
-
+        this._classesError = false;
         try {
             const groupsPath = getCollectionPath('groups');
             const q = query(collection(db, groupsPath), where("ownerId", "==", user.uid));
@@ -89,6 +98,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                 this._selectClass(this._classes[0].id);
             }
         } catch (e) {
+            if(this.isConnected && user.uid===auth.currentUser?.uid)this._classesError=true;
             console.error("Error fetching classes:", e);
         }
     }
@@ -125,9 +135,16 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
         if (!this._isLoading && this._analyticsData && ['_analyticsData','_isLoading','_currentLang'].some(key=>changedProperties.has(key))) {
             this._renderCharts();
         }
-        if (this._classReport && ['_classReport','_isLoading','_currentLang'].some(key=>changedProperties.has(key))) {
+        if (this._classReport && ['_classReport','_isLoading','_currentLang','_selectedTopic'].some(key=>changedProperties.has(key))) {
             this._renderClassCharts();
         }
+    }
+
+    _chartTheme() {
+        const colors=getComputedStyle(this);
+        const color=colors.getPropertyValue('--academy-muted').trim() || '#555a54';
+        const line=colors.getPropertyValue('--academy-rule').trim() || '#d7d6cf';
+        return {ticks:{color},grid:{color:line}};
     }
 
     _renderCharts() {
@@ -155,7 +172,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                         hoverBackgroundColor: '#68283e'
                     }]
                 },
-                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } } } }
+                options: { responsive: true, maintainAspectRatio: false, animation:false, plugins: { legend: { display: false } }, scales: { x: {...this._chartTheme(),grid:{display:false}}, y:this._chartTheme() } }
             });
         }
 
@@ -174,7 +191,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                         borderRadius: 2
                     }]
                 },
-                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } } } }
+                options: { responsive: true, maintainAspectRatio: false, animation:false, plugins: { legend: { display: false } }, scales: { x: {...this._chartTheme(),grid:{display:false}}, y:this._chartTheme() } }
             });
         }
     }
@@ -187,9 +204,10 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
         if (ctxKnowledge) {
             if (this._knowledgeChart) this._knowledgeChart.destroy();
 
-            const data = this._classReport.metrics.cognitive.knowledgeHeatmap; // [{topic, failureRate}]
-            const labels = data.map(d => d.topic.length > 15 ? d.topic.substring(0, 15) + '...' : d.topic);
+            const data = this._reportTopics();
+            const labels = data.map(d => d.topic.length > 23 ? d.topic.substring(0, 22) + '…' : d.topic);
             const values = data.map(d => d.failureRate);
+            const dark=document.documentElement.dataset.theme==='dark';
 
             this._knowledgeChart = new Chart(ctxKnowledge, {
                 type: 'bar',
@@ -198,7 +216,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                     datasets: [{
                         label: this.t('research.failure_rate'),
                         data: values,
-                        backgroundColor: values.map(v => v > 50 ? '#90445a' : '#9a8486'),
+                        backgroundColor: values.map((value,i) => i===(this._selectedTopic || 0) ? (dark?'#edb6c3':'#793345') : (dark?'#afa3a1':'#988884')),
                         borderRadius: 2
                     }]
                 },
@@ -206,11 +224,17 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                     indexAxis: 'y',
                     responsive: true,
                     maintainAspectRatio: false,
+                    animation:false,
+                    onClick:(_event,elements)=>{if(elements.length)this._selectedTopic=elements[0].index;},
                     plugins: { legend: { display: false } },
-                    scales: { x: { beginAtZero: true, max: 100 } }
+                    scales: { x: { ...this._chartTheme(),beginAtZero: true, max: 100 }, y:{...this._chartTheme(),grid:{display:false}} }
                 }
             });
         }
+    }
+    _reportTopics() {
+        return (this._classReport?.metrics?.cognitive?.knowledgeHeatmap || [])
+            .filter(t=>typeof t.topic==='string' && Number.isFinite(t.failureRate) && t.attempts>0);
     }
 
     async _handleGenerateReport() {
@@ -273,7 +297,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
         const en={topic:'Lesson detail',next:'Next teaching step',check:'Check understanding with a short task and compare the next attempt.',few:'A single attempt is available. Gather more evidence before making a teaching decision.',positive:'No scored attempts for this lesson fell below half marks. Consider checking transfer to a new situation.',open:'Open selected class',summary:'Results across your classes',data:'Chart values',visual:'Chart by lesson'};
         const pt={topic:'Detalhe da aula',next:'Próximo passo no ensino',check:'Verifique a compreensão com uma tarefa curta e compare a próxima tentativa.',few:'Há apenas uma tentativa. Reúna mais evidências antes de decidir.',positive:'Nenhuma tentativa avaliada ficou abaixo da metade dos pontos. Verifique a aplicação em uma nova situação.',open:'Abrir a turma selecionada',summary:'Resultados das suas turmas',data:'Dados do gráfico',visual:'Gráfico por aula'};
         const w=this._currentLang==='en'?en:this._currentLang==='pt-br'?pt:cs;
-        const topics=(report?.metrics?.cognitive?.knowledgeHeatmap || []).filter(t=>typeof t.topic==='string' && Number.isFinite(t.failureRate) && t.attempts>0);
+        const topics=this._reportTopics();
         const choice=topics[this._selectedTopic] || topics[0];
         const facts=[
             [this.t('research.roster'),metrics.students],
@@ -306,7 +330,8 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                   ${this._classes.map(c=>html`<option value=${c.id} ?selected=${this._selectedClassId===c.id}>${c.name || c.title}</option>`)}</select></label>
                   ${this._selectedClassId?html`<button class="primary" @click=${this._handleGenerateReport} ?disabled=${this._generatingReport}>${this.t('research.generate_report')}</button>`:nothing}
                 </div>
-                ${!this._selectedClassId?html`<p class="muted">${this.t('research.select_class_prompt')}</p>`:html`
+                ${this._classesError?html`<p role="alert">${this.t('classes.fetch_error')} <button @click=${()=>this._fetchClasses()}>${this.t('common.reload')}</button></p>`:
+                  !this._selectedClassId?html`<p class="muted">${this.t('research.select_class_prompt')}</p>`:html`
                   ${this._reportError?html`<p role="alert">${this.t('research.report_access')}</p>`:nothing}
                   ${choice?html`<div class="split"><div><h3>${this.t('research.below_half')}</h3><div class="chart-frame"><canvas role="img" aria-label=${w.visual} id="knowledgeChart"></canvas></div></div>
                     <aside class="guidance"><label>${w.topic}<select @change=${e=>{this._selectedTopic=Number(e.target.value);}} .value=${String(topics.indexOf(choice))}>

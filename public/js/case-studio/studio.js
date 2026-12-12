@@ -7,6 +7,7 @@ import {createCaseSet,blankTeacherKey} from './author-model.mjs';
 import {validateAuditDraft} from './audit-model.mjs';
 import {careerCatalog} from '../career/domain.mjs';
 import {takeAuthoringIntent} from '../shared/teaching-composition.mjs';
+import {readTeacherPdf} from '../services/teacher-source-file.js';
 import {teacherCaseGuide,learnerCaseGuide,caseSkillsGuide} from '../shared/journeys/cases.mjs';
 import '../components/module-guide.js';
 import './author.js';
@@ -122,7 +123,8 @@ class CaseStudioView extends LitElement {
     if(title)set.cards[0].title=title;
     await this.start(set);
     if(auth.currentUser?.uid!==intent.uid || !this.isConnected)return;
-    this.sourceIntent={file:intent.file,name:intent.source?.fileName||intent.file?.name||''};
+    this.sourceIntent={file:intent.file,name:intent.source?.fileName||intent.file?.name||'',
+      readFile:intent.source?()=>readTeacherPdf(intent.uid,intent.source):null};
     this.mark();await this.flush();
   }
   async openSet(row,sourceVersion){

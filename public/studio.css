@@ -145,7 +145,17 @@ professor-navigation .nav-item[aria-current="page"] { color: white; background: 
 .via-sources .via-note { margin-top: .6rem; font-size: .83rem; }
 professor-app:has(lesson-editor[focus-mode] .via-wizard) :is([data-tour="app-start"] > .cabinet-rail-slot, professor-header) { display: none; }
 student-dashboard nav { border-color: var(--studio-rule); }
-student-dashboard nav.fixed.inset-y-0 { background: #fff; }
+body:has(student-dashboard){display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+body:has(student-dashboard) #app-container{flex:1 1 0;min-height:0}
+#main-app:has(student-dashboard){height:100%}
+student-dashboard{display:block;height:100%;min-width:0}
+student-dashboard nav.student-rail{flex:0 0 16rem;background:var(--academy-surface,#fff)}
+student-dashboard main{min-width:0}
+student-dashboard:has([role=dialog]) guide-bot{visibility:hidden}
+@media(max-width:767px){
+  student-dashboard{--guide-bottom:calc(4.7rem + env(safe-area-inset-bottom));--guide-right:max(.8rem,env(safe-area-inset-right))}
+  student-dashboard guide-bot>div.pointer-events-auto{max-width:calc(100vw - 1.6rem);max-height:calc(100dvh - 12rem)}
+}
 student-dashboard nav h1, student-dashboard main > div > .md\:hidden.font-bold { font-family: var(--studio-sans); font-weight: 800; color: var(--studio-deep); letter-spacing: -.045em; }
 student-dashboard nav h1 span[aria-hidden], guide-bot button.pointer-events-auto { background: var(--studio-purple); }
 student-dashboard main { background: var(--studio-paper); }

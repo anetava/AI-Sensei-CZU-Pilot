@@ -59,6 +59,17 @@ test(
     for (const role of ['professor', 'student']) {
       const context = await browser.newContext(),
         page = await context.newPage();
+      await context.addInitScript(() => {
+        const original = history.replaceState.bind(history);
+        history.replaceState = (state, title, next) => {
+          const linked = new URL(location.href).searchParams.get('previewRole');
+          if (linked && next && !new URL(next,location.href).searchParams.has('previewRole') &&
+              sessionStorage.getItem('ante-original-preview-account-v1') !== linked) {
+            sessionStorage.setItem('test-role-cleared-before-sign-in','true');
+          }
+          return original(state, title, next);
+        };
+      });
       const errors = [],
         external = [];
       await context.route(/^https?:/, (route) => {
@@ -89,6 +100,9 @@ test(
         await expect(companion.getByRole('link', {name: 'Otevřít učitele ve druhé kartě'})).toBeVisible();
         assert.equal(await companion.evaluate(() => new URL(location.href).searchParams.has('previewRole')), false);
         assert.equal(await page.evaluate(() => sessionStorage.getItem('userRole')), 'professor');
+        assert.equal(await companion.evaluate(() => sessionStorage.getItem('test-role-cleared-before-sign-in')),null);
+        await companion.reload();
+        await expect(companion.locator('student-dashboard')).toBeVisible();
         await companion.close();
         await expect(page.getByRole('link',{name:'Správa ukázkové školy'})).toHaveCount(0);
         const director = await context.newPage();

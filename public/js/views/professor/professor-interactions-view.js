@@ -1,9 +1,10 @@
+import {watchTeacherConsultation} from '../../services/teacher-consultation.js';
 import {watchRosterDocuments} from '../../services/learner-roster.js';
 import '../../components/module-guide.js';
 import {supportJourneys} from '../../shared/journeys/support.mjs';
 // public/js/views/professor/professor-interactions-view.js
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { collection, doc, updateDoc, query, where, orderBy, onSnapshot, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, query, where, onSnapshot, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import * as firebaseInit from '../../firebase-init.js';
 import { showToast } from '../../utils/utils.js';
@@ -101,15 +102,11 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
         this._messages = [];
         this._isLoadingMessages = true;
 
-        updateDoc(doc(firebaseInit.db, "conversations", studentId), { professorHasUnread: false }).catch(() => showToast(this.t('interactions.load_error_messages'), true));
-
-        if (this.messagesUnsubscribe) this.messagesUnsubscribe();
-
-        const messagesQuery = query(collection(firebaseInit.db, "conversations", studentId, "messages"), orderBy("timestamp"));
-        this.messagesUnsubscribe = onSnapshot(messagesQuery, (querySnapshot) => {
-            if (this._selectedStudentId !== studentId) return;
-            this._messages = querySnapshot.docs.map(doc => ({id: doc.id, ...doc.data()}))
-                .filter(row => row.type !== 'ai' && row.sender !== 'ai');
+        this.messagesUnsubscribe?.();
+        const teacher=firebaseInit.auth.currentUser?.uid;
+        const current=()=>this.isConnected && this._selectedStudentId===studentId && firebaseInit.auth.currentUser?.uid===teacher;
+        this.messagesUnsubscribe=watchTeacherConsultation(firebaseInit.db,teacher,studentId,current,rows=>{
+            this._messages=rows;
             this._isLoadingMessages = false;
              this.updateComplete.then(() => {
                  const container = this.querySelector('#messages-container');

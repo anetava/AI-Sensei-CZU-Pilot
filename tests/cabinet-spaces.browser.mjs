@@ -44,6 +44,18 @@ test('five teaching spaces lead from a scheduled lesson or a PDF to an editable 
   await expect(home.locator('.desk-agenda')).toContainText('Kolik váží porce pro hosta?');
   await expect(home.locator('.desk-recent')).toContainText('Jak doporučit hostovi vhodné menu');
   await checkView('dnes','.desk-composer h1');
+  const account = page.locator('professor-header summary');
+  await account.click();
+  const theme = page.locator('professor-header ante-theme-switch button');
+  await theme.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await account.click();
+  await expect(home.getByRole('textbox')).toBeVisible();
+  if (dir) await page.screenshot({path:join(dir,'dnes-dark.jpg'),quality:83,animations:'disabled'});
+  await account.click();
+  await theme.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+  await account.click();
   await home.getByRole('button',{name:'Vybrat přípravu'}).click();
   await expect(home.getByRole('dialog').getByRole('link').first()).toBeVisible();
   await page.keyboard.press('Escape');

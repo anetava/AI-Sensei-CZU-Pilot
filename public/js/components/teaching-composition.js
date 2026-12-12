@@ -26,10 +26,10 @@ const baseStyles=css`
   .pair{display:grid;gap:.8rem;grid-template-columns:repeat(2,minmax(0,1fr))}details>summary{cursor:pointer;font-weight:600}details[open]>summary{margin-bottom:1rem}
   img,video,audio{max-width:100%;display:block}img,video{max-height:28rem;object-fit:contain;background:var(--tint)}
   .copy{white-space:pre-line;overflow-wrap:anywhere}.stage{padding:clamp(1rem,3vw,2rem);background:var(--paper);border:1px solid var(--line);border-radius:5px}
-  .micro{display:grid;gap:.75rem;max-width:38rem;margin-inline:auto;max-height:min(65vh,43rem);overflow-y:auto;scroll-snap-type:y proximity;padding:.2rem .4rem}
-  .micro article{display:grid;gap:1rem;scroll-snap-align:start;min-height:15rem;align-content:space-between}
+  .micro{display:flex;flex-direction:column;gap:1rem;width:100%;max-width:42rem;margin-inline:auto;padding:.2rem .4rem}
+  .micro article{display:grid;gap:1rem;min-height:15rem;align-content:space-between;scroll-margin-block-start:5rem}
   .divider{padding-top:.8rem;border-top:1px solid var(--line)}.narrow{max-width:46rem}
-  @media(max-width:720px){.flow,.pair{grid-template-columns:1fr}.stage{padding:.85rem}.list{max-height:14rem;overflow:auto}.surface{padding:.9rem 0}.micro{max-height:74svh}}
+  @media(max-width:720px){.flow,.pair{grid-template-columns:1fr}.stage{padding:.85rem}.list{max-height:14rem;overflow:auto}.surface{padding:.9rem 0}.micro{padding-inline:0}}
 `;
 
 class TeachingBase extends LitElement {

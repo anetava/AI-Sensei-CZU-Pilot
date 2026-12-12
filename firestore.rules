@@ -49,6 +49,10 @@ service cloud.firestore {
       return teacher.role == 'teacher' && learner.role == 'student'
         && teacher.get('classIds', []).hasAny(learner.get('classIds', []));
     }
+    function hasSchoolHistory(student) {
+      let thread=/databases/$(database)/documents/conversations/$(student);
+      return exists(thread) && get(thread).data.get('registeredHistory',false) == true;
+    }
     function supervisesLearner(student) {
       let learner = learnerProfile(student);
       let teacher = learnerProfile(request.auth.uid);
@@ -57,7 +61,7 @@ service cloud.firestore {
       let otherSchools = learner.get('institutionIds', []);
       // Historical accounts have no school registry. Keep that audience separate
       // from school accounts, whose membership and class lists are server-managed.
-      return (org == '' && otherSchools == [] && teachingOrg == '' && teacher.get('institutionIds', []) == [])
+      return (org == '' && otherSchools == [] && teachingOrg == '' && teacher.get('institutionIds', []) == [] && !hasSchoolHistory(student))
         || (org != '' && teachesInSchool(org, student))
         || (org == '' && teachingOrg != '' && teachingOrg in otherSchools && teachesInSchool(teachingOrg, student));
     }
@@ -602,24 +606,45 @@ service cloud.firestore {
 
     // Konverzácie
     match /conversations/{studentId} {
-      function historical() {
-        return !learnerProfile(studentId).keys().hasAny(['institutionId','institutionIds']);
+      function legacy() {
+        let learner = learnerProfile(studentId);
+        return learner.get('institutionId','') == '' && learner.get('institutionIds',[]) == [] && !hasSchoolHistory(studentId);
       }
-      allow read: if canWorkWithLearner(studentId);
-      allow create, update, delete: if canWorkWithLearner(studentId) && historical();
-      allow update: if isProfessor() && supervisesLearner(studentId)
+      function teacherAudience(record) {
+        let org = record.get('institutionId','');
+        let learner = learnerProfile(studentId);
+        return isProfessor() && supervisesLearner(studentId) && (
+          (org == '' && legacy()) || (org != '' && (learner.get('institutionId','') == org
+            || (learner.get('institutionId','') == '' && org in learner.get('institutionIds',[]))) && teachesInSchool(org,studentId)));
+      }
+      allow get: if isOwner(studentId) || (isProfessor() && supervisesLearner(studentId)
+        && (resource == null || teacherAudience(resource.data)));
+      allow list: if isOwner(studentId) || teacherAudience(resource.data);
+      allow create: if canWorkWithLearner(studentId) && legacy() && request.resource.data.get('institutionId','') == ''
+        && request.resource.data.get('registeredHistory',false)==false;
+      allow update: if canWorkWithLearner(studentId) && legacy() && request.resource.data.get('institutionId','')==''
+        && request.resource.data.get('registeredHistory',false)==false;
+      allow delete: if canWorkWithLearner(studentId) && legacy() && resource.data.get('institutionId','') == '';
+      allow update: if teacherAudience(resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['professorHasUnread'])
         && request.resource.data.professorHasUnread == false;
       match /messages/{message} {
-        allow read: if canWorkWithLearner(studentId);
-        allow create: if isOwner(studentId) && request.resource.data.sender in ['student','ai'];
-        // Teacher messages are delivered by the authorized callable.
-        // Authenticated historical accounts retain their existing editing rights.
-        allow create, update, delete: if isProfessor() && supervisesLearner(studentId) && historical();
-        allow update, delete: if isOwner(studentId) && historical();
+        allow read: if isOwner(studentId) || (legacy() && isProfessor() && supervisesLearner(studentId))
+          || (resource.data.type == 'professor' && teacherAudience(resource.data));
+        // A student's private tutoring and mission history never enters the institutional staff inbox.
+        allow create: if isOwner(studentId) && (
+          (request.resource.data.type in ['mission','ai'] && request.resource.data.sender in ['student','ai','system-error'])
+          || (request.resource.data.type == 'professor' && request.resource.data.sender == 'student'
+            && !('institutionId' in request.resource.data)));
+        allow create: if canWorkWithLearner(studentId) && legacy() && request.resource.data.get('institutionId','') == '';
+        allow update, delete: if canWorkWithLearner(studentId) && legacy() && resource.data.get('institutionId','') == '';
       }
     }
-    
+
+    match /institutions/{org}/consultationSummaries/{studentId} {
+      allow get: if isProfessor() && teachesInSchool(org,studentId) && supervisesLearner(studentId);
+    }
+
     // Timeline (každý profesor vlastní svoje eventy)
     match /timeline_events/{eventId} {
       allow read: if (resource.data.ownerId == request.auth.uid) || isProfessor();

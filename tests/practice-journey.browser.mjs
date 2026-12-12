@@ -31,7 +31,8 @@ test('pedagogical practice resumes the right record, shows the current step, and
             await expect(page.locator('professor-dashboard-view')).toBeVisible();
             await page.goto(origin + '/#pedagogical-practice');
         } else {
-            await page.getByText('Praxe', { exact: true }).first().click();
+            await page.locator('student-today').getByRole('link', {name:'Moje portfolio', exact:true}).click();
+            await page.getByRole('link', {name:'Deník pedagogické praxe', exact:true}).click();
         }
         return page;
     }

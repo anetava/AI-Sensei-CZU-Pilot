@@ -3,7 +3,7 @@ import { renderLessonMarkdown } from '../../utils/lesson-markdown.mjs';
 // Súbor: public/js/student/chat-panel.js
 
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { collection, query, where, orderBy, onSnapshot, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, doc, query, where, orderBy, onSnapshot, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { showToast } from '../../utils/utils.js';
 import { translationService } from '../../utils/translation-service.js';
@@ -418,8 +418,16 @@ export class ChatPanel extends LitElement {
 
         try {
              const messageRef = collection(firebaseInit.db, `conversations/${actor}/messages`);
+             if(type === 'professor'){
+                 const pending=this._pendingQuestion;
+                 const messageId=pending?.actor===actor && pending.lessonId===lessonId && pending.text===text
+                   ? pending.messageId : doc(messageRef).id;
+                 this._pendingQuestion={actor,lessonId,text,messageId};
+                 await getSendMessageFromStudentCallable()({text,lessonId,messageId});
+                 if(this._pendingQuestion?.messageId===messageId)this._pendingQuestion=null;
+                 return;
+             }
              await addDoc(messageRef, messageData);
-             console.log(`Student message saved to DB for type: ${this.type}`);
              // Zobrazenie v UI rieši onSnapshot
 
              if (firebaseInit.auth.currentUser?.uid !== actor) return;
@@ -468,19 +476,12 @@ export class ChatPanel extends LitElement {
                     if (current()) this.chatHistory = this.chatHistory.filter(m => m.sender !== 'ai-typing');
                 }
 
-            } else { // type === 'professor'
-                try {
-                    const notifyProfessorCallable = getSendMessageFromStudentCallable();
-                    await notifyProfessorCallable({ text: text });
-                } catch (callError) {
-                     console.error("Error notifying professor:", callError);
-                     showToast(translationService.t('chat.error_notify_prof'), true);
-                }
             }
         } catch (error) {
             console.error("Error sending message or saving to DB:", error);
             showToast(translationService.t('student_dashboard.chat_error_send'), true);
-            // Zobrazíme chybu v chate
+            if(!current())return;
+            if(type==='professor' && !inputEl.value)inputEl.value=text;
             this.chatHistory = [...this.chatHistory, { text: `${translationService.t('chat.error_send')} "${text}"`, sender: 'system-error' }];
         }
     }

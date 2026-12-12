@@ -16,6 +16,7 @@ import { auth, db } from '../firebase-init.js';
 import { Localized } from '../utils/localization-mixin.js';
 import { translationService } from '../utils/translation-service.js';
 import { photoLabels } from './labels.mjs';
+import {readTeacherPdf} from '../services/teacher-source-file.js';
 import '../components/module-guide.js';
 import { photoJourney, photoPhase } from '../shared/journeys/practice.mjs';
 import { preparePhoto, saveReflection, saveResponse } from './store.js';
@@ -133,7 +134,7 @@ class PhotoWorkshop extends PhotoPanel {
         this.tasks = null;
         this.selected = '';
         this.creating = false;
-        this.initialTitle='';this.sourceName='';this.previewDraft=null;this.trialAnswer=null;this.zone=-1;
+        this.initialTitle='';this.sourceName='';this.sourceFile=null;this.previewDraft=null;this.trialAnswer=null;this.zone=-1;
         this.preparationEnabled = false;
         this.jpeg = '';
         this.busy = false;
@@ -159,7 +160,9 @@ class PhotoWorkshop extends PhotoPanel {
     updated(){
         if(this.intent && this.teacher && this.groupId && auth.currentUser?.uid===this.intent.uid){
             this.initialTitle=String(this.intent.topic||'').trim().slice(0,140);
-            this.sourceName=this.intent.source?.fileName||this.intent.file?.name||'';
+            const intent=this.intent;
+            this.sourceName=intent.source?.fileName||intent.file?.name||'';
+            this.sourceFile=intent.file?()=>intent.file:intent.source?()=>readTeacherPdf(intent.uid,intent.source):null;
             this.creating=true;
             this.dispatchEvent(new CustomEvent('practice-intent-used',{bubbles:true,composed:true}));
         }
@@ -229,7 +232,7 @@ class PhotoWorkshop extends PhotoPanel {
             if (this.scope === scope) {
                 this.selected = ref.id;
                 this.creating = false;
-                this.previewDraft=null;this.initialTitle='';this.sourceName='';
+                this.previewDraft=null;this.initialTitle='';this.sourceName='';this.sourceFile=null;
                 this.jpeg = '';
                 this.message = '';
                 form.reset();
@@ -240,12 +243,24 @@ class PhotoWorkshop extends PhotoPanel {
             if (this.scope === scope) this.busy = false;
         }
     }
+    async downloadSource(){
+        const read=this.sourceFile,uid=auth.currentUser?.uid;
+        if(!read || !uid || this.busy)return;
+        this.busy=true;
+        try{
+            const file=await read();
+            if(!this.isConnected || this.sourceFile!==read || auth.currentUser?.uid!==uid)return;
+            const url=URL.createObjectURL(file),link=document.createElement('a');
+            link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30_000);
+        }catch(error){if(this.isConnected && this.sourceFile===read)this.message=error.message || this.l.failed;}
+        finally{if(this.isConnected && this.sourceFile===read)this.busy=false;}
+    }
     newTask() {
         const l = this.l;
         const proof=this.previewDraft;
         return html`<form class="space-y-3" @submit=${this.publish}>
           <div class="space-y-3" ?hidden=${!!proof}>
-            ${this.sourceName?html`<p><strong>${l.reference}</strong> · ${this.sourceName}</p>`:nothing}
+            ${this.sourceName?html`<p><strong>${l.reference}</strong> · ${this.sourceName} ${this.sourceFile?html`<button type="button" class=${button} ?disabled=${this.busy} @click=${this.downloadSource}>${l.sourceDownload}</button>`:nothing}</p>`:nothing}
             <label
                 >${l.ownPhoto}<input
                     class=${input}
@@ -308,7 +323,7 @@ class PhotoWorkshop extends PhotoPanel {
                 <button type="button" class=${button} ?disabled=${this.busy} @click=${() => {
                     this.imageRequest++;
                     this.creating = false;
-                    this.previewDraft=null;this.initialTitle='';this.sourceName='';
+                    this.previewDraft=null;this.initialTitle='';this.sourceName='';this.sourceFile=null;
                     this.jpeg = '';
                     this.message = '';
                 }}>${this.t('common.cancel')}</button>
@@ -346,7 +361,7 @@ class PhotoWorkshop extends PhotoPanel {
                                       .value=${this.creating ? '' : this.selected}
                                       @change=${(e) => {
                                           this.selected = e.target.value;
-                                          this.initialTitle='';this.sourceName='';this.previewDraft=null;
+                                          this.initialTitle='';this.sourceName='';this.sourceFile=null;this.previewDraft=null;
                                           this.imageRequest++;
                                           this.busy = false;
                                           this.creating = false;

@@ -59,8 +59,8 @@ export class GuideBot extends LitElement {
 
         // Fix positioning on the host element to avoid clipping and stacking issues
         this.style.position = 'fixed';
-        this.style.bottom = '20px';
-        this.style.right = '20px';
+        this.style.bottom = 'var(--guide-bottom, 20px)';
+        this.style.right = 'var(--guide-right, 20px)';
         this.style.zIndex = '9999';
         this.style.pointerEvents = 'none'; // Allow clicks to pass through the empty container
         this.style.display = 'flex';

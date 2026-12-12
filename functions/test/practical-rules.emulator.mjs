@@ -170,3 +170,77 @@ test('original quiz and test callable grade assigned published lessons once per 
     await lesson.update({isPublished:true});
   }
 });
+
+test('school consultation follows the class, protects earlier school history and records a reply atomically', async () => {
+  localPort('FIRESTORE_EMULATOR_HOST');
+  process.env.FIREBASE_CONFIG = JSON.stringify({projectId});
+  process.env.FUNCTIONS_EMULATOR='true';
+  const {default:handlers}=await import('../lib/index.js');
+  const {getFirestore}=await import('firebase-admin/firestore');
+  const {getDoc,getDocs,collection,query,where,updateDoc}=await import('firebase/firestore/lite');
+  const db=getFirestore(), pupil='consult-pupil', room='room-with-same-name';
+  const people={'consult-teacher':['alpha','teacher',room],'consult-abroad':['beta','teacher',room],
+    'consult-other-class':['alpha','teacher','another-room'],[pupil]:['alpha','student',room]};
+  const batch=db.batch();
+  for(const [id,[school,role,group]] of Object.entries(people)){
+    batch.set(db.doc('users/'+id),{institutionId:school});
+    batch.set(db.doc('institutions/'+school+'/members/'+id),{role,classIds:[group]});
+  }
+  batch.set(db.doc('students/'+pupil),{name:'Student A'});
+  await batch.commit();
+  const teacher=client('consult-teacher','professor').db;
+  const student=client(pupil,'student').db;
+  const other=client('consult-abroad','professor').db;
+  const anotherClass=client('consult-other-class','professor').db;
+  const historical=client('consult-historical','professor').db;
+  const thread='conversations/'+pupil, messages=thread+'/messages';
+  const call=(name,uid,role,data)=>handlers[name].run({auth:{uid,token:{role}},data});
+  const received={text:'Jak doplním záznam?',lessonId:'general',messageId:'pupil-first'};
+  await call('sendMessageFromStudent',pupil,'student',received);
+  await call('sendMessageFromStudent',pupil,'student',received);
+  await setDoc(doc(student,messages,'rehearsal'),{sender:'student',type:'mission',text:'Soukromý nácvik'});
+  await setDoc(doc(student,messages,'mission-error'),{sender:'system-error',type:'mission',text:'Připojení přerušeno'});
+  const firstQuestion=await getDoc(doc(teacher,messages,'pupil-first'));
+  assert.equal(firstQuestion.get('institutionId'),'alpha');
+  const staffQuery=query(collection(teacher,messages),where('type','==','professor'),where('institutionId','==','alpha'));
+  assert.equal((await getDocs(staffQuery)).size,1);
+  assert.equal((await getDoc(doc(teacher,thread))).get('professorHasUnread'),true);
+  await updateDoc(doc(teacher,thread),{professorHasUnread:false});
+  await assert.rejects(getDoc(doc(teacher,messages,'rehearsal')),{code:'permission-denied'});
+  for(const [id,viewer] of [['consult-abroad',other],['consult-other-class',anotherClass],['consult-historical',historical]]){
+    for(const path of [thread,messages+'/pupil-first','students/'+pupil]){
+      await assert.rejects(getDoc(doc(viewer,path)),{code:'permission-denied'});
+    }
+    await assert.rejects(call('sendMessageToStudent',id,'professor',{studentId:pupil,text:'Test'}),{code:'permission-denied'});
+    await assert.rejects(call('getAiStudentSummary',id,'professor',{studentId:pupil}),{code:'permission-denied'});
+  }
+  await call('sendMessageToStudent','consult-teacher','professor',{studentId:pupil,text:'Uveďte postup.'});
+  const last=await getDoc(doc(student,thread));
+  const reply=await getDoc(doc(student,messages,last.get('lastMessageId')));
+  assert.equal(last.get('professorHasUnread'),false);
+  assert.equal(reply.get('teacherId'),'consult-teacher');
+  assert.equal(reply.get('institutionId'),'alpha');
+  assert.equal(reply.get('text'),'Uveďte postup.');
+
+  // A transfer preserves the student's work but must separate old staff and new staff history.
+  const transfer=db.batch();
+  transfer.update(db.doc('institutions/alpha/members/'+pupil),{classIds:[]});
+  transfer.set(db.doc('institutions/beta/members/'+pupil),{role:'student',classIds:[room]});
+  transfer.update(db.doc('users/'+pupil),{institutionId:'beta'});
+  await transfer.commit();
+  for(const viewer of [teacher,other])await assert.rejects(getDoc(doc(viewer,messages,'pupil-first')),{code:'permission-denied'});
+  await assert.rejects(call('sendMessageToStudent','consult-teacher','professor',{studentId:pupil,text:'Test'}),{code:'permission-denied'});
+  await call('sendMessageFromStudent',pupil,'student',{text:'Dotaz pro novou školu',messageId:'second',lessonId:'general'});
+  assert.equal((await getDoc(doc(other,messages,'second'))).get('institutionId'),'beta');
+  assert.equal((await getDoc(doc(student,messages,'pupil-first'))).get('text'),received.text);
+  await assert.rejects(getDoc(doc(teacher,thread)),{code:'permission-denied'});
+
+  await db.doc('users/'+pupil).set({role:'student'});
+  await assert.rejects(getDoc(doc(historical,messages,'second')),{code:'permission-denied'});
+  await assert.rejects(call('sendMessageToStudent','consult-historical','professor',{studentId:pupil,text:'Test'}),{code:'permission-denied'});
+  assert.equal((await getDoc(doc(student,messages,'second'))).get('institutionId'),'beta');
+
+  await db.doc('students/consult-legacy-pupil').set({name:'Historický student'});
+  await call('sendMessageToStudent','consult-historical','professor',{studentId:'consult-legacy-pupil',text:'Kontrola staršího účtu'});
+  assert.equal((await getDoc(doc(historical,'conversations/consult-legacy-pupil'))).get('lastMessage'),'Kontrola staršího účtu');
+});

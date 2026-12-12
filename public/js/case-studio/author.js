@@ -67,7 +67,8 @@ export class CaseSetAuthor extends LitElement {
   updated(changed){
     if(changed.has('sourceIntent')&&this.sourceIntent){
       this._sourceTitle=this.sourceIntent.name||'';
-      if(this.sourceIntent.file)this._file(this.sourceIntent.file);
+      const source=this.sourceIntent.file || this.sourceIntent.readFile;
+      if(source)this._file(source);
     }
   }
   _emit(name,set=this.set,key=this.key) {
@@ -172,6 +173,8 @@ export class CaseSetAuthor extends LitElement {
     const scope=++this._scope;
     this._reading=true;this._consent=false;this._issues=[];
     try {
+      if(typeof file==='function')file=await file();
+      if(!this.isConnected || scope!==this._scope)return;
       const value=await readCaseSource(file);
       if(!this.isConnected || scope!==this._scope)return;
       if(!value.trim())throw Error('Podklad neobsahuje strojově čitelný text. Vložte vybranou pasáž ručně.');

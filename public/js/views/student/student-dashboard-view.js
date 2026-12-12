@@ -140,7 +140,7 @@ class StudentDashboard extends Localized(LitElement) {
         return html`
             <div class="h-full overflow-hidden bg-slate-50 flex relative">
                 <!-- Desktop Sidebar (Hidden on Mobile) -->
-                <nav class="hidden md:flex flex-col fixed inset-y-0 left-0 w-64 bg-white border-r border-slate-200 z-50">
+                <nav class="student-rail hidden md:flex flex-col w-64 bg-white border-r border-slate-200">
                     <div class="flex flex-col h-full">
                         <div class="p-6 border-b border-slate-200">
                             <h1 class="text-xl font-bold text-slate-900 flex items-center gap-2">
@@ -196,7 +196,7 @@ class StudentDashboard extends Localized(LitElement) {
                     </div>
                 </nav>
 
-                <main class="flex-1 md:ml-64 h-full overflow-y-auto pb-24 md:pb-0">
+                <main class="flex-1 h-full overflow-y-auto pb-24 md:pb-0">
                     <div data-student-workspace=${this.currentView} class=${['cases','portfolio'].includes(this.currentView) ? 'p-4 md:p-6 w-full' : 'p-6 md:p-8 max-w-7xl mx-auto'}>
                         <div class="md:hidden mb-4 flex flex-wrap items-center justify-between gap-2 font-bold text-indigo-900"><span>${this.t('common.app_name') || 'ANTE Studio'}</span>
                             <a class="rounded-lg px-3 py-2 text-indigo-700" href="#student/alerts" aria-current=${this.currentView === 'alerts' ? 'page' : nothing}>${studentAlertLabels(translationService.currentLanguage).title}</a>

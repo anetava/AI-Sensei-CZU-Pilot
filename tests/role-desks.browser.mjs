@@ -30,20 +30,30 @@ test('role workspaces turn personal submissions, school decisions and approved o
         for(const [size,width,height] of [['desktop',1440,940],['tablet',820,1024],['mobile',390,844]]){
             await page.setViewportSize({width,height});await expect(content).toBeVisible();
             assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),label+' '+size+' horizontal overflow');
+            if(label==='student' && size==='mobile'){
+                const guide=await page.locator('guide-bot>button').boundingBox(),portfolio=await page.getByRole('button',{name:'Portfolio',exact:true}).boundingBox();
+                assert.ok(guide && portfolio && guide.y+guide.height < portfolio.y,'The guide must leave mobile navigation clear');
+            }
             if(saveTo)await page.screenshot({path:join(saveTo,label+'-'+size+'.png'),animations:'disabled'});
         }
         await page.setViewportSize({width:1440,height:940});
+        const account=page.locator('professor-header .cabinet-account');
+        const throughAccount=await account.count()>0;
+        if(throughAccount)await account.locator('summary').click();
         const dark=page.getByRole('button',{name:'Tmavý režim',exact:true}).first();
         if(await dark.count()){
             await dark.click();
+            if(throughAccount)await account.locator('summary').click();
             await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
             await expect(content).toBeVisible();
             if(saveTo)await page.screenshot({path:join(saveTo,label+'-dark.png'),animations:'disabled'});
+            if(throughAccount)await account.locator('summary').click();
             const light=page.getByRole('button',{name:'Světlý režim',exact:true}).first();
             if(await light.count())await light.click();
             else await dark.click();
             await expect(page.locator('html')).toHaveAttribute('data-theme','light');
         }
+        if(throughAccount)await account.locator('summary').click();
     }
     const learner=await enter('student','student/dashboard');
     const today=learner.locator('student-today');
@@ -103,10 +113,32 @@ test('role workspaces turn personal submissions, school decisions and approved o
     await layouts(candidate,'kariera',career.getByRole('heading',{name:'Příležitosti'}));
     await expect(career.getByRole('button',{name:'Spolupráce se školami'})).toHaveCount(0);
 
+    await candidate.evaluate(()=>{
+        const key='ante-original-preview-documents-v1', records=JSON.parse(localStorage.getItem(key));
+        records['lessons/porovnani-porci']={title:'Porovnání hmotnosti porcí',ownerId:'preview-ucitel',isPublished:true,assignedToGroups:['ukazkova-trida']};
+        for(const [index,lessonId,points] of [[0,'porovnani-porci',2],[1,'porovnani-porci',4],[2,'porovnani-porci',8],[3,'overeni-zdroje',3]]){
+            records['test_submissions/cvicny-vysledek-'+index]={studentId:'preview-student',classId:'ukazkova-trida',lessonId,score:points,scoreUnit:'points',totalQuestions:10};
+        }
+        localStorage.setItem(key,JSON.stringify(records));
+    });
     const teacher=await enter('professor','analytics'), insights=teacher.locator('professor-analytics-view');
     await insights.getByRole('button',{name:'Vytvořit zprávu'}).click();
     await expect(insights.locator('#knowledgeChart')).toBeVisible();
     await expect(insights.getByLabel('Detail lekce')).toBeVisible();
+    const topic=insights.getByLabel('Detail lekce');
+    await expect(topic).toHaveValue('0');
+    await topic.selectOption('1');
+    await expect(insights.locator('.guidance')).toContainText('50 %');
+    const point=await insights.evaluate(el=>{
+        const chart=el._knowledgeChart,bar=chart.getDatasetMeta(0).data[0];
+        return {x:(bar.base+bar.x)/2,y:bar.y};
+    });
+    await insights.locator('#knowledgeChart').click({position:point});
+    await expect(topic).toHaveValue('0');
+    await expect(insights.locator('.guidance')).toContainText('66,7 %');
+    await teacher.reload();
+    await expect(insights.getByLabel('Detail lekce')).toHaveValue('0');
+    await expect(insights.locator('.guidance')).toContainText('66,7 %');
     await layouts(teacher,'analyza',insights.getByRole('heading',{name:'Přehled výuky'}));
     await insights.getByRole('link',{name:'Otevřít vybranou třídu'}).click();
     await expect(teacher).toHaveURL(/#class-detail\/ukazkova-trida$/);

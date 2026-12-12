@@ -29,13 +29,19 @@ const labels = {
   }
 };
 const pageUrl = new URL(location.href);
-let requestedRole = pageUrl.searchParams.get('previewRole');
-if (requestedRole !== null) {
-  pageUrl.searchParams.delete('previewRole');
-  history.replaceState(history.state, '', pageUrl);
-  if (!Object.hasOwn(accounts, requestedRole)) requestedRole = null;
-  else if (auth.currentUser && auth.currentUser.uid !== accounts[requestedRole].uid) sessionStorage.removeItem('ante-original-preview-account-v1');
-  else if (auth.currentUser) requestedRole=null;
+const linkedRole = pageUrl.searchParams.get('previewRole');
+let requestedRole = Object.hasOwn(accounts, linkedRole) ? linkedRole : null;
+function clearRoleLink() {
+  const url = new URL(location.href);
+  if (url.searchParams.get('previewRole') !== linkedRole || linkedRole === null) return;
+  url.searchParams.delete('previewRole');
+  history.replaceState(history.state, '', url);
+}
+if (!requestedRole || auth.currentUser?.uid === accounts[requestedRole].uid) {
+  requestedRole = null;
+  clearRoleLink();
+} else if (auth.currentUser) {
+  sessionStorage.removeItem('ante-original-preview-account-v1');
 }
 function updateBar() {
   const language = labels[translationService.currentLanguage] || labels.cs;
@@ -92,7 +98,8 @@ watchLogin.observe(document.getElementById('app-container'), {
   subtree: true,
 });
 translationService.subscribe(updateBar);
-onAuthStateChanged(auth, () => {
+onAuthStateChanged(auth, user => {
+  if (user && user.uid === accounts[linkedRole]?.uid) clearRoleLink();
   observeLogin();
   updateBar();
 });

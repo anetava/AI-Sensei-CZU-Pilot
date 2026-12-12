@@ -391,7 +391,7 @@ export class ProjectEditor extends Localized(LitElement) {
                 <div class="pr-heading">
                     <div class="pr-kicker"><button class="pr-link" @click=${this._handleBack}>${this.word('Moje knihovna','My library')}</button>
                         ${project?html`<span class="pr-tag ${this.isPublished?'is-live':''}">${this.isPublished?this.word('Zveřejněno','Published'):this.word('Koncept projektu','Project draft')}</span>`:nothing}</div>
-                    ${project?html`<h1 class="pr-sr">${this._topic||this.t('project_editor.title')}</h1>
+                    ${project?html`<h1 class="pr-sr" ?hidden=${this._preview}>${this._topic||this.t('project_editor.title')}</h1>
                         <textarea class="pr-title" data-project-title aria-label=${this.labels.topic} maxlength="200" rows="1" .value=${this._topic} placeholder=${this.labels.topic} @input=${e=>this._topic=e.target.value.replace(/[\r\n]+/g,' ')} @keydown=${e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}}}></textarea>
                         <p class="pr-muted">${project.outcome||this._learningDesign?.goal||this.word('Projektová výuka','Project-based learning')}</p>`
                     :html`<h1>${this.t('project_editor.title')}</h1><p class="pr-lede">${this.word('Začněte vlastní zakázkou nebo otevřete zpracovaný projekt a přizpůsobte ho třídě.','Start with your own brief or adapt a worked project for your class.')}</p>`}

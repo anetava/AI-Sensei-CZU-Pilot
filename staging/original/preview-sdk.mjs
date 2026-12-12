@@ -56,14 +56,14 @@ function fixtures() {
   const msg =
     'Porovnal jsem dva zdroje. Podle čeho mám rozhodnout, který je pro toto tvrzení vhodnější?';
   records['conversations/' + student.uid] = {
-    studentId: student.uid,
+    institutionId:schoolId, lastMessageId:'prvni', studentId:student.uid,
     studentName: student.displayName,
     lastMessage: msg,
     lastMessageTimestamp: now,
     professorHasUnread: true,
   };
   records['conversations/' + student.uid + '/messages/prvni'] = {
-    text: msg,
+    institutionId:schoolId, text:msg,
     sender: 'student', type: 'professor', lessonId: 'general',
     timestamp: now,
   };
@@ -351,7 +351,10 @@ export async function getDoc(ref) {
 export async function getDocs(ref) {
   return snapshot(ref);
 }
-export function onSnapshot(ref, next, error) {
+export function onSnapshot(ref, optionsOrNext, nextOrError, onError) {
+  const withOptions=typeof optionsOrNext!=='function';
+  const next=withOptions ? nextOrError : optionsOrNext;
+  const error=withOptions ? onError : nextOrError;
   let previous = new Map(),
     active = true;
   const emit = () => {
@@ -699,29 +702,33 @@ export function httpsCallable(_functions, name) {
     if (name === 'submitQuizResults' || name === 'submitTestResults') return savePreviewAssessment(name === 'submitQuizResults' ? 'quiz' : 'test', data);
     if (name === 'joinClass' || name === 'leaveClass') return updateClassMembership(name, data);
     if (
-      (name === 'sendMessageToStudent' &&
-        role === 'professor' &&
-        data.studentId === accounts.student.uid) ||
+      (name === 'sendMessageToStudent' && role === 'professor') ||
       (name === 'sendMessageFromStudent' && role === 'student')
     ) {
-      const conversation = doc(db, 'conversations', accounts.student.uid);
+      const actor=auth.currentUser.uid, student=role==='student' ? actor : data.studentId;
+      const records=loadDocuments(), members='institutions/'+schoolId+'/members/';
+      const learner=records[members+student],teacher=records[members+actor];
+      if(learner?.role!=='student' || (role==='professor' && !(teacher?.role==='teacher' && teacher.classIds.some(id=>learner.classIds.includes(id)))))throw Error('Do této konzultace nemáte přístup.');
+      const conversation=doc(db,'conversations',student);
       const text = String(data.text || '').trim();
       if (!text || text.length > 10000)
         throw new Error('Zadejte kratší zprávu.');
-      const time = Timestamp.now(),
-        batch = writeBatch();
-      // A student's chat panel already stored their message. The callable updates the inbox.
-      if (name === 'sendMessageToStudent') {
-        batch.set(doc(collection(conversation, 'messages')), {
-          sender: 'professor', type: 'professor', lessonId: 'general', text, timestamp: time,
+      const time=Timestamp.now(), message=doc(collection(conversation,'messages'),data.messageId || crypto.randomUUID());
+      await runTransaction(db,async tx=>{
+        const prior=await tx.get(message);
+        if(prior.exists()) {
+          if(prior.get('text')===text && prior.get('sender')===role)return;
+          throw Error('Tato zpráva již má jiné znění.');
+        }
+        const writesMessage=role==='professor' || Boolean(data.messageId);
+        if(writesMessage)tx.set(message,{
+          institutionId:schoolId,sender:role,type:'professor',lessonId:data.lessonId || 'general',text,timestamp:time
         });
-      }
-      batch.update(conversation, {
-        lastMessage: text,
-        lastMessageTimestamp: time,
-        professorHasUnread: role === 'student',
+        tx.set(conversation,{
+          institutionId:schoolId,studentId:student,studentName:learner.displayName,
+          lastMessage:text,lastMessageId:writesMessage ? message.id : '',lastMessageTimestamp:time,professorHasUnread:role==='student'
+        },{merge:true});
       });
-      await batch.commit();
       return { data: { success: true } };
     }
     return unavailable();

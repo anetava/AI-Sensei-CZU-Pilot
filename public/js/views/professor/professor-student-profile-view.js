@@ -1,10 +1,11 @@
+import {consultationSchool,watchTeacherConsultation} from '../../services/teacher-consultation.js';
 import '../../components/module-guide.js';
 import {supportJourneys} from '../../shared/journeys/support.mjs';
 import {scorePercent} from '../../services/score-units.mjs';
 // public/js/views/professor/professor-student-profile-view.js
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import {renderLessonMarkdown} from '../../utils/lesson-markdown.mjs';
-import { getDoc, doc, collection, query, where, getDocs, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getDoc, doc, collection, query, where, getDocs, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import * as firebaseInit from '../../firebase-init.js';
@@ -87,7 +88,14 @@ export class ProfessorStudentProfileView extends LitElement {
                 this._studentData = {error: 'Studijní profil již není dostupný.'};
                 return;
             }
-            this._studentData = {...studentDoc.data(), id: studentDoc.id};
+            const school=await consultationSchool(firebaseInit.db,teacher,id);
+            let summary=studentDoc.get('aiSummary');
+            if(school){
+                const record=await getDoc(doc(firebaseInit.db,'institutions',school,'consultationSummaries',id));
+                summary=record.exists() ? record.data() : null;
+            }
+            if(!current())return;
+            this._studentData={...studentDoc.data(),id:studentDoc.id,aiSummary:summary};
             await this._loadSubmissions(id, current);
             if (current() && ['chat','activity','grades'].includes(this.initialTab)) this._switchTab(this.initialTab);
         } catch (error) {
@@ -152,21 +160,17 @@ export class ProfessorStudentProfileView extends LitElement {
     _subscribeToChat() {
         if (this._chatUnsubscribe) return; // Already subscribed
 
-        const q = query(
-            collection(firebaseInit.db, 'conversations', this.studentId, 'messages'),
-            orderBy('timestamp')
-        );
-
-        this._chatUnsubscribe = onSnapshot(q, (snapshot) => {
-            this._chatMessages = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
-                .filter(row => row.type !== 'ai' && row.sender !== 'ai');
+        const id=this.studentId, teacher=firebaseInit.auth.currentUser?.uid;
+        const current=()=>this.isConnected && this._activeTab==='chat' && this.studentId===id && firebaseInit.auth.currentUser?.uid===teacher;
+        this._chatUnsubscribe=watchTeacherConsultation(firebaseInit.db,teacher,id,current,rows=>{
+            this._chatMessages=rows;
             this.requestUpdate();
             // Scroll to bottom after update
             setTimeout(() => {
                 const container = this.querySelector('#chat-messages-container');
                 if (container) container.scrollTop = container.scrollHeight;
             }, 0);
-        });
+        }, ()=>showToast("Konzultaci se nepodařilo načíst.",true));
     }
 
     _unsubscribeFromChat() {

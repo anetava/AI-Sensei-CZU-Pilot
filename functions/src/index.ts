@@ -22,7 +22,7 @@ import { generateClassReport } from "./analytics";
 import { exportAnonymizedData } from "./export-engine";
 import { readVisibleLesson, teacherLesson, publishedFor, resolveClassCrisis } from "./lesson-access";
 import { storageBucketName } from "./storage-project";
-import { supervision, writeTeacherReply } from "./learner-supervision";
+import { supervision, writeStudentQuestion, writeTeacherReply } from "./learner-supervision";
 import {
     documentId, canReadLegacyLibrary, isPracticalPhoto,
     requireCaller, requireCourseFile, requireLegacyAdmin, requireProfessor
@@ -1474,41 +1474,11 @@ exports.generatePortfolioFeedback = onCall({
 });
 
 exports.sendMessageFromStudent = onCall({ region: DEPLOY_REGION }, async (request: CallableRequest) => {
-    if (!request.auth) {
-        throw new HttpsError("unauthenticated", "Musíte být přihlášen.");
-    }
-    const { text } = request.data;
-    const studentId = request.auth.uid;
-
-    if (!text) {
-        throw new HttpsError("invalid-argument", "Zpráva nemůže být prázdná.");
-    }
-
-    try {
-        const studentDoc = await db.collection("students").doc(documentId(studentId)).get();
-        if (!studentDoc.exists) {
-            throw new HttpsError("not-found", "Profil studenta nebyl nalezen.");
-        }
-        const studentName = studentDoc.data()?.name || "Neznámý student";
-        const conversationRef = db.collection("conversations").doc(studentId);
-        
-        // Táto funkcia je volaná z `student.js` ako `type: 'professor'`
-        // `student.js` už správu ukladá do DB. Táto funkcia len aktualizuje "prehľad" pre profesora.
-        
-        await conversationRef.set({
-            studentId: studentId,
-            studentName: studentName,
-            lastMessage: text,
-            lastMessageTimestamp: FieldValue.serverTimestamp(),
-            professorHasUnread: true,
-        }, { merge: true });
-
-        // Duplicitný kód odstránený - `student.js` to už robí
-        return { success: true };
-    } catch (error) {
-        logger.error("Error in sendMessageFromStudent:", error);
-        throw new HttpsError("internal", "Nepodařilo se odeslat zprávu.");
-    }
+    const student = requireCaller(request.auth);
+    if (student.token.role !== 'student') throw new HttpsError('permission-denied', 'Tato konzultace je určena studentům.');
+    const {text, lessonId, messageId} = request.data || {};
+    await writeStudentQuestion(db,student.uid,text,lessonId,messageId);
+    return {success:true};
 });
 
 exports.sendMessageToStudent = onCall({ region: DEPLOY_REGION, secrets: ["TELEGRAM_BOT_TOKEN"] }, async (request: CallableRequest) => {
@@ -1618,6 +1588,17 @@ exports.getAiStudentSummary = onCall({
         }
         const studentName = studentDoc.data()?.name || "Neznámý";
 
+        let classroomIds: Set<string> | undefined;
+        if (audience) {
+            const [member, rooms]=await Promise.all([
+                db.doc('institutions/'+audience+'/members/'+teacher.uid).get(),
+                db.collection('groups').where('ownerId','==',teacher.uid).get()
+            ]);
+            const assigned=member.get('classIds') || [];
+            classroomIds=new Set(rooms.docs.map(room=>room.id).filter(id=>assigned.includes(id)));
+        }
+        const visibleGrade=(doc:QueryDocumentSnapshot) => !classroomIds || classroomIds.has(doc.get('classId'));
+
         // 2. Získať výsledky kvízov
         const quizSnapshot = await db.collection("quiz_submissions")
             .where("studentId", "==", studentId)
@@ -1625,7 +1606,7 @@ exports.getAiStudentSummary = onCall({
             .limit(10)
             .get();
         
-        const quizResults = quizSnapshot.docs.map((doc: QueryDocumentSnapshot) => {
+        const quizResults = quizSnapshot.docs.filter(visibleGrade).map((doc: QueryDocumentSnapshot) => {
             const data = doc.data();
             return `Kvíz '${data.quizTitle || "bez názvu"}': ${(data.score * 100).toFixed(0)}%`;
         });
@@ -1637,14 +1618,14 @@ exports.getAiStudentSummary = onCall({
             .limit(10)
             .get();
             
-        const testResults = testSnapshot.docs.map((doc: QueryDocumentSnapshot) => {
+        const testResults = testSnapshot.docs.filter(visibleGrade).map((doc: QueryDocumentSnapshot) => {
             const data = doc.data();
             return `Test '${data.testTitle || "bez názvu"}': ${(data.score * 100).toFixed(0)}%`;
         });
 
         // 4. Získať konverzácie (len otázky od študenta)
         const messages = db.collection(`conversations/${studentId}/messages`).where("sender", "==", "student");
-        const visibleMessages = audience === 'school' ? messages.where("type", "==", "professor") : messages;
+        const visibleMessages = audience ? messages.where("type", "==", "professor").where("institutionId", "==", audience) : messages;
         const messagesSnapshot = await visibleMessages.limit(15).get();
 
         const studentQuestions = messagesSnapshot.docs.map((doc: QueryDocumentSnapshot) => doc.data().text);
@@ -1678,21 +1659,16 @@ ${promptContext}
 
         // ===== NOVÝ KROK: Uloženie analýzy do profilu študenta =====
         await db.runTransaction(async tx => {
-            await supervision(db, tx, teacher.uid, studentId);
-            tx.update(db.collection("students").doc(studentId), {
-                aiSummary: {text: summary, generatedAt: FieldValue.serverTimestamp()}
-            });
+            if (await supervision(db, tx, teacher.uid, studentId) !== audience) throw new HttpsError('permission-denied','Přiřazení studenta se změnilo.');
+            const record={text:summary,generatedAt:FieldValue.serverTimestamp()};
+            if(audience) tx.set(db.doc('institutions/'+audience+'/consultationSummaries/'+studentId),record);
+            else tx.update(db.collection('students').doc(studentId), {aiSummary:record});
         });
         return { summary: summary }; // Vrátime vygenerovaný text
 
     } catch (error) {
         logger.error("Error in getAiStudentSummary:", error);
-        if (error instanceof Error) {
-            throw new HttpsError("internal", `Nepodařilo se vygenerovat AI analýzu: ${error.message}`);
-        }
-        if (error instanceof HttpsError) {
-            throw error;
-        }
+        if (error instanceof HttpsError) throw error;
         throw new HttpsError("internal", "Nepodařilo se vygenerovat AI analýzu.");
     }
 });
@@ -1770,23 +1746,8 @@ exports.telegramBotWebhook = onRequest({
                 return;
             }
 
-            const studentName = studentData.name || "Neznámý student";
-            const conversationRef = db.collection("conversations").doc(studentId);
-            await conversationRef.set({
-                studentId: studentId,
-                studentName: studentName,
-                lastMessage: messageForProfessor,
-                lastMessageTimestamp: FieldValue.serverTimestamp(),
-                professorHasUnread: true,
-            }, { merge: true });
-
-            await conversationRef.collection("messages").add({
-                sender: "student",
-                text: messageForProfessor,
-                type: "professor",
-                lessonId: "general",
-                timestamp: FieldValue.serverTimestamp(),
-            });
+            const messageId=db.collection('conversations').doc(studentId).collection('messages').doc().id;
+            await writeStudentQuestion(db,studentId,messageForProfessor,'general',messageId);
 
             await sendTelegramMessage(chatId, "Vaše zpráva byla odeslána profesorovi.");
             res.status(200).send("OK");
