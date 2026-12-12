@@ -11,6 +11,7 @@ import './growth-rehearsal.js';
 import './growth-spatial.js';
 import './growth-coach.js';
 import './growth-school.js';
+import './university-frameworks.js';
 
 const tabs={today:'Dnes',start:'Adaptační plán',skills:'Kompetence',goals:'Rozvojové cíle',training:'Nácvik a pozorování',
     portfolio:'Moje portfolio',mentor:'Mentoring',coach:'Profesní kouč',community:'Sborovna',placements:'Odborné stáže',priorities:'Moje pracovní priority',alerts:'Upozornění'};
@@ -170,7 +171,9 @@ class TeacherGrowth extends LitElement {
         <h3>${r.version?'Úprava dokladu':'Přijetí dokladu'}</h3>${field('Název dokladu','title',title,true,'text')}
         ${choose('Původ výkonu','performance',Object.entries(performances).filter(([id])=>!f.sourceId || !['simulated','observed'].includes(f.performance) || id===f.performance),f.performance||'real')}
         ${choose('Druh dokladu','category',Object.entries(categories),f.category||'evidence')}
-        <label>Kompetence doložená tímto záznamem<select name="competency"><option value="">Bez přiřazení</option>${competencyGroups.map(group=>html`<optgroup label=${group.title}>${options(group.items.map(s=>[s.id,s.title]),f.competency)}</optgroup>`)}</select></label>
+        ${f.academicCriterionId?html`<p><strong>${f.academicFrameworkTitle} · verze ${f.academicFrameworkVersion}</strong><br>${f.academicCriterionTitle}</p>
+        <p>${f.academicCriterionText}</p><p>Vhodný doklad · ${f.academicEvidenceDescription}</p>`:
+        html`<label>Kompetence doložená tímto záznamem<select name="competency"><option value="">Bez přiřazení</option>${competencyGroups.map(group=>html`<optgroup label=${group.title}>${options(group.items.map(s=>[s.id,s.title]),f.competency)}</optgroup>`)}</select></label>`}
         ${field('Konkrétní důkaz nebo popis podkladu','evidence',f.evidence || f.summary || '',true)}
         ${field('Reflexe výsledku','reflection',f.reflection||'')}${field('Další krok','nextStep',f.nextStep||'')}
         <button class="growth-primary" ?disabled=${this.busy}>${r.version?'Uložit úpravu dokladu':'Přijmout do mého portfolia'}</button></form></section>`;
@@ -221,7 +224,13 @@ class TeacherGrowth extends LitElement {
         switch(this.page){
             case 'today':return html`${this.today()}${this.support()}`;
             case 'goals':return this.goals();
-            case 'skills':case 'start':return html`<growth-plan .uid=${this.uid} .view=${this.page} .records=${this.rows} .pairs=${this.pairs} .people=${this.pairs.map(p=>({id:p.mentorId,displayName:p.mentorName}))} .busy=${this.busy}></growth-plan>`;
+            case 'skills':case 'start':{
+                const plan=html`<growth-plan .uid=${this.uid} .view=${this.page} .records=${this.rows} .pairs=${this.pairs} .people=${this.pairs.map(p=>({id:p.mentorId,displayName:p.mentorName}))} .busy=${this.busy}></growth-plan>`;
+                if(this.page==='start')return plan;
+                const academic=this.record('profile','career').fields.route==='academic';
+                return html`<university-frameworks .school=${this.school} .uid=${this.uid} @growth-academic-evidence=${e=>this.draftEvidence(e.detail)}></university-frameworks>
+                    ${academic?html`<details class="growth-section"><summary>Další rámce pro výuku</summary>${plan}</details>`:plan}`;
+            }
             case 'training':return this.training();
             case 'portfolio':return this.portfolio();
             case 'priorities':return this.priorities();

@@ -1,3 +1,4 @@
+import '../../case-studio/studio.js';
 import './teacher-growth.js';
 import './growth-toolkit.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
@@ -316,6 +317,9 @@ export class ProfessorApp extends Localized(LitElement) {
                 return html`<practice-view></practice-view>`;
             case 'pedagogical-practice':
                 return html`<pedagogical-practice-view .activeTab=${this._currentData?.activeTab || 'observations'}></pedagogical-practice-view>`;
+            case 'case-studio':
+            case 'university':
+                return html`<case-studio-view role="teacher" .university=${this._currentView === 'university'}></case-studio-view>`;
             case 'agent-studio':
                 return html`<agent-studio-view .lessons=${this._lessonsData} @studio-lesson-created=${() => this._fetchLessons()}></agent-studio-view><growth-toolkit></growth-toolkit>`;
             case 'decision-lab':

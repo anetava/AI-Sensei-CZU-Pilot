@@ -2969,3 +2969,5 @@ export { studioAgent } from './studio-agent';
 
 export { schoolSupportSummary, professionalCoach } from './professional-growth';
 export { schoolLearningSummary } from './school-learning';
+
+export {caseStudio,careerPilot,caseDesigner,universityFramework} from './studio-gateway';

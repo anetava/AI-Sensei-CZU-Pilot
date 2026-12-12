@@ -692,6 +692,18 @@ service cloud.firestore {
       }
       function pairPath(id) { return /databases/$(database)/documents/institutions/$(schoolId)/mentorAssignments/$(id); }
 
+      // Only the approval transaction writes these documents. It preserves the
+      // previous release while leadership is preparing another draft.
+      match /academicFrameworkDrafts/{frameworkId} {
+        allow read: if leader();
+      }
+      match /academicFrameworks/{frameworkId} {
+        allow read: if staff();
+        match /revisions/{version} {
+          allow read: if staff();
+        }
+      }
+
       match /mentorAssignments/{teacherId} {
         function validPair() {
           let p = request.resource.data;

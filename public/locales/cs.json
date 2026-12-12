@@ -17,6 +17,9 @@
     "offline": "V testovací verzi je cloudová AI vypnutá. Koncept můžete vytvořit ručně."
   },
   "studio": {
+    "cases": "Kazuistiky a audit AI",
+    "university": "Vysokoškolská výuka",
+    "studentCases": "Kazuistiky a portfolio",
     "title": "Učitelský kabinet",
     "teaching": "Příprava a výuka",
     "plan": "Připravit lekci",

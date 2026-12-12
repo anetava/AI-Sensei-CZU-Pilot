@@ -87,6 +87,8 @@ export class ProfessorNavigation extends Localized(LitElement) {
                     </div>
 
                     <!-- ${!isProduction ? this._renderNavItem('architect', 'M3 19l9-15 9 15z', this.t('nav.architect')) : ''} -->
+                    ${this._renderNavItem('case-studio', 'M4 5h14v14H4z M8 9h6m-6 4h6 M8 21h13V8', this.t('studio.cases'))}
+                    ${this._renderNavItem('university', 'M2 9l10-6 10 6-10 5z M6 13v5l6 3 6-3v-5', this.t('studio.university'))}
                     ${this._renderNavItem('agent-studio', 'M4 8h8m4 0h4M4 16h3m4 0h9 M12 5v6m-5 2v6', this.t('studio.agents'))}
                     ${this._renderNavItem('project-editor', 'M3 4h7v6H3z M14 14h7v6h-7z M6 10v7h8', this.t('studio.projects'))}
                     ${this._renderNavItem('live-classroom', 'M4 5h16v13H4z M8 21h8m-4-3v3 M10 9l5 3-5 3z', this.t('studio.live'))}

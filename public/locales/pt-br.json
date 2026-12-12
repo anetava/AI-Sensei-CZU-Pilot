@@ -17,6 +17,9 @@
     "offline": "A IA na nuvem está desativada nesta demonstração. Você pode criar um rascunho manualmente."
   },
   "studio": {
+    "cases": "Estudos de caso e auditoria de IA",
+    "university": "Ensino superior",
+    "studentCases": "Estudos de caso e portfólio",
     "title": "Espaço do professor",
     "teaching": "Planejar e ensinar",
     "plan": "Preparar uma aula",

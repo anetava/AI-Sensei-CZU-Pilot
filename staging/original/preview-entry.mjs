@@ -48,7 +48,12 @@ function updateBar() {
   secondRole.hidden = !user;
   institution.hidden = user?.role !== 'professor';
   institution.textContent = language.institution;
-  if (user) {
+  if (user && ([accounts.candidate.uid,accounts.employer.uid].includes(user.uid)||pageUrl.searchParams.get('careerDesk')==='1')){
+    const candidate=user.uid!==accounts.employer.uid;
+    secondRole.href=candidate?'/?previewRole=employer&careerDesk=1#talent':'/?previewRole=candidate&careerDesk=1#career';
+    const words={cs:['Otevřít firmu ve druhé kartě','Otevřít zájemce ve druhé kartě'],en:['Open employer in another tab','Open candidate in another tab'],'pt-br':['Abrir empresa em outra aba','Abrir candidato em outra aba']};
+    secondRole.textContent=(words[translationService.currentLanguage]||words.cs)[candidate?0:1];
+  } else if (user) {
     const target = user.role === 'professor' ? 'student' : 'professor';
     secondRole.href = '/?previewRole=' + target;
     secondRole.textContent = target === 'student' ? language.openStudent : language.openTeacher;
@@ -124,7 +129,8 @@ schoolRoles.addEventListener('change',()=>{
   url.searchParams.set('previewRole',key);
   url.searchParams.set('institution','horizont');
   if(desk)url.searchParams.set('schoolDesk',desk);
-  url.hash=desk || (key==='mentor'?'adaptio/mentor':accounts[key].role==='professor'?'adaptio':'student/practice');
+  if(accounts[key].careerDesk)url.searchParams.set('careerDesk','1');
+  url.hash=accounts[key].careerDesk?(key==='employer'?'talent':'career'):desk || (key==='mentor'?'adaptio/mentor':accounts[key].role==='professor'?'adaptio':'student/practice');
   schoolRoles.value='';
   window.open(url.href,'_blank','noopener,noreferrer');
 });

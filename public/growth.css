@@ -41,8 +41,8 @@ professor-app main:has(.growth-workspace) > div { max-width: none; }
   line-height: 1.18;
   text-wrap: balance;
 }
-.growth-workspace h1, .growth-workspace .growth-title { font-size: clamp(2.1rem, 4vw, 3.75rem); letter-spacing: -.055em; }
-.growth-workspace h2, .growth-print h2 { font-size: clamp(1.42rem, 2.2vw, 2.05rem); letter-spacing: -.038em; }
+.growth-workspace h1, .growth-workspace .growth-title { font-size: clamp(2.1rem, 4vw, 3.75rem); letter-spacing: -.031em; }
+.growth-workspace h2, .growth-print h2 { font-size: clamp(1.42rem, 2.2vw, 2.05rem); letter-spacing: -.024em; }
 .growth-workspace h3, .growth-print h3 { font-size: 1.12rem; letter-spacing: -.018em; }
 .growth-header {
   padding: clamp(1.3rem, 3vw, 3rem);
@@ -320,3 +320,11 @@ html[data-theme="dark"] :is(.aw-shell, .ante-access) :focus-visible { outline-co
 @page teacher-portfolio { margin: 17mm; }
 
 .ante-theme-control{color:inherit;background:transparent;border:1px solid currentColor;border-radius:.6rem;font:inherit;font-size:.85rem;padding:.38rem .68rem;cursor:pointer}.ante-theme-control:focus-visible{outline:3px solid #9163fb;outline-offset:3px}html[data-theme=dark] .ante-theme-control{color:#e5dcff}.growth-workspace growth-coach,.growth-workspace growth-rehearsal,.growth-workspace growth-plan,.growth-workspace growth-school,growth-leadership{display:block;min-width:0}school-professional-portal{display:block;min-height:100vh;padding:clamp(.65rem,3vw,2.4rem)}
+
+.case-workspace[data-working] { gap: clamp(.85rem, 1.4vw, 1.35rem); }
+.case-workspace[data-working] .growth-header { padding: clamp(1.05rem, 2vw, 1.8rem); }
+.case-workspace[data-working] .growth-title { font-size: clamp(1.65rem, 2.5vw, 2.35rem); }
+.case-workspace[data-working] .growth-status { padding: .5rem .85rem; }
+.case-workspace .growth-status:empty { display: none; }
+.case-workspace .case-destination { padding: clamp(.85rem, 1.5vw, 1.25rem); }
+.case-workspace .case-destination > label { max-inline-size: 46rem; }

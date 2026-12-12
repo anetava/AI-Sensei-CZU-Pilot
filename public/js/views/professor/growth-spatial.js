@@ -1,193 +1,10 @@
-// Coordinates use model squares. The same geometry drives the drawing and the route checks.
-const table = {
-    name: 'Stůl', width: 1.50, depth: 1.02,
-    places: [
-        { name: 'U vstupu', x: 3, y: 2 },
-        { name: 'Ve středu sálu', x: 4, y: 4.55 },
-        { name: 'U východní stěny', x: 6.7, y: 4.65 },
-    ],
-};
-const cart = {
-    name: 'Servírovací vozík', width: 0.72, depth: 0.70,
-    places: [
-        { name: 'U výdejní uličky', x: 4, y: 4.55 },
-        { name: 'U odbočení ke stolům', x: 5.5, y: 3.2 },
-        { name: 'U západní stěny', x: 1.45, y: 3.55 },
-    ],
-};
-const hatch = { name: 'Výdejní pult', x: 1.9, y: 5.87, width: 2.5, depth: 0.22 };
-const routes = [
-    { name: 'Host', radius: 0.35, color: '#6740a2', wash: '#e5d9fa',
-        points: [[0.35, 2], [5.5, 2], [5.5, 4.6]], sections: ['od vstupu k odbočení', 'od odbočení k místu hosta'] },
-    { name: 'Obsluha', radius: 0.40, color: '#00675c', wash: '#bfebe0',
-        points: [[1, 5.2], [4, 5.2], [4, 3.8]], sections: ['od výdeje k odbočení', 'od odbočení k servisnímu bodu'] },
-];
-const scenario = 'Upravte stůl a vozík tak, aby host došel od vstupu k místu a obsluha od výdeje k servisnímu bodu. Na každé straně osy potřebuje host více než 0,35 políčka a obsluha více než 0,40 políčka. Půdorysy nábytku se nesmějí překrývat.';
-const number = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 2 });
-const fmt = value => number.format(value);
-const pointText = ([x, y]) => '(' + fmt(x) + ' / ' + fmt(y) + ')';
-const geometry = (item, index) => ({ ...item.places[index], name: item.name, width: item.width, depth: item.depth });
-const bounds = item => [item.x - item.width / 2, item.y - item.depth / 2, item.x + item.width / 2, item.y + item.depth / 2];
+import {workplaceTemplates, geometry, fmt, pointText, evaluateLayout} from '../../xr/scene.mjs';
+import {paintRoom} from '../../xr/renderer.mjs';
 
-function routeCheck(route, items) {
-    const checks = [];
-    for (let i = 1; i < route.points.length; i++) {
-        const [ax, ay] = route.points[i - 1];
-        const [bx, by] = route.points[i];
-        for (const item of items) {
-            const [x0, y0, x1, y1] = bounds(item);
-            // Both scenario routes are orthogonal; interval gaps give the exact segment-to-box distance.
-            const dx = Math.max(0, x0 - Math.max(ax, bx), Math.min(ax, bx) - x1);
-            const dy = Math.max(0, y0 - Math.max(ay, by), Math.min(ay, by) - y1);
-            checks.push({ section: route.sections[i - 1], name: item.name.toLocaleLowerCase('cs'), distance: Math.hypot(dx, dy) });
-        }
-    }
-    const hits = checks.filter(check => check.distance <= route.radius + 1e-8);
-    if (hits.length) {
-        const text = hits.map(hit => 'Úsek ' + hit.section + ' – ' + hit.name + ' (odstup od osy ' + fmt(hit.distance) + ')').join('. ');
-        return { clear: false, text: route.name + ' má na trase překážku. ' + text + '. Požadovaný odstup je větší než ' + fmt(route.radius) + ' políčka.' };
-    }
-    const nearest = checks.reduce((a, b) => a.distance <= b.distance ? a : b);
-    return { clear: true, text: route.name + ' má volnou trasu. Nejtěsnější úsek vede ' + nearest.section + '. Nejblíž stojí ' + nearest.name + ', rezerva za okrajem koridoru je ' + fmt(nearest.distance - route.radius) + ' políčka.' };
-}
-
-function evaluateLayout(items) {
-    const result = routes.map(route => routeCheck(route, items));
-    for (let i = 0; i < items.length; i++) {
-        for (const other of items.slice(i + 1)) {
-            const first = items[i];
-            const overlapX = (first.width + other.width) / 2 - Math.abs(first.x - other.x);
-            const overlapY = (first.depth + other.depth) / 2 - Math.abs(first.y - other.y);
-            if (overlapX > 1e-8 && overlapY > 1e-8) result.push({ clear: false, text: first.name + ' a ' + other.name.toLocaleLowerCase('cs') + ' mají společnou plochu ' + fmt(overlapX * overlapY) + ' čtverečního políčka.' });
-        }
-    }
-    return result;
-}
-
-function drawRoom(canvas, items, camera) {
-    const size = canvas.getBoundingClientRect();
-    if (!size.width || !size.height) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    const width = Math.round(size.width), height = Math.round(size.height);
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.scale(ratio, ratio);
-    const angle = camera.angle * Math.PI / 180;
-    const c = Math.cos(angle), s = Math.sin(angle);
-    const elevation = camera.top ? Math.PI / 2 : 0.64;
-    const se = Math.sin(elevation), ce = Math.cos(elevation);
-    const flat = (x, y, z) => [(x - 4) * c - (y - 3) * s, ((x - 4) * s + (y - 3) * c) * se - z * ce];
-    const corners = [0, 8].flatMap(x => [0, 6].flatMap(y => [-0.15, 1.1].map(z => flat(x, y, z))));
-    const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
-    const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
-    const scale = Math.min((width - 32) / (right - left), (height - 24) / (bottom - top)) * camera.zoom / 100;
-    function project([x, y, z = 0]) {
-        const [u, v] = flat(x, y, z);
-        return [width / 2 + (u - (right + left) / 2) * scale, height / 2 + (v - (top + bottom) / 2) * scale];
-    }
-    function path(points, close = false) {
-        ctx.beginPath();
-        points.map(project).forEach(([x, y], i) => { if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-        if (close) ctx.closePath();
-    }
-    function polygon(points, color, outline) {
-        path(points, true);
-        ctx.fillStyle = color;
-        ctx.fill();
-        if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = 0.7; ctx.stroke(); }
-    }
-    function line(points, color, lineWidth, dash = []) {
-        path(points);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = lineWidth;
-        ctx.setLineDash(dash);
-        ctx.stroke();
-        ctx.setLineDash([]);
-    }
-    function disc(x, y, radius, z = 0) {
-        return Array.from({ length: 28 }, (_, i) => {
-            const theta = i * Math.PI / 14;
-            return [x + Math.cos(theta) * radius, y + Math.sin(theta) * radius, z];
-        });
-    }
-    const floor = [[0, 0], [8, 0], [8, 6], [0, 6]];
-    const base = floor.map(([x, y]) => [x, y, -0.15]);
-    polygon(base, '#b8afcf');
-    for (let i = 0; i < 4; i++) {
-        const j = (i + 1) % 4;
-        polygon([base[i], base[j], floor[j], floor[i]], '#c6bdd9', '#b6adc6');
-    }
-    polygon(floor, '#fcfaf6', '#a299b5');
-    for (let x = 1; x < 8; x++) line([[x, 0], [x, 6]], '#e4dfdf', 0.8);
-    for (let y = 1; y < 6; y++) line([[0, y], [8, y]], '#e4dfdf', 0.8);
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    for (const [index, route] of routes.entries()) {
-        for (let i = 1; i < route.points.length; i++) {
-            const [ax, ay] = route.points[i - 1], [bx, by] = route.points[i];
-            const length = Math.hypot(bx - ax, by - ay);
-            const ox = (by - ay) * route.radius / length, oy = (ax - bx) * route.radius / length;
-            polygon([[ax + ox, ay + oy], [bx + ox, by + oy], [bx - ox, by - oy], [ax - ox, ay - oy]], route.wash);
-        }
-        route.points.forEach(([x, y]) => polygon(disc(x, y, route.radius), route.wash));
-        line(route.points, route.color, width > 450 ? 2.5 : 2, index ? [5, 4] : []);
-        const [sx, sy] = route.points[0], [ex, ey] = route.points.at(-1), [px, py] = route.points.at(-2);
-        const length = Math.hypot(ex - px, ey - py), dx = (ex - px) / length, dy = (ey - py) / length;
-        polygon(disc(sx, sy, 0.11), '#fff', route.color);
-        polygon([[ex, ey], [ex - dx * 0.29 - dy * 0.15, ey - dy * 0.29 + dx * 0.15], [ex - dx * 0.29 + dy * 0.15, ey - dy * 0.29 - dx * 0.15]], route.color);
-    }
-    const faces = [];
-    let groupDepth, layer = 0;
-    const objectDepth = item => (item.x * s + item.y * c) * ce;
-    function face(points, color, outline) {
-        const depth = points.reduce((n, [x, y, z]) => n + (x * s + y * c) * ce + z * se, 0) / points.length;
-        faces.push({ points, color, outline, groupDepth, layer, depth });
-    }
-    function box(x, y, w, d, z, h, palette) {
-        const x0 = x - w / 2, x1 = x + w / 2, y0 = y - d / 2, y1 = y + d / 2, hi = z + h;
-        if (!camera.top) {
-            const nx = s >= 0 ? x1 : x0, ny = c >= 0 ? y1 : y0;
-            face([[nx, y0, z], [nx, y1, z], [nx, y1, hi], [nx, y0, hi]], palette[1], '#44375244');
-            face([[x0, ny, z], [x1, ny, z], [x1, ny, hi], [x0, ny, hi]], palette[2], '#44375244');
-        }
-        face([[x0, y0, hi], [x1, y0, hi], [x1, y1, hi], [x0, y1, hi]], palette[0], '#44375266');
-    }
-    const [desk, trolley] = items;
-    for (const obj of items) {
-        const [x0, y0, x1, y1] = bounds(obj);
-        polygon([[x0 + 0.06, y0 + 0.06], [x1 + 0.06, y0 + 0.06], [x1 + 0.06, y1 + 0.06], [x0 + 0.06, y1 + 0.06]], '#30263d21');
-    }
-    const wood = ['#e7b984', '#986b50', '#b28762'], metal = ['#8ed0c3', '#3f807a', '#599a90'];
-    const dark = ['#555267', '#393949', '#434151'];
-    groupDepth = objectDepth(hatch);
-    box(hatch.x, hatch.y, hatch.width, hatch.depth, 0, 0.81, ['#d6c6e8', '#87769b', '#a693b9']);
-    groupDepth = objectDepth(desk);
-    for (const x of [-0.60, 0.60]) for (const y of [-0.37, 0.37]) box(desk.x + x, desk.y + y, 0.095, 0.095, 0, 0.68, wood);
-    layer = 1;
-    box(desk.x, desk.y, desk.width, desk.depth, 0.68, 0.1, wood);
-    layer = 2;
-    for (const x of [-0.39, 0.39]) {
-        face(disc(desk.x + x, desk.y, 0.21, 0.797), '#fbf7f1', '#745b49');
-        face(disc(desk.x + x, desk.y, 0.145, 0.802), '#e6ded5', '#b29f91');
-    }
-    groupDepth = objectDepth(trolley);
-    for (const x of [-0.27, 0.27]) for (const y of [-0.25, 0.25]) {
-        layer = 0;
-        box(trolley.x + x, trolley.y + y, 0.12, 0.12, 0.015, 0.12, dark);
-        layer = 2;
-        box(trolley.x + x, trolley.y + y, 0.05, 0.05, 0.13, 0.61, metal);
-    }
-    layer = 1;
-    box(trolley.x, trolley.y, trolley.width, trolley.depth, 0.17, 0.06, metal);
-    layer = 3;
-    box(trolley.x, trolley.y, trolley.width, trolley.depth, 0.65, 0.06, metal);
-    layer = 4;
-    box(trolley.x, trolley.y + 0.25, 0.59, 0.05, 0.73, 0.06, dark);
-    faces.sort((a, b) => a.groupDepth - b.groupDepth || a.layer - b.layer || a.depth - b.depth)
-        .forEach(f => polygon(f.points, f.color, f.outline));
-}
+const restaurant=workplaceTemplates.restaurant;
+const [table,cart,hatch]=restaurant.objects;
+const routes=restaurant.routes;
+const scenario='Upravte stůl a vozík tak, aby host došel od vstupu k místu a obsluha od výdeje k servisnímu bodu. Na každé straně osy potřebuje host více než 0,35 políčka a obsluha více než 0,40 políčka. Půdorysy nábytku se nesmějí překrývat.';
 
 const style = `
     :host {display:block;min-width:0;color:#29223a;font-family:inherit}
@@ -305,7 +122,7 @@ class GrowthSpatial extends HTMLElement {
         this.resize.observe(this.shadowRoot.querySelector('figure'));
     }
     disconnectedCallback() { this.resize?.disconnect(); }
-    draw() { drawRoom(this.shadowRoot.querySelector('canvas'), this.items, this.camera); }
+    draw() { paintRoom(this.shadowRoot.querySelector('canvas'), this.items, routes, this.camera); }
 
     changeCamera(action) {
         if (action === 'left' || action === 'right') this.camera.angle = (this.camera.angle + (action === 'left' ? -30 : 30) + 360) % 360;
@@ -337,7 +154,7 @@ class GrowthSpatial extends HTMLElement {
     }
 
     check() {
-        this.checked = evaluateLayout(this.items);
+        this.checked = evaluateLayout(this.items,routes);
         this.attempt++;
         const pass = this.checked.every(result => result.clear);
         const panel = document.createElement('div');

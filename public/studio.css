@@ -9,7 +9,7 @@
   --studio-sans: 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
 }
 .ante-studio, .via-wizard, .studio-entry { font-family: var(--studio-sans); color: var(--studio-ink); }
-.studio-brand, .via-wordmark { display: inline-flex; gap: .65rem; align-items: center; font: 800 1.5rem/1 var(--studio-sans); letter-spacing: -.065em; color: var(--studio-deep); }
+.studio-brand, .via-wordmark { display: inline-flex; gap: .65rem; align-items: center; font: 800 1.5rem/1 var(--studio-sans); letter-spacing: -.035em; color: var(--studio-deep); }
 .via-wordmark { display: flex; padding: 0 1.25rem; min-height: 4.65rem; width: 100%; }
 .via-sigil { display: inline-block; flex: none; position: relative; width: 2rem; height: 2rem; border-radius: .65rem .65rem .65rem .15rem; background: var(--studio-purple); }
 .via-sigil::before, .via-sigil::after { position: absolute; content: ''; width: .43rem; height: 1.12rem; top: .44rem; left: .61rem; transform: skew(-20deg); background: white; }
@@ -31,7 +31,7 @@
   overflow: clip; color: white;
 }
 .studio-entry-content { min-width: 0; }
-.studio-entry-content h1 { font-size: clamp(3.2rem, 5.7vw, 6.7rem); font-weight: 760; line-height: .99; letter-spacing: -.075em; text-wrap: balance; }
+.studio-entry-content h1 { font-size: clamp(3.2rem, 5.7vw, 6.7rem); font-weight: 760; line-height: .99; letter-spacing: -.045em; text-wrap: balance; }
 .studio-lede { max-width: 42ch; margin-top: 1.5rem; color: #fcfaff; font-size: clamp(1rem, 1.4vw, 1.35rem); line-height: 1.55; }
 .studio-role-picker { margin-top: clamp(1.8rem, 3.5vw, 3.7rem); }
 .studio-role-picker h2 { font-size: .94rem; font-weight: 650; color: #eee8ff; margin-bottom: .7rem; }
@@ -70,7 +70,7 @@ professor-navigation .nav-item[aria-current="page"] { color: white; background: 
 .ante-studio-header::before, .via-hero::before { position: absolute; content: ''; z-index: -1; pointer-events: none; right: 0; inset-block: 0; width: 35%; background: url('/ante-classroom.webp') center 40% / cover no-repeat; border-top-left-radius: 5.5rem; border-inline-start: .55rem solid #be9fff; }
 .ante-studio-header::before { width: 40%; }
 .studio-heading { max-width: 58%; }
-.ante-studio-header h1, .via-hero h1 { font-weight: 750; line-height: 1.05; letter-spacing: -.065em; text-wrap: balance; font-size: clamp(2.4rem, 4vw, 4.6rem); }
+.ante-studio-header h1, .via-hero h1 { font-weight: 750; line-height: 1.05; letter-spacing: -.035em; text-wrap: balance; font-size: clamp(2.4rem, 4vw, 4.6rem); }
 .ante-studio-header p { color: #f5f0ff; margin-top: .55rem; overflow-wrap: anywhere; }
 .ante-studio-controls, .ante-section-title, .ante-tools-row { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem; }
 .ante-studio-controls { max-width: 59%; }
@@ -116,7 +116,7 @@ professor-navigation .nav-item[aria-current="page"] { color: white; background: 
 .via-columns { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0,1fr); align-items: stretch; min-height: 26rem; }
 .via-brief, .via-sources { min-width: 0; padding: clamp(1.5rem,3vw,3.75rem) clamp(1.25rem,3.4vw,4rem); }
 .via-sources { background: var(--studio-paper); border-inline-start: 1px solid var(--studio-rule); }
-.via-columns h2 { margin: 0 0 1.3rem; font-size: clamp(1.4rem,1.9vw,2rem); line-height: 1.22; font-weight: 740; letter-spacing: -.05em; }
+.via-columns h2 { margin: 0 0 1.3rem; font-size: clamp(1.4rem,1.9vw,2rem); line-height: 1.22; font-weight: 740; letter-spacing: -.025em; }
 .via-fields { display: grid; }
 .via-fields label { font-size: .94rem; font-weight: 690; margin-bottom: .45rem; }
 .via-fields label span { color: #983843; }
@@ -189,4 +189,4 @@ student-dashboard main { background: var(--studio-paper); }
 }
 
 .studio-student-welcome { background: linear-gradient(110deg, #5524bb, #7133e8); }
-.studio-student-welcome h2 { font-weight: 750; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.studio-student-welcome h2 { font-weight: 750; letter-spacing: -.025em; overflow-wrap: anywhere; }

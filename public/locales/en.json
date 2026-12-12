@@ -1509,6 +1509,9 @@
     "unsaved": "Unsaved changes"
   },
   "studio": {
+    "cases": "Cases and AI audit",
+    "university": "University teaching",
+    "studentCases": "Cases and portfolio",
     "title": "Teacher workspace",
     "teaching": "Plan and teach",
     "plan": "Prepare a lesson",

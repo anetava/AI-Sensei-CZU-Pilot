@@ -2,6 +2,34 @@
 
 12. prosince 2026 · větev `ante-institution-v2`
 
+## Kazuistiky, praktický nácvik a kariérní pilot
+
+Učitelský kabinet má nadále jméno **ANTE Studio**. V běžné navigaci jsou nyní položky **Kazuistiky a audit AI** a **Vysokoškolská výuka**. V žákovském portálu je **Kazuistiky a portfolio**. Editor lekce využívá dostupnou šířku vedle navigace a má také režim celé plochy. Při psaní případu se záhlaví zmenší. [Učitelský kabinet](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#case-studio) · [Studentská zadání](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=student&institution=horizont#student/cases)
+
+| Oblast | Co lze provést |
+|---|---|
+| Autorská práce a vyhlášení zkoušky | Sestavit nebo upravit sadu, importovat výňatek vlastního materiálu, nahradit jednotlivý případ, nahlédnout do konkrétní verze, stáhnout PDF a editovatelný DOCX. Vydání zachytí přesnou verzi a třídu. V autentizované sestavě je klíč ve zvláštních dokumentech vyučujícího. |
+| Samostatná práce a audit AI | Student si vylosuje stálou kartu, uloží rozpracovanou odpověď, podle zadání potvrdí vlastní prvotní návrh a teprve poté otevře změnu situace. Rozliší druh tvrzení, doloží zdroj, pasáž nebo výpočet a zdůvodní závěr. Skutečné výstupy AI vkládá s dotazem, datem a označením nástroje. Připravené cvičné výroky mají vlastní označení. |
+| Odevzdání a výsledek | Učitel po odevzdání uvidí odpovědi a hodnotí čtyři kritéria. Může prodloužit čas, práci vrátit nebo ji přijmout. Při ústní zkoušce přijetí vyžaduje záznam z obhajoby. Student dobrovolně ukládá do portfolia doklad s otázkami, argumentací, hodnocením a vybranými kritérii. Po stažení úlohy ze třídy mu doklad zůstává. Vedení má souhrn od pěti různých studentů a malé skupiny jsou skryté. |
+| Odborná výuka a XR | Restaurace, kuchyně a hotelová hala sdílejí jeden model prostorového nácviku. Žák označí stanoviště, změní rozložení, prověří změněné podmínky a vysvětlí další krok. Funkční je půdorys ovládaný klávesnicí, 3D i rozhraní WebXR v podporovaných podmínkách. |
+| Univerzita a Adaptio | Vedení schvaluje verzované rámce zvlášť pro studující a pro rozvoj vyučujících. Učitel spojuje sylabus a výstupy kurzu s vybranými kritérii a schváleným projektem partnera. V ADAPTIO může projít metodickým nácvikem vysokoškolského semináře a uložit výsledek do profesního portfolia. |
+| ANTE Career a ANTE Talent | Dospělý modelový zájemce si založí samostatný testovací účet nebo vyzkouší účet školy. Sám zapíná porovnávání, může vybrat doklady pro porovnání a vidí soulad, rozdíly i chybějící údaje. Firma nejprve uvidí jen pseudonym a výslovně vybrané dovednosti k nabídce. O zpřístupnění polí a výpisů rozhoduje po oboustranném zájmu zájemce. Rozsah má dobu platnosti, lze jej zúžit nebo odvolat. Přístupy se evidují. |
+| Modelová licence | Vedení školy a oprávněná firma mohou zadat počet míst i obě cenové složky, potvrdit modelový doklad a zobrazit historii svého účtu. Částka se počítá v celých Kč. Kandidát tuto službu neplatí. Ukázka nepřijímá platby. |
+
+### Původ obsahu a technická ověřitelnost
+
+Autorské materiály Anety Vadovičové k legislativě mají 10 karet, 40 případů a 120 otázek. Pro převod byla zkontrolována studentská i učitelská verze. Osobní import obsahuje originální zadání a klíč. V repozitáři i online modelové škole je jiná, samostatně napsaná cvičná sada stejného rozsahu. K ní je dalších deset oborových situací a dvanáct kompetencí s pozorovatelnými kritérii. [Původ karet](docs/cases-origin.md) · [Metodika a literatura](docs/case-research.md)
+
+Před nasazením této sestavy prošlo všech 198 automatických testů v příkazu `npm run verify:ante`, včetně 43 prohlížečových testů a samostatného průchodu původního kabinetu s Firebase Auth, Firestore a Storage.
+
+Sady a rozpracované práce mají vlastní verze. Přístup k instituci, třídě, roli a předávaným polím autorizuje server. Prohlížečové testy zahrnují skutečné stahování dokladu, zpětné otevření práce, dobu platnosti souhlasu a omezení rozhraní na mobilu. Emulátory Firebase ověřují pravidla také přímo s různými uživatelskými identitami. Generování podle výňatku má individuální povolení, rozpočtový limit, kontrolu citované pasáže a ochranu proti opakování požadavku. Test funkce používá dodanou odpověď testovacího poskytovatele.
+
+### Rozsah pilotu
+
+Online kabinet je soukromá zkouška nad syntetickými daty jednoho prohlížeče. Testovací účty sdílejí modelové záznamy mezi kartami. Pravidelná kontrola kariérních podmínek se v této verzi provede při prvním otevření po termínu. Pro samostatný běh v lokálním emulátoru je k dispozici `node tools/run-career-pilot-schedule.cjs --watch`.
+
+Živý placený model, sdílený vzdálený Firebase pilot na různých zařízeních, fyzické VR/AR brýle, kontakty skutečných zaměstnavatelů, platby a kvalifikované digitální doklady zatím nemají provozní ověření. Před skutečným náborem je třeba rozhodnout o oprávnění ke zprostředkování a konkrétním nasazení podle AI Act. Jedna simulace dokládá školní nácvik. Dlouhodobý pedagogický účinek, ochota firem platit a provozní náklady vyžadují pilot s institucí. [Výzkum a omezení XR](docs/xr-reference.md) · [Kariérní režim a zdroje](docs/career-research.md)
+
 ## Profesní rozvoj a odborné vyučování
 
 [Otevřít učitelské Adaptio](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#adaptio) · [Otevřít vedení Akademie Horizont](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=director&institution=horizont&schoolDesk=leadership#leadership) · [Scénář v osmi ukázkových účtech](docs/ANTE_ORIGINAL_PREVIEW.md).

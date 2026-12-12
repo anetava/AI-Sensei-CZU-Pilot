@@ -1,0 +1,581 @@
+{
+  "title": "Právní rozhodování v kariérovém poradenství · cvičná sada",
+  "subject": "Legislativa v kariérovém poradenství",
+  "topic": "Pracovní právo, zaměstnanost, školství a pedagogické profese",
+  "year": "2026/2027",
+  "source": "Nová cvičná sada ANTE dle formátu 10 × 4 × 3 autorských karet IVP ČZU. Případy jsou modelové. Uveďte datum posouzení, použité znění předpisu, přesné ustanovení a vlastní odůvodnění. Před vyhlášením zkoušky vyučující ověří rozhodné znění a své hodnoticí podmínky.",
+  "cards": [
+    {
+      "title": "Karta 1 · Před prvním pracovním dnem",
+      "cases": [
+        {
+          "title": "Zkušební obsluha v bistru",
+          "story": "Vedoucí pozval dva uchazeče na tři hodiny do bistra. První má za zavřenými dveřmi předvést přípravu stolu. Druhý má podle rozpisu obsluhovat běžné zákazníky a předávat tržbu vedoucímu. Oběma poslal stejnou zprávu o „neplacené zkoušce“.",
+          "questions": [
+            "Které konkrétní znaky obou činností potřebujete porovnat?",
+            "Jak ověříte, zda v každé situaci může jít o výkon závislé práce?",
+            "Jak by měl uchazeč reagovat ještě před začátkem první směny?"
+          ],
+          "hint": "Oddělte výběrové řízení od skutečného provozu.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2006/262",
+            "https://e-sbirka.gov.cz/sb/2004/435"
+          ]
+        },
+        {
+          "title": "Porada o volbě oboru",
+          "story": "Osmák si přinesl popis oboru od kamaráda. Rodič tvrdí, že při přijetí na každou střední školu rozhoduje výhradně vysvědčení. Škola zveřejnila kritéria pro dva obory, každý s jiným způsobem přijímání.",
+          "questions": [
+            "Které dokumenty a pro který obor si vyžádáte?",
+            "Jak v konkrétních kritériích rozlišíte podmínku přijetí od kritéria pořadí?",
+            "Co odpovíte rodině, dokud škola nezveřejní kritéria pro příslušný rok?"
+          ],
+          "hint": "Porovnejte zákonné podmínky s vyhlášenými kritérii konkrétního oboru.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/561"
+          ]
+        },
+        {
+          "title": "O práci žádá zaměstnanec",
+          "story": "Recepční stále pracuje na plný úvazek. Chce změnit obor a žádá Úřad práce o poradenství. Kolega jí radí nejprve podat výpověď, protože „s pracujícími úřad nejedná“.",
+          "questions": [
+            "Které dva odlišné statusy přicházejí v úvahu?",
+            "Jaký význam má pro její žádost trvající zaměstnání?",
+            "Jak jí vysvětlíte možnou službu a které okolnosti k tomu ještě zjistíte?"
+          ],
+          "hint": "Nejdříve určete, o kterou službu recepční skutečně žádá.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/435"
+          ]
+        },
+        {
+          "title": "Asistent volnočasového kroužku",
+          "story": "Škola a soukromý sportovní spolek nabízejí stejně nazvanou pozici „vedoucí kroužku“. Zájemce má zkušenost s vedením tábora, ale v obou inzerátech chybí přesný popis činnosti.",
+          "questions": [
+            "Podle čeho posoudíte, zda se na konkrétní práci vztahuje zákon o pedagogických pracovnících?",
+            "Jaké údaje o zaměstnavateli a náplni činnosti chybějí?",
+            "Jak formulujete doporučení, které rozliší zákonné požadavky a požadavky organizátora?"
+          ],
+          "hint": "Název v inzerátu porovnejte s organizací a skutečně vykonávanou činností.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/563"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Karta 2 · Dohoda, nabídka a rozhodnutí",
+      "cases": [
+        {
+          "title": "Změněná směna na poslední chvíli",
+          "story": "Pracovnice vypomáhá na DPP v divadelní šatně. Rozpis dostala písemně v pondělí. Ve čtvrtek večer přišla zpráva, že má nastoupit v pátek ráno místo původně určené soboty. Dohoda nestanoví, s jakým předstihem se má o rozvrhu dozvědět.",
+          "questions": [
+            "Jak odlišíte nový rozvrh od jeho změny?",
+            "Která okolnost může změnit zákonnou dobu seznámení s rozvrhem?",
+            "Jaký doklad a jakou odpověď byste pracovnici doporučili uchovat?"
+          ],
+          "hint": "Vyhledejte úpravu rozvrhu u dohod konaných mimo pracovní poměr.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2006/262"
+          ]
+        },
+        {
+          "title": "Zadání pro dvě smluvní dílny",
+          "story": "Škola jedná o praktickém vyučování ve dvou servisech. Jeden poslal seznam úkolů a jméno instruktora. Druhý nabízí jen volná pracovní místa a předpokládá, že žáci nastoupí samostatně.",
+          "questions": [
+            "Které podklady jsou potřebné pro posouzení pracoviště praktického vyučování?",
+            "Jakou roli má smlouva mezi školou a jinou osobou?",
+            "Jak vysvětlíte oběma servisům, co musí škola ověřit před prvním dnem žáků?"
+          ],
+          "hint": "Hledejte vazbu mezi obsahem vzdělávání, odpovědností a smluvním pracovištěm.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/561"
+          ]
+        },
+        {
+          "title": "Pozvaný, ale dosud nezařazený",
+          "story": "Uchazeč vyplnil kontaktní formulář komerčního pracovního portálu. Myslí si, že tím podal žádost o zprostředkování zaměstnání u Úřadu práce. Žádné potvrzení o veřejné službě nemá.",
+          "questions": [
+            "Komu byla podle popisu žádost skutečně doručena?",
+            "Jaké skutečnosti rozhodují pro zařazení do příslušné evidence?",
+            "Jak ověříte, zda příslušná žádost již došla, a jaký další krok navrhnete?"
+          ],
+          "hint": "Rozlište osobu provozovatele portálu a adresáta veřejnoprávního podání.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/435"
+          ]
+        },
+        {
+          "title": "První schůzka uvádějící učitelky",
+          "story": "Nová učitelka má od září první pracovní poměr ve škole. Ve sborovně se domluví, že ji jednou navštíví kolegyně. Ředitel dosud neurčil, kdo bude její podporu koordinovat.",
+          "questions": [
+            "Čí odpovědnost za podporu v adaptačním období vyplývá ze zákona?",
+            "Jaké úkoly můžete z dostupného ustanovení přiřadit uvádějícímu učiteli?",
+            "Jaké dvě konkrétní věci má nová učitelka vyjasnit na první schůzce?"
+          ],
+          "hint": "Vyhledejte odděleně vymezení období a popis úlohy uvádějícího učitele.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/563"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Karta 3 · Co lze doložit",
+      "cases": [
+        {
+          "title": "Chybějící podklady k výplatě",
+          "story": "Pracovnice vidí na účtu jinou částku, než čekala. Ve smlouvě je způsob odměňování popsán odkazem na další dokument. Od zaměstnavatele má jen neúplný přehled směn.",
+          "questions": [
+            "Které doklady potřebujete, abyste mohli rozdíl věcně přezkoumat?",
+            "Jaký význam má doklad o jednotlivých složkách mzdy a srážkách?",
+            "Co může pracovnice písemně požadovat dříve, než označí nízkou částku za dluh?"
+          ],
+          "hint": "Porovnejte dohodnuté podmínky, evidenci práce a informace k vyúčtování.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2006/262"
+          ]
+        },
+        {
+          "title": "Nahlédnutí do výsledků zletilé studentky",
+          "story": "Devatenáctiletá žákyně požádala, aby škola komunikovala přímo s ní. Člověk, který se představí jako její příbuzný, po telefonu žádá přesné údaje o studiu. Vztah k žákyni zatím nijak nedoložil.",
+          "questions": [
+            "Kdo má podle školského zákona právo na informace o průběhu a výsledcích vzdělávání?",
+            "Jak změní posouzení věk žákyně a vztah žadatele k ní?",
+            "Jakou odpověď může škola poskytnout v této fázi a co musí ověřit?"
+          ],
+          "hint": "Srovnejte kategorie oprávněných osob a konkrétní rozsah požadavku.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/561"
+          ]
+        },
+        {
+          "title": "Neúplné potvrzení o poslední činnosti",
+          "story": "Žadatel o podporu přinesl pracovní smlouvu, ale zatím nepředložil doklady o skončení poměru a dalších započitatelných obdobích. Poradce má k dispozici jen jeho orientační odhad.",
+          "questions": [
+            "Které znaky nároku lze z pracovní smlouvy předběžně posoudit?",
+            "Jaké skutečnosti mohou mít vliv na započtení rozhodné doby?",
+            "Jak formulujete další postup bez předčasného závěru o nároku?"
+          ],
+          "hint": "Zákonné podmínky projděte jednotlivě a ke každé přiřaďte dostupný podklad.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/435"
+          ]
+        },
+        {
+          "title": "Doklady uchazečky o práci ve škole",
+          "story": "Uchazečka předložila škole životopis a potvrzení o neukončeném kvalifikačním studiu. Vyučovala na dětském táboře a ředitel uvažuje o jejím zařazení do konkrétní výuky.",
+          "questions": [
+            "Které obecné předpoklady je třeba oddělit od kvalifikace pro danou činnost?",
+            "Který údaj nemůže nahradit pouhé označení pozice v životopisu?",
+            "Co musí ředitel doložit, chce-li uvažovat o zákonné výjimce?"
+          ],
+          "hint": "Vyžádejte si také označení činnosti a důvod, pro který je zvažován odlišný postup.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/563"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Karta 4 · Když se mění podmínky",
+      "cases": [
+        {
+          "title": "Nabídka dalšího místa výkonu",
+          "story": "Technik má ve smlouvě sjednáno místo výkonu práce v jednom městě. Vedoucí ho chce dočasně poslat do jiného města, později tam má pracovat trvale. K dispozici je jen neurčitá zpráva v telefonu.",
+          "questions": [
+            "Jaké okolnosti rozhodují o tom, zda jde o pracovní cestu, nebo změnu smlouvy?",
+            "Čí souhlas a v jaké podobě může být důležitý pro každou z těchto situací?",
+            "Co byste doporučili písemně vyjasnit před první cestou a co před trvalou změnou?"
+          ],
+          "hint": "Sledujte místo sjednané ve smlouvě a předpokládanou délku změny.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2006/262"
+          ]
+        },
+        {
+          "title": "Změna oboru uvnitř jedné školy",
+          "story": "Plnoletá žákyně chce ve své škole přejít z oboru cestovní ruch do hotelnictví. Sekretariát jí poslal formulář pro přestup do jiné školy. Žákyně už má část odborných předmětů absolvovanou.",
+          "questions": [
+            "O jakou změnu vzdělávání v tomto případě žádá?",
+            "Kdo o ní rozhoduje a jaké podmínky může stanovit?",
+            "Které dosavadní výsledky stojí za to přiložit a proč samy ještě neurčují výsledek žádosti?"
+          ],
+          "hint": "Rozlište školu jako právnickou osobu a obor, ve kterém se žákyně vzdělává.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/561"
+          ]
+        },
+        {
+          "title": "Agentura požaduje zálohu",
+          "story": "Firma inzeruje pomoc s hledáním práce. Před posláním konkrétní nabídky žádá zálohu označenou „aktivace profilu“. Vedle toho nabízí oddělený dobrovolný jazykový kurz.",
+          "questions": [
+            "Jak zjistíte, za jakou službu se v každé položce platí?",
+            "Jaké omezení se vztahuje k úhradě za zprostředkování zaměstnání od uchazeče?",
+            "Které dokumenty a jaký veřejný údaj si před odpovědí firmy ověříte?"
+          ],
+          "hint": "Posuzujte obsah konkrétní služby a vazbu mezi platbou a přístupem k nabídce.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/435"
+          ]
+        },
+        {
+          "title": "Návštěva semináře profesního rozvoje",
+          "story": "Učitel dostal od vedení pokyn absolvovat interní seminář. Vedle něj by se rád přihlásil na soukromě vybraný kurz za poplatek. O obojím chce žádat jedním formulářem.",
+          "questions": [
+            "Jak rozlišíte plán školy a individuálně zvolenou vzdělávací aktivitu?",
+            "Která ustanovení a vnitřní podklady potřebujete pro posouzení času a nákladů?",
+            "Jak žádost rozdělíte tak, aby ředitel mohl rozhodnout o každé aktivitě zvlášť?"
+          ],
+          "hint": "Uveďte, kdo aktivitu iniciuje, s jakým cílem a za jakých pracovních podmínek.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/563"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Karta 5 · Výběr a rovné podmínky",
+      "cases": [
+        {
+          "title": "Inzerát s věkovou podmínkou",
+          "story": "Inzerát na správu rezervací požaduje „člověka do 30 let“. Popis práce uvádí obsluhu systému a psaní zahraničním klientům. Odborné důvody pro věkovou podmínku v něm nejsou.",
+          "questions": [
+            "Které požadavky lze přímo vztáhnout k popsané práci?",
+            "Podle kterých ustanovení posoudíte zákonnost uvedené podmínky a případné výjimky?",
+            "Jak byste navrhli inzerát přeformulovat a co ještě potřebujete vědět o pozici?"
+          ],
+          "hint": "Vyžádejte si účel každé podmínky a zvažte věcně přesnější způsob jejího ověření.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/435",
+            "https://e-sbirka.gov.cz/sb/2006/262"
+          ]
+        },
+        {
+          "title": "Jedna škola, dvě kritéria",
+          "story": "Dva uchazeči si vybrali v jedné škole rozdílné obory. U jednoho se započítává pohovor, u druhého praktická zkouška. Rodič očekává společné pořadí obou uchazečů.",
+          "questions": [
+            "Co potřebujete zjistit z vyhlášených podmínek každého oboru?",
+            "Podle čeho poznáte, která kritéria mohou být při výběru použita?",
+            "Jak rodiči vysvětlíte správný způsob práce se zveřejněnými výsledky?"
+          ],
+          "hint": "Pracujte s postupem přijímání a s dokumenty pro obor, do něhož se uchazeč hlásí.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/561"
+          ]
+        },
+        {
+          "title": "Co lze požadovat při pohovoru",
+          "story": "Uchazečka o vedení skladu dostala dotaz na kvalifikaci pro danou práci a další dotaz na své soukromé rodinné plány. Náborář pouze uvedl, že jde o jednotný formulář pro všechny pozice.",
+          "questions": [
+            "Jaké pravidlo platí pro získávání údajů od uchazeče o zaměstnání?",
+            "Jak se rozhoduje o vztahu konkrétního údaje k uzavření smlouvy a výkonu práce?",
+            "Jak může uchazečka požádat o vysvětlení a současně pokračovat ve výběru?"
+          ],
+          "hint": "Ověřte účel dotazu a jeho přímou souvislost s konkrétní prací.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2006/262"
+          ]
+        },
+        {
+          "title": "Dvě podoby asistence ve třídě",
+          "story": "Ve školním projektu má nová pracovnice pomáhat s organizací při výuce a komunikací. Rozpočet projektu používá výraz „školní asistent“, zatímco vedoucí ji nazývá asistentkou pedagoga.",
+          "questions": [
+            "Jak rozlišíte právní postavení dvou zaměňovaných rolí?",
+            "Které údaje o pracovní náplni a kvalifikaci potřebujete ověřit?",
+            "Co doporučíte škole upravit v popisu místa, než bude vyhlášeno?"
+          ],
+          "hint": "Název dotační pozice srovnejte s vymezením pedagogické činnosti v zákoně.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/563"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Karta 6 · Rozhodné datum a časová osa",
+      "cases": [
+        {
+          "title": "Dvě písemnosti s různými daty",
+          "story": "Zaměstnanec podepsal oznámení o výpovědi ve středu, zaměstnavateli je doručil až následující pondělí. O měsíc později chce nastoupit k jiné firmě. V pracovní smlouvě je zvláštní ujednání o výpovědní době.",
+          "questions": [
+            "Které datum je právně významné pro účinky výpovědi?",
+            "Jaký text musíte znát, než vypočtete poslední den pracovního poměru?",
+            "Jak porovnáte výpověď s možností skončit k dohodnutému dni?"
+          ],
+          "hint": "Sestavte časovou osu a odlište podpis, doručení a požadovaný nástup.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2006/262"
+          ]
+        },
+        {
+          "title": "Dvě zaměstnání před žádostí",
+          "story": "Klientka měla během posledních dvou let období zaměstnání i období bez výdělku. Myslí si, že každá kalendářní doba vedená v životopisu automaticky pomůže k podpoře. Jedna z dohod měla nízký příjem.",
+          "questions": [
+            "Který časový úsek a jaký druh činnosti budete prověřovat?",
+            "Jaké podklady potřebujete pro posouzení jednotlivých období?",
+            "Jak svůj předběžný závěr vysvětlíte, pokud podklady k jedné dohodě zatím chybějí?"
+          ],
+          "hint": "Ke každému období přidejte druh činnosti a údaj, který ještě není potvrzen.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/435"
+          ]
+        },
+        {
+          "title": "Rozhodnutí před dokončením ročníku",
+          "story": "Zletilý žák nechce pokračovat ve studiu. Z učiliště přestal docházet po telefonátu s mistrem. Čeká na nástup do jiné školy a neví, od kterého okamžiku se změní jeho postavení.",
+          "questions": [
+            "Jak odlišíte oznámení o zanechání od řízení při dlouhé neúčasti?",
+            "Které datum a jaké podání jsou významné v každé z uvažovaných situací?",
+            "Co potřebujete ověřit, abyste mohli přesně popsat jeho stav pro obě školy?"
+          ],
+          "hint": "Porovnejte obsah sdělení, jeho formu, doručení a skutečný postup školy.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/561"
+          ]
+        },
+        {
+          "title": "Adaptační období po přerušení",
+          "story": "Začínající učitelka změnila školu. Během prvního pracovního poměru nastala několikaměsíční nepřetržitá nepřítomnost. Nová škola předběžně počítá dva roky až od svého nástupu.",
+          "questions": [
+            "Ke kterým pracovním poměrům a překážkám potřebujete získat údaje?",
+            "Jak doložíte, která doba se do adaptačního období započítá?",
+            "Kterou informaci musíte doplnit před určením přesného data jeho konce?"
+          ],
+          "hint": "Zaznamenejte počátek a trvání jednotlivých období ještě před výpočtem.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/563"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Karta 7 · Praxe a posouzení získaného vzdělání",
+      "cases": [
+        {
+          "title": "Odborné předměty absolvované jinde",
+          "story": "Žák zahájil studium v jiném oboru. V původní škole dokončil několik odborných předmětů, z jednoho má pouze potvrzení o účasti. Přiložil dokumenty s odlišnou časovou dotací.",
+          "questions": [
+            "Jakou žádost může škole předložit?",
+            "Co musí škola posoudit u úplného a částečného předchozího vzdělání?",
+            "Jaké další podklady by pomohly posoudit obsah jednoho doloženého předmětu?"
+          ],
+          "hint": "Odlište doklad o výsledku a pouhou informaci o účasti.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/561"
+          ]
+        },
+        {
+          "title": "Kolega pověřený vedením praxe",
+          "story": "Semináře studujícího učitelství vede na cvičné škole zkušená vyučující. Jiná kolegyně na témže pracovišti pomáhá začínajícímu zaměstnanci. V rozpisu jsou obě role označeny společně „mentor“.",
+          "questions": [
+            "Jak se liší situace obou podporovaných osob?",
+            "Jaké předpoklady prověříte u osoby, která má provázet studujícího na praxi?",
+            "Jak rozdělíte úkoly a odpovědnost bez záměny rolí?"
+          ],
+          "hint": "V zákoně vyhledejte obě role podle toho, komu je jejich podpora určena.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/563"
+          ]
+        },
+        {
+          "title": "Kurz k novému vybavení",
+          "story": "Zaměstnavatel zavádí nový účetní program. Od všech účetních vyžaduje zaškolení v rámci jejich sjednané práce. Jedna zaměstnankyně zvažuje zároveň placené studium pro přechod do jiné profese.",
+          "questions": [
+            "Jak se pro pracovněprávní účely liší účel uvedených vzdělávacích aktivit?",
+            "Jaké otázky k účasti, času a nákladům položíte u každé z nich?",
+            "Kdy byste potřebovali znát konkrétní znění dohody se zaměstnavatelem?"
+          ],
+          "hint": "Odlište udržení schopnosti vykonávat stávající práci od získání jiné kvalifikace.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2006/262"
+          ]
+        },
+        {
+          "title": "Dvě nabídky rekvalifikace",
+          "story": "Zájemce porovnává dva kurzy obsluhy hotelového softwaru. První nabízí zaměstnavatel přímo svým pracovníkům. Druhý vybral sám a chce probrat možnost financování s Úřadem práce.",
+          "questions": [
+            "Které způsoby rekvalifikace a jejich podmínky potřebujete porovnat?",
+            "Kdo má v každé variantě jednat a s kým?",
+            "Co si zájemce musí ověřit, než se přihlásí a zaplatí nevratnou zálohu?"
+          ],
+          "hint": "Zaznamenejte, kdo kurz vybírá, pro koho se pořádá a kdo má nést náklady.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/435"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Karta 8 · Rozdílné postavení účastníků",
+      "cases": [
+        {
+          "title": "Dvě části jednoho víkendu",
+          "story": "V sobotu má vlastník obchodu vydávat zboží společně se dvěma lidmi. Jeden pracuje podle sjednaného pracovního úvazku a vedoucí mu změnil směnu. Druhý nabízí jednorázovou službu na vlastní účet, ale o konkrétním způsobu výkonu zatím nic nevíte.",
+          "questions": [
+            "Která skutková zjištění jsou nutná pro porovnání vztahů?",
+            "Které povinnosti ohledně pracovní doby lze prověřovat až po určení formy práce?",
+            "Jak popíšete závěr, pokud druhá osoba zatím doložila jen vystavenou fakturu?"
+          ],
+          "hint": "Posuzujte faktický obsah vztahu a odlište ho od názvu dokumentu.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2006/262"
+          ]
+        },
+        {
+          "title": "Rozhodnutí o rozdílové zkoušce",
+          "story": "Zletilá studentka žádá o přijetí do vyššího než prvního ročníku. Má výpis známek a popis části učiva, ředitel si vyžádal další podklady. Studentka čeká stejný postup jako v prvním kole standardního přijímání.",
+          "questions": [
+            "O který způsob přijetí v této situaci jde?",
+            "Jaké skutečnosti může ředitel posuzovat a jaké podmínky přijetí může stanovit?",
+            "Co studentce doporučíte doložit před definitivní odpovědí?"
+          ],
+          "hint": "Určete ročník, do kterého má uchazečka nastoupit.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/561"
+          ]
+        },
+        {
+          "title": "Překážka při návštěvě úřadu",
+          "story": "Klient nemohl přijít na domluvenou schůzku v kontaktním pracovišti. Má dva různé doklady s odlišnými daty. Potřebuje vědět, co a kdy má oznámit, aby úřad mohl jeho překážku posoudit.",
+          "questions": [
+            "Jak zjistíte, který doklad souvisí právě s termínem schůzky?",
+            "Jaké oznamovací a dokládací povinnosti mohou podle okolností přicházet v úvahu?",
+            "Jak byste popsali postup i v případě, že úřad bude jednotlivé skutečnosti teprve hodnotit?"
+          ],
+          "hint": "Vymezte termín úkonu, vznik překážky a datum jejího oznámení.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/435"
+          ]
+        },
+        {
+          "title": "Jak se zařadí práce vychovatele",
+          "story": "Zájemce o práci ve školní družině současně dostal nabídku práce v zařízení s odlišnou cílovou skupinou a režimem. V inzerátech je stejné pracovní označení. Jeho diplom uvádí konkrétní studijní program.",
+          "questions": [
+            "Které právně významné rozdíly mezi místy prověříte?",
+            "Jak své posouzení propojíte s druhem dosavadního vzdělání a případným dalším studiem?",
+            "Které doklady požádáte předložit dříve, než potvrdíte splnění podmínek?"
+          ],
+          "hint": "Při hledání požadavků určete jak činnost, tak typ zařízení.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/563"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Karta 9 · Od tvrzení k odpovědnosti",
+      "cases": [
+        {
+          "title": "Kdo vyhledává pracovníky",
+          "story": "Jedna internetová služba pouze zveřejňuje inzeráty. Druhá po dohodě s firmou vyhledává konkrétní osoby a předává jejich žádosti podle požadavků firmy. Zakladatelé tvrdí, že na obě služby vždy stačí stejný postup.",
+          "questions": [
+            "Jaké skutečné činnosti musíte odlišit při právním posouzení?",
+            "Které znaky uvedené v zákoně jsou pro každou službu rozhodující?",
+            "Kde ověříte případné oprávnění a které informace v zadání chybějí?"
+          ],
+          "hint": "Rozložte službu na zveřejnění, vyhledání, doporučení a předání.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/435"
+          ]
+        },
+        {
+          "title": "Odměna a výukový nácvik",
+          "story": "Během praktického vyučování žáci ve fiktivních objednávkách nacvičují vystavování dokladů. Později část skupiny pomáhá při zpracování skutečných placených zakázek. Zatím chybí rozpis času obou aktivit.",
+          "questions": [
+            "Který právní pojem je významný pro posouzení odměny za činnost žáka?",
+            "Co musíte zjistit o povaze a rozsahu konkrétní činnosti?",
+            "Jaké podklady by měl poradce požadovat, než sdělí konkrétní částku nebo závěr?"
+          ],
+          "hint": "Každou činnost posuďte podle jejího účelu a skutečného výsledku.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/561"
+          ]
+        },
+        {
+          "title": "Péče a žádost o jiný rozvrh",
+          "story": "Zaměstnanec, který pečuje o dítě, podal návrh na jinou úpravu pracovní doby. Personalista odpověděl jedinou větou, že „u nás taková výjimka neexistuje“. Žádost uvádí preferovaný začátek směn, dosud nebyly popsány provozní podmínky.",
+          "questions": [
+            "Jaké informace potřebujete k právnímu posouzení jeho žádosti?",
+            "Podle čeho se hodnotí důvody odmítnutí a jak může být důležité jejich odůvodnění?",
+            "Jak byste zaměstnanci navrhli vést další jednání na základě doložitelných údajů?"
+          ],
+          "hint": "Upřesněte požadovanou změnu, situaci zaměstnance a konkrétní provozní důvody.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2006/262"
+          ]
+        },
+        {
+          "title": "Nepřímé činnosti a povinná přítomnost",
+          "story": "Učitel má v rozvrhu poslední hodinu do poledne. Později téhož dne má podle pokynu školy poradu a následně připravuje individuální zpětnou vazbu. Domnívá se, že rozvrh vyučování určuje úplně všechny jeho pracovní povinnosti.",
+          "questions": [
+            "Které činnosti je třeba v popsaném dni rozlišit?",
+            "Jaké právní a pracovní podklady použijete k posouzení místa a rozvržení práce?",
+            "Jak by měl učitel postupovat, pokud dva písemné pokyny vykládá rozdílně?"
+          ],
+          "hint": "Porovnejte přímou pedagogickou činnost, související práci a pokyny k přítomnosti.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/563"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Karta 10 · Poradenský závěr s podmínkami",
+      "cases": [
+        {
+          "title": "Návrh dohody po změně provozu",
+          "story": "Společnost omezuje jednu ze svých činností. Zaměstnanci nabízí nový druh práce nebo podpis dokumentu s datem skončení poměru. V návrhu chybí důvod a zaměstnanec se obává dopadů podpisu.",
+          "questions": [
+            "Jaké dvě odlišné změny zaměstnavatel navrhuje a kde vyžadují souhlas?",
+            "Které skutečnosti a doklady mají význam pro posouzení případného odstupného?",
+            "Co zaměstnanci doporučíte vysvětlit nebo doplnit před podpisem?"
+          ],
+          "hint": "Zkoumejte příčinu změny a odděleně právní účinky každého dokumentu.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2006/262"
+          ]
+        },
+        {
+          "title": "Zkouška po přerušení vzdělávání",
+          "story": "Plnoletá žákyně chce na čas přerušit studium, před návratem plánuje samostatnou přípravu. Zaslechla, že po každém přerušení automaticky pokračuje v libovolně zvoleném ročníku.",
+          "questions": [
+            "Kdo může o přerušení rozhodnout a jaké údaje potřebuje?",
+            "Jak se posuzuje návrat po uplynutí povolené doby a případný postup do jiného ročníku?",
+            "Jaký plán si má žákyně se školou písemně vyjasnit ještě před přerušením?"
+          ],
+          "hint": "Vyhledejte pravidlo pro návrat a samostatně podmínky pro jiný postup.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/561"
+          ]
+        },
+        {
+          "title": "Pracovní rehabilitace a nabídka místa",
+          "story": "Člověk se zdravotním postižením hledá práci po delší přestávce. Někdo mu nabízí rovnou konkrétní pracovní smlouvu, jiný navrhuje požádat o pracovní rehabilitaci. Uchazeč se ptá, zda jde o totéž.",
+          "questions": [
+            "Jak se liší účel pracovní rehabilitace a zprostředkování pracovního místa?",
+            "Které podklady a kterou instituci zohledníte při domluvě dalšího postupu?",
+            "Jak popíšete možnosti podpory bez slibu výsledku, který účastníci nemohou zaručit?"
+          ],
+          "hint": "Nahlédněte do ustanovení o pracovní rehabilitaci a vyhledejte role jednotlivých účastníků.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/435"
+          ]
+        },
+        {
+          "title": "Kvalifikace pro teorii a výcvik",
+          "story": "Odbornice z praxe poslala jedné škole životopis na dvě volná místa. Jedno spočívá ve výuce odborného teoretického předmětu, druhé v odborném výcviku. Její zkušenosti jsou rozsáhlé, ale v životopisu není přesné označení dokončeného vzdělání.",
+          "questions": [
+            "Které dva okruhy požadavků potřebujete ověřovat odděleně?",
+            "Jak se do úvahy promítne odborné zaměření dokončeného vzdělání a doplnění pedagogické přípravy?",
+            "Jaký závěr můžete poskytnout už nyní a co musí zůstat otevřené do předložení dokladů?"
+          ],
+          "hint": "Porovnejte přesný druh vyučované činnosti s konkrétní zákonnou cestou ke kvalifikaci.",
+          "sources": [
+            "https://e-sbirka.gov.cz/sb/2004/563"
+          ]
+        }
+      ]
+    }
+  ]
+}

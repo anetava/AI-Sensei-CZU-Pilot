@@ -1,3 +1,5 @@
+import { academicCasePath } from './academic-case-path.mjs';
+
 // Each example is an authored practice task. The source supports the teaching
 // approach; the classroom evidence is supplied by the participating teacher.
 export const learningPaths = [
@@ -81,6 +83,7 @@ export const learningPaths = [
         check: 'K vlastnímu portfoliu přiložte zadání a anonymní ukázku opravy. Zapište, který poznatek z návštěvy vedl ke změně výuky a zda očekávanou činnost žáci doložili.',
         sourceUrl: 'https://www.cedefop.europa.eu/files/5586_en.pdf#page=53',
     },
+    academicCasePath,
 ];
 
 export const careerRoutes = [
@@ -93,5 +96,6 @@ export const careerRoutes = [
     { id: 'methodologist', title: 'Metodik', focus: 'Vyzkoušejte s kolegou dva komentáře k témuž výstupu a sledujte následné úpravy žáků.', pathId: 'formative' },
     { id: 'coordinator', title: 'Koordinátor', focus: 'Připravte společný postup ověřování údajů získaných pomocí generativní AI.', pathId: 'digital' },
     { id: 'subject-lead', title: 'Vedoucí předmětové komise', focus: 'Dohodněte pro mezioborový projekt milník a podmínky zpětné vazby mezi žákovskými týmy.', pathId: 'project' },
+    { id: 'academic', title: 'Vysokoškolský vyučující', focus: 'Svůj seminář propojte s doloženou argumentací a zvolte jednu situaci pro kolegiální pozorování.', pathId: academicCasePath.id },
     { id: 'leadership', title: 'Člen vedení školy', focus: 'Vyhraďte týmu čas na společné plánování, pozorování učení žáků a úpravu jedné hodiny.', pathId: 'lesson-study' },
 ];

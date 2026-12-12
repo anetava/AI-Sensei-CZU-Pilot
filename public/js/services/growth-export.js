@@ -111,6 +111,14 @@ export function downloadGrowthPortfolio(records, displayName) {
         y += 3;
 
         const competency = competencies.get(fields.competency);
+        if (fields.academicCriterionId) {
+            field('Institucionální rámec', fields.academicFrameworkTitle + ' · verze ' + fields.academicFrameworkVersion);
+            field('Kompetence rámce', fields.academicCriterionTitle);
+            field('Schválené kritérium', fields.academicCriterionText);
+            field('Doklad podle rámce', fields.academicEvidenceDescription);
+            field('Zdroj rámce', fields.academicSource);
+            field('Odkaz na zdroj', fields.academicSourceUrl);
+        }
         field('Kompetence', competency && competency.framework + ' · ' + competency.title);
         if (competency?.framework === 'KRAAU') {
             const level = competencyLevels.includes(fields.level) ? fields.level : competencyLevels[Number(fields.level) - 1];

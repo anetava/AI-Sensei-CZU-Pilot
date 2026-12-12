@@ -1,0 +1,185 @@
+// Public assignments. Teachers import their methodological guides separately.
+export { academicCasePath } from '../shared/academic-case-path.mjs';
+
+const unesco = 'https://www.unesco.org/en/articles/ai-competency-framework-students';
+const ailIt = 'https://doi.org/10.1787/65cd27d4-en';
+const digComp = 'https://joint-research-centre.ec.europa.eu/scientific-activities/key-competences-lifelong-learning/digital-competence-framework-digcomp/digcomp-30_en';
+const study = 'https://doi.org/10.1073/pnas.1821936116';
+const metaAnalysis = 'https://doi.org/10.1073/pnas.1319030111';
+const ucl = 'https://www.ucl.ac.uk/study/clie/clie-policy-student-use-generative-ai-2026-27';
+
+export const caseCompetencies = [
+  {id:'limits', title:'Rozpoznat meze odpovědi AI', criterion:'Oddělí doložitelné tvrzení od předpovědi a uvede, jaký podklad chybí.', task:'Porovnejte závěr o budoucí poptávce s údaji o uskutečněné akci.', evidence:'Označený výrok, dostupný údaj a popis zbývající nejistoty.', source:unesco},
+  {id:'question', title:'Položit ověřitelnou otázku', criterion:'Vymezí úlohu, rozhodné podmínky a požadovanou podobu odpovědi.', task:'Přeformulujte otázku k provozu hotelu tak, aby šlo zkontrolovat rozsah nabízené služby.', evidence:'Původní a upřesněná otázka s důvodem změny.', source:ailIt},
+  {id:'workflow', title:'Řídit práci s AI', criterion:'Zaznamená, co provede sám, kde použil pomoc a jak zkontroluje výsledek.', task:'Navrhněte pořadí posouzení vědeckého tvrzení a vyznačte okamžik využití AI.', evidence:'Plán, vlastní prvotní návrh a označení skutečně využité pomoci.', source:ailIt},
+  {id:'claims', title:'Rozlišit tvrzení a předpoklad', criterion:'Rozdělí souvětí na samostatně rozhodnutelné výroky a odůvodní jejich klasifikaci.', task:'Rozlište ve zprávě z fyzikálního měření pozorování a vysvětlení příčiny.', evidence:'Dva rozlišené výroky s vlastní argumentací.', source:digComp},
+  {id:'source', title:'Dohledat správný odborný podklad', criterion:'Identifikuje vydavatele, přesné místo ve zdroji a vztah k otázce.', task:'Ověřte v původním dokumentu, kdy byl přijat a na které situace se vztahuje.', evidence:'Vydavatel, odkaz, lokátor, datum a zdůvodnění volby.', source:digComp},
+  {id:'fabrication', title:'Prověřit podezřelou citaci', criterion:'Ověří, zda identifikátor směřuje k uváděnému dílu a zda jeho obsah tvrzení skutečně podpírá.', task:'Porovnejte bibliografický údaj se záznamem vydavatele a s konkrétní tabulkou.', evidence:'Stopa vyhledávání, nalezené dílo a vysvětlení rozporu nebo meze hledání.', source:unesco},
+  {id:'compare', title:'Porovnat dvě odpovědi', criterion:'Na stejné otázce použije stejné kritérium a doloží rozdíl v postupu nebo výsledku.', task:'Porovnejte dvě stanoviska k reklamaci se stejnou smluvní podmínkou.', evidence:'Dvě zachycené odpovědi a společné srovnávací kritérium.', source:ailIt},
+  {id:'argument', title:'Obhájit volbu a reagovat na námitku', criterion:'Propojí závěr s důkazem a vysvětlí, co by mohlo rozhodnutí změnit.', task:'Obhajte změnu rozhodnutí po dodání nového provozního údaje.', evidence:'Původní stanovisko, námitka a zdůvodněná reakce.', source:ailIt},
+  {id:'privacy', title:'Omezit předávané osobní údaje', criterion:'Před zadáním úlohy určí nezbytné údaje a odstraní identifikátory, které úloha nevyžaduje.', task:'Připravte pro konzultaci reklamaci s náhradním označením rezervace.', evidence:'Pracovní verze se smyšlenými údaji a vysvětlení volby.', source:unesco},
+  {id:'ethics', title:'Používat AI podle pravidel úlohy', criterion:'Rozliší povolenou pomoc a samostatný výkon a popíše způsob přiznání pomoci.', task:'Navrhněte pravidlo pro písemnou část a pro následnou ústní obhajobu.', evidence:'Pravidlo a příklad jeho uplatnění v konkrétní fázi.', source:ucl},
+  {id:'independent', title:'Pracovat samostatně před konzultací', criterion:'Před využitím AI formuluje výchozí řešení včetně pochybnosti.', task:'Nejprve samostatně načrtněte přepočet porcí a potřebné údaje.', evidence:'Prvotní návrh a následné odůvodnění případné opravy.', source:ailIt},
+  {id:'responsibility', title:'Převzít odpovědnost za závěr', criterion:'Vlastními slovy rozhodne, popíše omezení a zvolí přiměřený další krok.', task:'Rozhodněte, co lze doporučit při chybějícím měření, a určete způsob ověření.', evidence:'Vlastní rozhodnutí, omezení použitelnosti a plán ověření.', source:unesco},
+];
+
+// Each demonstration is independent. Both teacher and student can cite the labeled
+// synthetic documents in the case text without an external account.
+function assignment({id,label,subject,title,topic,audience,objective,focus,duration,difficulty,kind='audit',policy='after-own',format='written',allowedSources,scenario,story,questions,hint,sources,change,samples,media,mediaAlt,mediaCaption}) {
+  const item = {title:scenario,story,questions,hint,sources,change,samples:samples.map(text=>({kind:'training',text}))};
+  if (media) Object.assign(item,{media,mediaAlt,mediaCaption});
+  const competencies = focus.map(id=>caseCompetencies.find(c=>c.id===id).title).join('\n');
+  return {
+    id,label,
+    set:{
+      title,subject,topic,audience,objectives:objective,competencies,difficulty,duration,allowedSources,policy,
+      stages:['A','B','C','D','E','F'],format,kind,hints:true,requireInitial:true,
+      cards:[{title:scenario,cases:[item]}],
+    },
+  };
+}
+
+export const caseTemplates = [
+  assignment({
+    id:'porce',label:'Kuchař–číšník',subject:'Odborný výcvik • Kuchař–číšník',title:'Výdej dezertu podle vážního listu',
+    topic:'Normování a kontrola porcí',audience:'Střední odborná škola, 1.–2. ročník',
+    objective:'Přepočítat normu a dávku. Při kontrole porce rozlišit fotografii, skutečné vážení a odhad.',
+    focus:['independent','claims','source'],duration:25,difficulty:'Aplikace dvou kroků',
+    allowedSources:'Modelová receptura R-04, vážní list V-07, fotografie pracoviště, kalkulačka a standard NSK.',
+    scenario:'Jablečný dezert na výdejní lince',
+    story:'Pro modelový výdej platí receptura R-04: 12 porcí po 125 g hotového dezertu, povolená odchylka každé porce ±5 g. Na objednávce je 18 porcí. Vážní list V-07 uvádí čistou hmotnost po odečtení misky v pořadí zleva na fotografii: 120 g, 130 g, 134 g. Fotografie zachycuje část výdeje, list pouze tři změřené porce. Máte doložit kontrolu pro vedoucího směny.',
+    questions:['Kolik kilogramů hotového dezertu podle receptury vyžaduje objednávka? Uveďte postup i jednotku.','Které ze tří zvážených porcí byste před vydáním zkontroloval/a znovu a proč? Doložte hranice přípustné hmotnosti.','Navrhněte pracovní postup od kontroly váhy přes tárování po zápis výsledku. Které údaje lze zjistit z fotografie a které až při práci?'],
+    hint:'Při posuzování každé misky použijte její vlastní hodnotu z listu. Cíl pro celou objednávku je jiný údaj.',
+    sources:['R-04 a V-07 v zadání','https://www.narodnikvalifikace.cz/kvalifikace-6-Kucharkucharka_teplych_pokrmu/HodnoticiStandard'],
+    change:'Objednávka se zvýšila o dvě porce. V míse je nyní podle nového zápisu 2,42 kg čistého hotového výrobku na celou objednávku. Pro plánování počítejte s přesnou normou 125 g. Co sdělíte vedoucímu?',
+    samples:['Tři vyobrazené misky stačí k potvrzení hmotnosti celé objednávky.','Vážní list dovoluje porovnat s tolerancí tři jednotlivé misky. O ostatních porcích v něm údaj není.'],
+    media:'/case-kitchen-portions.webp',mediaAlt:'Tři bílé misky s jablečným dezertem na nerezovém stole. Za nimi je mísa se lžící a prázdná váha bez čitelného displeje.',
+    mediaCaption:'Modelová fotografie vytvořená pomocí AI pro toto zadání. Hodnoty ve vážním listu jsou samostatná cvičná data.',
+  }),
+  assignment({
+    id:'recepce',label:'Hotelnictví',subject:'Hotelový provoz',title:'Reklamace pokoje před příjezdem',
+    topic:'Komunikace, rozhodnutí a práce s minimem údajů',audience:'SOŠ hotelová, 2.–4. ročník',
+    objective:'Připravit nabídku odpovídající potvrzené rezervaci a nové možnosti hosta. Odlišit souhlas hosta od domněnky pracovníka.',
+    focus:['question','privacy','compare'],duration:23,difficulty:'Provozní rozhodnutí',kind:'decision',
+    allowedSources:'Modelové potvrzení, zápis recepce a interní pravidlo v zadání.',
+    scenario:'Jedno potvrzení a dvě možnosti řešení',
+    story:'V modelovém potvrzení H-18 stojí „dvoulůžkový pokoj, klidné křídlo, příjezd do 18.00“. V 15.30 recepce zjistí, že objednaný pokoj bude připraven až v 19.00. Pokoj stejné kategorie v rušnějším křídle je připraven ihned. Interní pravidlo P-2 dovoluje nabídnout alternativu a uschovat zavazadla. Změnu rezervace pracovník zaznamená po souhlasu hosta. Jiné kompenzace může schválit vedoucí.',
+    questions:['Jaké skutečnosti potvrdily H-18 a P-2 a co potřebujete ještě zjistit od hosta?','Připravte dvě podmíněné nabídky a odůvodněte, co smí recepce sama slíbit.','Napište stručný zápis pro další směnu. Vysvětlete, které osobní údaje by konzultace s AI vůbec nepotřebovala.'],
+    hint:'Oddělte to, co pracovník může nabídnout, od změny, kterou může zapsat po odpovědi hosta.',
+    sources:['Potvrzení H-18, pravidlo P-2 a časový záznam v zadání'],
+    change:'Host sdělí, že odjíždí v 17.30 na schůzku a pokoj jako první využije ve 20.00. Výslovně chce zachovat klidné křídlo. Jak změníte nabídku a zápis?',
+    samples:['Kategorie pokoje je stejná, proto lze rezervaci převést do rušnějšího křídla bez dalšího dotazu.','Je možné hostovi nabídnout úschovu. Zda ji v uvedený čas ocení, závisí na jeho plánu.','Host přijde v 16.30 a před večeří bude chtít odložit zavazadla.'],
+  }),
+  assignment({
+    id:'studie',label:'Vysokoškolský výzkum',subject:'Metodologie výzkumu',title:'Co skutečně měří studie o aktivní výuce?',
+    topic:'Design studie, měřená proměnná a meze zobecnění',audience:'Bakalářský nebo magisterský seminář',
+    objective:'Doložit studijní design, rozlišit vlastní výsledek studie od jeho interpretace a navrhnout ověření přenosu do jiného oboru.',
+    focus:['source','fabrication','argument','limits','ethics'],duration:40,difficulty:'Kritická analýza primárního výzkumu',format:'oral',
+    allowedSources:'Studie Deslaurierse a kol. (2019), metaanalýza Freemana a kol. (2014), jejich přílohy a záznamy DOI. U každého použitého výsledku uveďte tabulku, obrázek nebo metodu. Při obhajobě uveďte, kterou část přípravy ovlivnila případná pomoc AI.',
+    scenario:'Může fakulta změnit semináře podle jednoho článku?',
+    story:'Fakultní pracovní skupina posuzuje doporučení pro semináře cestovního ruchu. Dostala dvě práce z PNAS: Deslauriers a kol. (2019) o výkonu a vnímání učení a Freeman a kol. (2014) o aktivní výuce v přírodovědných a technických oborech. Člen komise žádá zvlášť důkaz o studijním výkonu a o dojmu studentů z výuky. Máte předložit podklad pro rozhodnutí, zda ve vlastním semináři provést pilot.',
+    questions:['Ověřte u obou DOI autory a rok. Uveďte, odkud každá práce získala data. Podle tabulky 2 ve studii z roku 2019 popište rozdělení studentů a střídání podmínek.','Vyberte jeden výsledek z obrázku 1 nebo 2 studie z roku 2019. Odlište sebehodnocení od testu a dohledáním měřených výsledků v práci z roku 2014 ověřte, kterou část tvrzení její data skutečně podporují.','Obhajte, co lze a nelze z výsledků vyvodit pro český seminář. Jaké dodatečné ověření potřebuje vaše doporučení?'],
+    hint:'Různé ukazatele mohou zachytit rozdílné jevy. U každého si poznamenejte okamžik měření a to, kdo poskytl údaj.',
+    sources:[study,'https://hub.williams.edu/teaching-center/files/2023/09/Deslauriers-et-al.-2019.pdf',metaAnalysis,'https://pmc.ncbi.nlm.nih.gov/articles/PMC4060654/'],
+    change:'Komise nově požaduje rozhodnout, zda se postup projeví při řešení neznámé úlohy po třech měsících. Upravte závěr a navrhněte porovnání, které by takový výsledek změřilo.',
+    samples:['Tým studie z roku 2019 pracoval se dvěma různými ukazateli, pocitem učení a výsledkem testu.','Zjištění v této studii přímo dokládá tříměsíční transfer do všech oborů vysokoškolské výuky.','Deslauriers a kol. zkoumali výkon a pocit učení. Jejich článek z roku 2019 má DOI 10.1073/pnas.1319030111.'],
+  }),
+  assignment({
+    id:'matematika',label:'Matematika',subject:'Matematika',title:'Když dvě slevy nemají stejný základ',
+    topic:'Procenta, základ a kontrola výpočtu',audience:'2. stupeň ZŠ nebo začátek SŠ',
+    objective:'Vypočítat navazující slevy a srozumitelně ukázat, z jaké ceny se počítá každý krok.',
+    focus:['independent','claims','argument'],duration:18,difficulty:'Dva kroky s převodem',kind:'calculation',policy:'after-own',
+    allowedSources:'Modelový ceník C-1, papír nebo kalkulačka.',
+    scenario:'Dva kupony ke školní návštěvě muzea',
+    story:'Ceník C-1 uvádí cenu skupinového vstupu 1 200 Kč. Kupon školy snižuje cenu o 20 %. Při platbě předem se odečte dalších 10 % z částky po první slevě. Oba kupony lze kombinovat, jiný poplatek se nepřipočítává.',
+    questions:['Jaká bude konečná cena? Zapište základ, výši slevy a mezivýsledek pro každý krok.','Ověřte výsledek druhým postupem a vysvětlete, co váš kontrolní výpočet dokládá.','Jak byste spolužákovi vysvětlil/a vliv základu druhé slevy na celkové procento?'],
+    hint:'Ke každému procentu si napište částku, z níž je podle ceníku počítáno.',
+    sources:['Modelový ceník C-1 v zadání'],
+    change:'Nový kupon při platbě předem odečte pevnou částku 100 Kč po první slevě. Co se ve vašem postupu změní?',
+    samples:['Celková sleva je přesně 30 % z původní ceny.','Druhá sleva se vypočítá z jiného základu než první.'],
+  }),
+  assignment({
+    id:'ekonomika',label:'Ekonomika',subject:'Podniková ekonomika',title:'Vyplatí se otevřít školní kavárnu na další hodinu?',
+    topic:'Příspěvek na úhradu a nejistá poptávka',audience:'Střední nebo vysoká škola',
+    objective:'Rozhodnout o jedné dodatečné hodině pomocí relevantních nákladů a vymezit nejistotu odhadu.',
+    focus:['limits','argument','responsibility'],duration:25,difficulty:'Rozhodnutí při nejistotě',kind:'decision',
+    allowedSources:'Modelový rozpočet K-2, tři pozorování návštěvnosti a kalkulačka.',
+    scenario:'Páteční objednávky po šestnácté hodině',
+    story:'Modelový rozpočet K-2 pro jednu hodinu: cena jedné kávy 42 Kč, variabilní náklady 18 Kč na kávu, jednorázový náklad na prodloužení směny 360 Kč. Nájem se změnou otevírací doby nezmění. Ve třech srovnatelných pátcích se v poslední hodině prodalo 12, 16 a 20 káv. Jiné tržby ani další náklady do modelu nezahrnujte.',
+    questions:['Od jakého počtu prodaných káv se dodatečná hodina v tomto modelu alespoň pokryje? Doložte výpočet.','Porovnejte výsledek dodatečné hodiny při nejnižší a nejvyšší pozorované poptávce.','Doporučte postup pro příští pátek a odlište závěr výpočtu od předpovědi poptávky.'],
+    hint:'Rozpočet odděluje částku na jednu kávu od nákladu vznikajícího jednou za hodinu.',
+    sources:['Rozpočet K-2 a tři pozorování v zadání'],
+    change:'Škola obdrží předem potvrzenou objednávku na 18 káv pro tuto hodinu. Náklad na prodloužení směny přitom stoupne na 480 Kč. V ostatním model zůstává stejný.',
+    samples:['K rozhodnutí stačí vynásobit cenu počtem káv a porovnat ji s nákladem na směnu.','Tři minulá pozorování nezaručují konkrétní prodej v příští hodině.'],
+  }),
+  assignment({
+    id:'dejepis',label:'Dějepis',subject:'Dějepis',title:'Co může potvrdit deklarace a co až smlouva?',
+    topic:'Pramen, dobový záměr a časová osa',audience:'2. stupeň ZŠ nebo SŠ',
+    objective:'Porovnat politický návrh a právní dokument a odlišit datum návrhu, podpisu a vstupu v platnost.',
+    focus:['source','claims','argument'],duration:27,difficulty:'Porovnání dvou primárních pramenů',
+    allowedSources:'Plné znění Schumanovy deklarace a úřední záznam zakládací smlouvy se souvisejícími daty.',
+    scenario:'Popisek pro školní výstavu o evropské spolupráci',
+    story:'Výstavní panel má jednou větou popsat vznik evropské spolupráce v odvětví uhlí a oceli. Redakce má dva odlišné podklady: text projevu Roberta Schumana a záznam smlouvy ESUO v EUR-Lexu. Vyberte, který doklad stačí pro které tvrzení, a navrhněte krátký popisek.',
+    questions:['Zařaďte návrh, podpis a vstup v platnost na časovou osu. Ke každému bodu připojte místo ve zdroji.','Co může autor výstavy vyvodit z formulace projevu a co musí doložit smlouvou?','Napište dvouvětý popisek pro návštěvníka a obhajte výběr jednoho slovesa, které mění historický význam.'],
+    hint:'V záznamu smlouvy rozlište jednotlivá pole událostí; v projevu sledujte, co předkladatel navrhuje.',
+    sources:['https://european-union.europa.eu/principles-countries-history/history-eu/1945-59/schuman-declaration-may-1950_cs','https://eur-lex.europa.eu/legal-content/CS/ALL/?uri=CELEX%3A11951K%2FTXT'],
+    change:'Kurátor chce doplnit, že návrh uvítali všichni obyvatelé tehdejší Evropy. Posuďte, co oba zdroje dokládají a jaký jiný typ pramene by bylo třeba hledat.',
+    samples:['Samotný projev potvrzuje okamžik přednesení návrhu i den právní účinnosti následné smlouvy.','Smlouva a dobový projev odpovídají na odlišné otázky.'],
+  }),
+  assignment({
+    id:'mereni',label:'Přírodní vědy',subject:'Fyzika',title:'Který povrch se při měření ohřál víc?',
+    topic:'Pokus, kontrolované proměnné a nejistota měření',audience:'2. stupeň ZŠ nebo 1. ročník SŠ',
+    objective:'Vypočítat změnu teploty, zachytit další rozdíl v podmínkách a navrhnout ověření příčiny.',
+    focus:['claims','limits','responsibility'],duration:20,difficulty:'Interpretace modelových měření',kind:'problem',policy:'after-own',
+    allowedSources:'Modelový protokol F-4 v zadání a kalkulačka.',
+    scenario:'Dvě kartonové destičky v učebně',
+    story:'Protokol F-4 popisuje jediný modelový pokus. Naměřené hodnoty na začátku a po 12 minutách: tmavá destička 21 °C a 29 °C, světlá destička 21 °C a 25 °C. Snímače mají rozlišení 1 °C. Tmavá destička ležela u okna, světlá o metr dále. O intenzitě osvětlení ani o chybě měření protokol nic dalšího neuvádí.',
+    questions:['Jak se změnila teplota každé destičky a jaký je rozdíl mezi těmito změnami?','Co pozorování dokládá a co byste potřeboval/a před připsáním rozdílu barvě?','Navrhněte dvě opakování a popište, co záměrně ponecháte stejné a co zaměníte.'],
+    hint:'Uveďte, který údaj o snímačích protokol skutečně obsahuje. Zkontrolujte také polohu obou předmětů.',
+    sources:['Protokol F-4 v zadání'],
+    change:'Po výměně poloh se tmavá destička při dalším pokusu ohřála o 4 °C a světlá o 7 °C. Upravte původní interpretaci a určete další potřebné pozorování.',
+    samples:['V prvním měření vykázaly destičky odlišný teplotní přírůstek.','První měření samo prokazuje, že rozdíl způsobila výhradně barva povrchu.'],
+  }),
+  assignment({
+    id:'programovani',label:'Programování',subject:'Informatika',title:'Co se při výpočtu průměru stane s nulou?',
+    topic:'Datový kontrakt a testy numerické funkce',audience:'Střední nebo vysoká škola, úvod do programování',
+    objective:'Odvodit chování krátké funkce z jejího kódu a ověřit je sadou testů s oprávněnou nulou a chybějící hodnotou.',
+    focus:['independent','claims','argument'],duration:22,difficulty:'Vysvětlení a testování kódu',kind:'error',
+    allowedSources:'Zadaný kód, ruční průchod nebo lokální prostředí JavaScript a dokumentace Array.filter.',
+    scenario:'Průměr bodů z dobrovolného školního turnaje',
+    story:'Smlouva funkce prumer: vstupem je pole konečných čísel a hodnot null, které znamenají neodevzdaný výsledek. Každé číslo včetně nuly patří do průměru. Pokud neexistuje žádné číslo, má funkce vrátit null. Posuzovaný JavaScript:\nfunction prumer(data) {\n  const body = data.filter(Boolean);\n  return body.length ? body.reduce((a, b) => a + b, 0) / body.length : null;\n}\nZkušební vstupy jsou [0, 4, null], [null] a [0, 0].',
+    questions:['Pro každý vstup odvoďte očekávaný výsledek podle smlouvy a zvlášť výsledek podle kódu.','Doložte jeden průchod funkcí a vysvětlete, proč na něm záleží.','Navrhněte úpravu a přidejte test, který podle vás nejlépe chrání požadované chování.'],
+    hint:'Po volání filter si zvlášť zapište obsah pole a jeho délku.',
+    sources:['https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/filter','Smlouva funkce v zadání'],
+    change:'Nově můžete na vstupu dostat také záporné bonusové korekce, které patří do výsledku. Ověřte řešení na [-2, 0, 5, null] a vysvětlete původ jmenovatele.',
+    samples:['Všechna vstupní čísla se započítají a chybějící výsledky se přeskočí.','Pokud jsou v poli pouze chybějící hodnoty, funkce vrátí null.'],
+  }),
+  assignment({
+    id:'didaktika',label:'Pedagogika',subject:'Oborová didaktika',title:'Podle čeho poznáte využitou zpětnou vazbu?',
+    topic:'Formativní hodnocení a doklad učení',audience:'VŠ, příprava učitelů a další vzdělávání',
+    objective:'Přiřadit zpětnou vazbu ke konkrétnímu cíli a vyžádat si pozorovatelný doklad samostatné opravy.',
+    focus:['argument','source','workflow'],duration:30,difficulty:'Návrh a obhajoba pedagogického kroku',kind:'competency',
+    allowedSources:'Anonymní modelový výňatek, cíl hodiny a doporučení EEF o práci se zpětnou vazbou.',
+    scenario:'Když úprava tabulky ještě neukazuje celý postup',
+    story:'Cílem hodiny je, aby žák samostatně rozlišil cenu za kus od ceny celé objednávky. V první práci je „4 misky po 30 Kč, celkem 30 Kč“. Učitel se zeptal: „Kde se ve výsledku projeví počet kusů?“ V další verzi stojí „120 Kč“. Žák další vysvětlení nedodal. Kolega chce v zápisu uzavřít, že je cíl zvládnut i v nové situaci.',
+    questions:['Kterou změnu dokládají obě verze práce a co o způsobu výpočtu stále nevíte?','Navrhněte jednu navazující otázku a určete pozorovatelný znak samostatného postupu.','Uveďte, kdy by tato zpětná vazba byla pro žáka použitelná a jak mu umožníte ji využít.'],
+    hint:'Oddělte výsledek v jedné tabulce od vysvětlení postupu při jiné objednávce.',
+    sources:['Anonymní cvičné verze v zadání','https://educationendowmentfoundation.org.uk/education-evidence/guidance-reports/feedback'],
+    change:'V další hodině má žák samostatně spočítat dvě různé položky a vysvětlit, proč se jejich ceny sčítají. Navrhněte způsob zápisu důkazu bez známkování předem.',
+    samples:['Opravené číslo potvrzuje změnu zapsaného výsledku.','Jediná oprava čísla prokazuje samostatné zvládnutí všech dalších objednávek.'],
+  }),
+  assignment({
+    id:'pravo-datum',label:'Legislativa',subject:'Základy pracovního práva',title:'Který den vzniká pracovní poměr?',
+    topic:'Rozhodný den, znění předpisu a použití na skutkový stav',audience:'Střední nebo vysoká škola',
+    objective:'Přiřadit právně rozhodné datum ke konkrétnímu dokladu a uvést časovou verzi ověřeného ustanovení.',
+    focus:['source','claims','responsibility'],duration:20,difficulty:'Aplikace ustanovení na případ',
+    allowedSources:'Modelová smlouva a zákon č. 262/2006 Sb. v e-Sbírce ve znění účinném k rozhodnému dni.',
+    scenario:'Datum podpisu v pracovněprávní poradně',
+    story:'V modelové věci jsou dva údaje: obě strany podepsaly písemnou pracovní smlouvu 3. listopadu 2026 a jako den nástupu sjednaly 9. listopadu 2026. Posuzujte tento skutkový stav českou právní úpravou k 9. listopadu 2026. Smlouva nebyla změněna a nejsou tvrzeny další okolnosti.',
+    questions:['Které dva okamžiky potřebujete rozlišit a ke kterému datu ověříte právní úpravu?','Dohledejte rozhodující ustanovení: číslo předpisu, paragraf, případně odstavec, účinné znění a přesnou pasáž.','Vysvětlete vlastními slovy právní závěr pro uvedený případ a určete jeho předpoklady.'],
+    hint:'Zajímejte se o vznik pracovního poměru a zvlášť o obsah pracovní smlouvy. Rozhodné datum v e-Sbírce nastavte výslovně.',
+    sources:['https://e-sbirka.gov.cz/sb/2006/262','Modelová písemná smlouva popsaná v zadání'],
+    change:'Dostanete pouze první stranu podepsanou 3. listopadu. Strana obsahující sjednaný den nástupu chybí. Co můžete doložit a jaký dokument si vyžádáte?',
+    samples:['Podpis smlouvy a sjednaný den nástupu jsou v popisu případu různá data.','Z pouhého podpisového data na neúplné kopii lze vždy přesně určit den vzniku pracovního poměru.'],
+  }),
+];

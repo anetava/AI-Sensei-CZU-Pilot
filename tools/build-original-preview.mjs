@@ -145,7 +145,7 @@ const policy = emulator =>
     "form-action 'none'",
   ].join('; ');
 const banner =
-  '<aside id="preview-bar" aria-label="Testovací prostředí"><span><strong>Testovací ANTE Studio</strong><span id="preview-identity"></span> · <span id="preview-note">Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.</span></span><span id="preview-accounts" hidden><button type="button" data-role="professor">Vstoupit jako ukázkový učitel</button><button type="button" data-role="student">Vstoupit jako ukázkový student</button></span><span id="preview-links"><label id="school-roles-label">Ukázková role <select id="school-roles" aria-label="Otevřít školní roli"><option value="">Vybrat…</option><option value="professor">Začínající učitel</option><option value="experienced">Zkušený učitel</option><option value="mentor">Uvádějící učitel</option><option value="director">Ředitelka školy</option><option value="instructor">Instruktor firmy</option><option value="student">Žák · první účet</option><option value="learner2">Žák · druhý účet</option><option value="learner3">Žák · třetí účet</option></select></label> <a id="preview-institution" href="/institution/?role=admin" target="_blank" rel="noopener noreferrer" hidden>Správa ukázkové školy</a> <a id="preview-second-role" target="_blank" rel="noopener noreferrer" hidden></a></span></aside>';
+  '<aside id="preview-bar" aria-label="Testovací prostředí"><span><strong>Testovací ANTE Studio</strong><span id="preview-identity"></span> · <span id="preview-note">Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.</span></span><span id="preview-accounts" hidden><button type="button" data-role="professor">Vstoupit jako ukázkový učitel</button><button type="button" data-role="student">Vstoupit jako ukázkový student</button></span><span id="preview-links"><label id="school-roles-label">Ukázková role <select id="school-roles" aria-label="Otevřít školní roli"><option value="">Vybrat…</option><option value="professor">Začínající učitel</option><option value="experienced">Zkušený učitel</option><option value="mentor">Uvádějící učitel</option><option value="director">Ředitelka školy</option><option value="instructor">Instruktor firmy</option><option value="student">Žák · první účet</option><option value="learner2">Žák · druhý účet</option><option value="learner3">Student · dospělý modelový účet</option><option value="candidate">Dospělý uchazeč · mimo školu</option><option value="employer">Zaměstnavatel</option></select></label> <a id="preview-institution" href="/institution/?role=admin" target="_blank" rel="noopener noreferrer" hidden>Správa ukázkové školy</a> <a id="preview-second-role" target="_blank" rel="noopener noreferrer" hidden></a></span></aside>';
 
 export async function buildOriginalPreview(destination, {emulator = false} = {}) {
   const output = path.resolve(destination);
@@ -269,7 +269,7 @@ export async function buildOriginalPreview(destination, {emulator = false} = {})
       path.join(temp, 'vendor/licenses.txt'),
       licenses.join('\n\n'),
     );
-    for (const file of ['styles.css', 'studio.css', 'growth.css', 'theme.mjs', 'workshop-joint.jpg', 'ante-classroom.webp']) {
+    for (const file of ['styles.css', 'studio.css', 'growth.css', 'theme.mjs', 'workshop-joint.jpg', 'ante-classroom.webp', 'case-kitchen-portions.webp']) {
       await copyFile(path.join(publicDir, file), path.join(temp, file));
     }
     for (const name of (await readdir(path.join(publicDir, 'locales'))).filter(
@@ -280,6 +280,9 @@ export async function buildOriginalPreview(destination, {emulator = false} = {})
         path.join(temp, 'locales', name),
       );
     }
+    const caseAssets=path.join(temp,'js','case-studio','assets');
+    await mkdir(caseAssets,{recursive:true});
+    await copyFile(path.join(publicDir,'js/case-studio/assets/legislativa.students.json'),path.join(caseAssets,'legislativa.students.json'));
     await rename(temp, output);
     return output;
   } finally {

@@ -1,3 +1,4 @@
+import {careerAccounts,schoolLabDocuments} from '../staging/original/school-labs.mjs';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
@@ -15,7 +16,7 @@ export async function provisionEmulatorSchool(password) {
   const app = initializeApp({projectId:CABINET_EMULATOR_PROJECT},'horizont-seed-'+crypto.randomUUID());
   try {
     const auth = getAuth(app);
-    for (const {uid, email, displayName, role} of Object.values(schoolAccounts)) {
+    for (const {uid, email, displayName, role} of Object.values({...schoolAccounts,...careerAccounts})) {
       let principal;
       try { principal = await auth.getUser(uid); }
       catch (error) {
@@ -32,7 +33,7 @@ export async function provisionEmulatorSchool(password) {
       if (!principal.customClaims?.role) await auth.setCustomUserClaims(uid,{...principal.customClaims,role});
     }
     const db = getFirestore(app);
-    const documents = professionalSchoolDocuments(Timestamp.now());
+    const documents = {...professionalSchoolDocuments(Timestamp.now()),...schoolLabDocuments()};
     const refs = Object.keys(documents).map(path => db.doc(path));
     await db.runTransaction(async tx => {
       const current = await tx.getAll(...refs);

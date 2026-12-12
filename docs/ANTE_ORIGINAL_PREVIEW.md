@@ -55,3 +55,14 @@ Sestavení obsahuje místní kopie front-endových knihoven, písma a českých,
 4. Pro opačný postup zadejte v části **Nový výcvik** slovní úkol a spusťte výcvik. Student nahraje vlastní fotografii. Učitel ji ohodnotí v **Ruční posouzení**. Po skončení lze práci posoudit v **Archivu ukončených výcviků**. Student ji najde v **Moje odevzdané fotografie**.
 
 Ukázkový snímek dřevěného spoje byl vytvořen pomocí AI. Soukromý kabinet ukládá cvičné fotografie a odpovědi v daném prohlížeči. Pro společnou výuku z různých zařízení je potřeba samostatný školní backend. Používejte zde modelové podklady.
+
+## Karty, univerzita a kariéra
+
+| Role | Průchod v testovacím kabinetu |
+|---|---|
+| Vyučující | V **Kazuistiky a audit AI** otevřete pracovní kopii, upravte případ, potvrďte kontrolu a zadejte sadu skupině. Historie umožňuje otevřít dřívější verzi jako novou pracovní kopii. [Otevřít studio](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#case-studio) |
+| Student | V **Kazuistiky a portfolio** zkuste například výdej dezertu nebo hotelovou halu. Vyřešte otázky, doplňte podklady a odešlete. Po vrácení práci opravte. Po přijetí vyberte výsledek do svého portfolia. [Otevřít studentskou část](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=student&institution=horizont#student/cases) |
+| Univerzita | V semináři lze vybrat schválený partnerský projekt a kritéria konkrétní verze rámce. K dispozici je modelové zadání dvojice vědeckých článků. U dospělého modelového studenta Víta odkaz v jeho portfoliu otevírá osobní kariérní preference. [Seminář](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#university) · [Dospělý student](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=learner3&institution=horizont#student/cases) |
+| Zájemce mimo školu a firma | Otevřete v samostatných kartách nového modelového zájemce a zaměstnavatele. Zájemce může založit vlastní dočasný účet bez školní role. Firma ve své části spravuje nabídky a odpovídá na výslovný zájem. [Založit modelový účet](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?careerJoin=1) · [Vyzkoušet připravený účet](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=candidate&careerDesk=1#career) · [Otevřít firmu](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=employer&careerDesk=1#talent) |
+
+Původní soukromé zkouškové materiály se importují v učitelské knihovně autentizované databázové sestavy. Soubor s více obory zobrazí před uložením výběr sady. Originální materiály a odpovědi se nevkládají do distribučního balíku. Živé odborné zkoušení vyžaduje kontrolu aktuálního obsahu vyučujícím.

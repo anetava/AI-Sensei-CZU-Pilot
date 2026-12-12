@@ -1,3 +1,4 @@
+import {careerAccounts,schoolLabDocuments} from './school-labs.mjs';
 import { learningRollup } from '../../functions/src/school-rollup.ts';
 import { demoPeople, schoolAccounts, schoolFixtures, schoolId, professionalSchoolDocuments } from './professional-school.mjs';
 import {lessonPassages,lessonTutor} from '../../functions/src/lesson-tutor.ts';
@@ -10,7 +11,7 @@ const accountKey = 'ante-original-preview-account-v1';
 const courseEditionKey = 'ante-original-preview-courses-edition';
 const rooms = 'ukazkova-trida';
 export const previewPassword = 'Ukazka-ANTE';
-export const accounts = schoolAccounts;
+export const accounts = Object.freeze({...schoolAccounts,...careerAccounts});
 export class Timestamp {
   constructor(seconds, nanoseconds = 0) {
     this.seconds = seconds;
@@ -38,7 +39,7 @@ export class Timestamp {
 function fixtures() {
   const { professor, student } = accounts;
   const now = Timestamp.now();
-  const records = professionalSchoolDocuments(now);
+  const records = {...professionalSchoolDocuments(now),...schoolLabDocuments()};
   records['lessons/overeni-zdroje'] = {
     id: 'overeni-zdroje',
     title: 'Jak ověřit zdroj',
@@ -100,6 +101,9 @@ globalThis.addEventListener?.('storage', (event) => {
   if (event.key === databaseKey) announceData();
 });
 function userFor(role) {
+  if(typeof role==='string' && /^guest-[a-f0-9-]{36}$/.test(role)){
+    return {uid:role,role:'guest',email:null,isAnonymous:true,careerDesk:true,displayName:'Samostatný modelový zájemce',getIdTokenResult:async()=>({claims:{}})};
+  }
   const user = accounts[role];
   return (
     user && {
@@ -127,8 +131,16 @@ export async function initializeFirebase() {
   await withDatabaseLock(() => {
     const records = loadDocuments();
     const edition=localStorage.getItem(courseEditionKey);
-    if(edition === '2') return;
-    if(edition!=='1' && Object.hasOwn(records,'groups/'+rooms)){
+    if(edition === '5') return;
+    for(const [path,row] of Object.entries(schoolLabDocuments())) if (!Object.hasOwn(records,path)) records[path]=row;
+    for(const person of Object.values(careerAccounts)){
+      const profile=records['users/'+person.uid];
+      if(profile?.institutionId===schoolId && !records['institutions/'+schoolId+'/members/'+person.uid])delete profile.institutionId;
+    }
+    if(['3','4'].includes(edition)){
+      localStorage.setItem(databaseKey,serialize(records));localStorage.setItem(courseEditionKey,'5');return;
+    }
+    if(!['1','2'].includes(edition) && Object.hasOwn(records,'groups/'+rooms)){
       for(const [path,lesson] of Object.entries(sampleCourses(accounts.professor.uid,rooms,Timestamp.now())))
         if(!Object.hasOwn(records,path)) records[path]=lesson;
     }
@@ -136,14 +148,14 @@ export async function initializeFirebase() {
     for(const [path,record] of Object.entries(fixture)){
       if(!(path in school || path.startsWith('users/') || path.startsWith('students/')))continue;
       if(!Object.hasOwn(records,path))records[path]=record;
-      else if(path.startsWith('users/') && !records[path].institutionId)records[path].institutionId=schoolId;
+      else if(/^users\/[^/]+$/.test(path) && school['institutions/'+schoolId+'/members/'+path.slice(6)] && !records[path].institutionId)records[path].institutionId=schoolId;
     }
     const group=records['groups/'+rooms];
     if(group)for(const key of ['studentIds','students']){
       if(Array.isArray(group[key])) group[key]=[...new Set([...group[key],demoPeople.learner2.uid,demoPeople.learner3.uid])];
     }
     localStorage.setItem(databaseKey,serialize(records));
-    localStorage.setItem(courseEditionKey,'2');
+    localStorage.setItem(courseEditionKey,'5');
   });
 }
 export function onAuthStateChanged(_auth, callback) {
@@ -165,6 +177,12 @@ export async function signInWithEmailAndPassword(_auth, email, password) {
   storageFor(accountKey).setItem(accountKey,Object.keys(accounts).find(k=>accounts[k]===identity));
   authListeners.forEach((callback) => callback(auth.currentUser));
   return { user: auth.currentUser };
+}
+export async function signInAnonymously() {
+  if(auth.currentUser?.isAnonymous)return {user:auth.currentUser};
+  if(auth.currentUser)throw Error('Otevřete registraci v samostatné kartě.');
+  storageFor(accountKey).setItem(accountKey,'guest-'+crypto.randomUUID());
+  authListeners.forEach(callback=>callback(auth.currentUser));return {user:auth.currentUser};
 }
 export async function signOut() {
   storageFor(accountKey).removeItem(accountKey);
@@ -228,6 +246,14 @@ function documentSnapshot(ref, records) {
     get: (field) => lookup(records[ref.path], field),
   };
 }
+function frameworkAccess(path,records,write=false) {
+  const [base,school,collection,,sub,...rest]=path.split('/');
+  if (base!=='institutions' || !['academicFrameworks','academicFrameworkDrafts'].includes(collection)) return;
+  const role=records['institutions/'+school+'/members/'+auth.currentUser?.uid]?.role;
+  const allowedRead=collection==='academicFrameworkDrafts' ? role==='admin' && !sub :
+    ['teacher','admin'].includes(role) && (!sub || (sub==='revisions' && rest.length<=1));
+  if (write || !allowedRead) throw Object.assign(Error('K rámcům této instituce nemáte požadované oprávnění.'),{code:'permission-denied'});
+}
 function applies(value, condition) {
   switch (condition.op) {
     case '==':
@@ -250,6 +276,7 @@ function applies(value, condition) {
 function snapshot(ref) {
   requireUser();
   const records = loadDocuments();
+  frameworkAccess(ref.path,records);
   if (ref.kind === 'doc') return documentSnapshot(ref, records);
   const prefix = ref.path + '/';
   let docs = Object.keys(records)
@@ -350,8 +377,9 @@ function writeField(object, key, value) {
     );
   else target[field] = value;
 }
-function applyOperations(records, operations) {
+function applyOperations(records, operations, approvedFrameworkCommand=false) {
   for (const { kind, ref, data, merge } of operations) {
+    if (!approvedFrameworkCommand) frameworkAccess(ref.path,records,true);
     if (kind === 'delete') {
       delete records[ref.path];
       continue;
@@ -370,7 +398,7 @@ function applyOperations(records, operations) {
 let localQueue = Promise.resolve();
 function withDatabaseLock(operation) {
   if (globalThis.navigator?.locks)
-    return navigator.locks.request(databaseKey, operation);
+    return navigator.locks.request(databaseKey, async () => operation());
   const result = localQueue.then(operation);
   localQueue = result.catch(() => {});
   return result;
@@ -385,7 +413,10 @@ export function runTransaction(_db, operation) {
     const records = loadDocuments(),
       changes = [];
     const transaction = {
-      get: async (ref) => documentSnapshot(ref, records),
+      get: async (ref) => {
+        frameworkAccess(ref.path,records);
+        return documentSnapshot(ref,records);
+      },
       set(ref, data, options) {
         changes.push({ kind: 'set', ref, data, merge: options?.merge });
         return this;
@@ -509,6 +540,32 @@ async function previewClassReport(action, data) {
 export function httpsCallable(_functions, name) {
   return async (data) => {
     requireUser();
+    if(name==='caseDesigner' && data?.action==='availability')return {data:{available:false}};
+    if(name==='caseStudio'||name==='careerPilot'||name==='universityFramework'){
+      const uid=auth.currentUser.uid,role=auth.currentUser.role;
+      return withDatabaseLock(async()=>{
+        if(auth.currentUser?.uid!==uid)throw Error('Účet se změnil.');
+        const records=loadDocuments(),writes=[];
+        const ctx={uid,role,preview:true,now:Date.now(),id:()=>crypto.randomUUID(),
+          draw(n){const range=0x100000000,limit=range-range%n;let v;do{v=crypto.getRandomValues(new Uint32Array(1))[0];}while(v>=limit);return v%n;},
+          get:async p=>Object.hasOwn(records,p)?{...records[p],id:p.split('/').pop()}:null,
+          list:async(base,key,value)=>Object.entries(records).filter(([p,v])=>p.startsWith(base+'/')&&!p.slice(base.length+1).includes('/')&&(!key||v[key]===value)).map(([p,v])=>({...v,id:p.split('/').pop()})),
+          put:(path,row)=>writes.push({kind:'set',ref:{path},data:row}),remove:path=>writes.push({kind:'delete',ref:{path}})};
+        let output;
+        if(name==='caseStudio'){
+          const {caseCommand}=await import('../../functions/src/case-session.ts');
+          output=await caseCommand(ctx,data,await import('../../public/js/case-studio/audit-model.mjs'),Object.keys((await import('../../public/js/career/domain.mjs')).careerCatalog.skills));
+        }else if(name==='universityFramework'){
+          const {universityFrameworkCommand}=await import('../../functions/src/university-framework.ts');
+          output=await universityFrameworkCommand(ctx,data);
+        }else{
+          const {talentCommand}=await import('../../functions/src/talent-session.ts');
+          output=await talentCommand(ctx,data,await import('../../public/js/career/domain.mjs'));
+        }
+        if(auth.currentUser?.uid!==uid)throw Error('Účet se změnil.');
+        applyOperations(records,writes,name==='universityFramework');return {data:output};
+      });
+    }
     if(name==='professionalCoach' && data?.action==='availability')return {data:{available:false}};
     if(name==='schoolLearningSummary'){
       const records=loadDocuments(),prefix='institutions/'+schoolId+'/';

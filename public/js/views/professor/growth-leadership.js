@@ -1,7 +1,10 @@
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import '../../case-studio/school-summary.js';
+import '../../case-studio/licence.js';
 import { supportTopics } from '../../services/professional-growth.js';
+import './university-frameworks.js';
 
-const sections = { support: 'Metodická podpora', plans: 'Plány kvality', pairs: 'Mentorské dvojice', offers: 'Partnerské stáže', learning: 'Výuka a odborný výcvik' };
+const sections = { support: 'Metodická podpora', plans: 'Plány kvality', pairs: 'Mentorské dvojice', offers: 'Partnerské stáže', learning: 'Výuka a odborný výcvik', frameworks:'Kompetenční rámce' };
 const planStates = { planned: 'Naplánováno', active: 'Probíhá', reviewed: 'Vyhodnoceno' };
 const offerStates = { proposed: 'Čeká na posouzení', approved: 'Schváleno pro učitele', declined: 'Neschváleno' };
 const criteria = {
@@ -113,6 +116,7 @@ class GrowthLeadership extends LitElement {
     }
 
     async _load(tab) {
+        if (tab === 'frameworks') return;
         const scope = this._context;
         if (!this._current(scope)) return;
         const ticket = this._reads[tab] = (this._reads[tab] || 0) + 1;
@@ -357,8 +361,9 @@ class GrowthLeadership extends LitElement {
             ${tab === 'plans' && this._draft ? this._planForm() : nothing}
             ${this._busy[tab] ? html`<p role="status">Načítám podklady školy…</p>` : nothing}
             ${!data ? nothing : tab === 'support' ? this._support(data) : tab === 'plans' ? this._plans(data) : tab === 'pairs' ? this._pairs(data) : tab === 'learning' ? this._learning(data) : this._offers(data)}
-            <div class="growth-actions"><button class="growth-secondary" ?disabled=${this._busy[tab] || !!this._saving}
-                @click=${() => this._load(tab)}>Obnovit přehled</button></div>
+            ${tab === 'frameworks' ? html`<university-frameworks manage .school=${this.school} .uid=${this.uid}></university-frameworks>` :
+                html`<div class="growth-actions"><button class="growth-secondary" ?disabled=${this._busy[tab] || !!this._saving}
+                @click=${() => this._load(tab)}>Obnovit přehled</button></div>`}
             <dialog class="growth-print" aria-label="Rozvojové plány k tisku" @close=${() => { this._printRows = []; }}>
                 <h1>Rozvojové plány školy</h1><p>${this.school.name}</p>
                 ${this._printRows.map(row => html`<article class="growth-record"><h2>${row.title}</h2>${this._planBody(row)}</article>`)}

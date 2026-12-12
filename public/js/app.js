@@ -1,4 +1,6 @@
 import './views/professor/school-professional-portal.js';
+import './career/workspace.js';
+import './career/enrol.js';
 import { professionalWorkspace } from './services/professional-growth.js';
 import { rememberLegacyClaims } from "./utils/legacy-access.mjs";
 import { initializeFirebase, auth, db } from './firebase-init.js';
@@ -35,12 +37,23 @@ async function main() {
         return;
     }
 
+    if(new URLSearchParams(location.search).get('careerJoin')==='1'){
+        document.getElementById('app-container').replaceChildren(document.createElement('career-pilot-entry'));
+        return;
+    }
     onAuthStateChanged(auth, async (user) => {
         if (user) {
             // Zobrazíme loading ihneď, lebo získavanie roly môže trvať
             showGlobalSpinner(translationService.t('common.app_setting_account'));
 
-            let desk = new URLSearchParams(location.search).get('schoolDesk');
+            const params = new URLSearchParams(location.search);
+            if (params.get('careerDesk') === '1' || user.careerDesk === true) {
+                sessionStorage.removeItem('userRole');
+                document.getElementById('app-container').replaceChildren(document.createElement('ante-career-workspace'));
+                hideGlobalSpinner();
+                return;
+            }
+            let desk = params.get('schoolDesk');
             if (!desk) {
                 try {
                     const membership = await professionalWorkspace(user.uid).school();
