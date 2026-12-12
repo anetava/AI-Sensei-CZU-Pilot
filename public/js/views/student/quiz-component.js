@@ -359,7 +359,7 @@ export class StudentQuiz extends LitElement {
                 </div>
 
                 <div class="bg-blue-100/50 p-3 text-center text-xs text-blue-600">
-                    ANTE Studio připravilo procvičování podle Vašich předchozích odpovědí.
+                    Antevia připravila procvičování podle Vašich předchozích odpovědí.
                 </div>
             </div>
         `;

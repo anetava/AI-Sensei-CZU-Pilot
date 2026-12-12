@@ -1,6 +1,6 @@
 # Datový model institucí ANTE
 
-Institucionální prostředí používá vlastní projekt Firebase Auth a Firestore s pravidly `firestore.institutions.rules`. Původní ANTE Studio používá svoji stávající konfiguraci a pravidla. Pravidla institucí se smějí nasadit pouze do samostatného projektu určeného pro ANTE. Nasazení samostatných pravidel do stávajícího projektu by odepřelo přístup k původním kolekcím.
+Institucionální prostředí používá vlastní projekt Firebase Auth a Firestore s pravidly `firestore.institutions.rules`. Původní Antevia používá svoji stávající konfiguraci a pravidla. Pravidla institucí se smějí nasadit pouze do samostatného projektu určeného pro ANTE. Nasazení samostatných pravidel do stávajícího projektu by odepřelo přístup k původním kolekcím.
 
 Po ověření identity v Auth určuje oprávnění záznam člena v konkrétní instituci. Uživatel může mít v různých institucích odlišné role. Založení instituce a prvního správce vyžaduje důvěryhodný proces s Admin SDK. Klient otevírá instituci podle jejího ID. Firestore nezveřejňuje adresář institucí.
 

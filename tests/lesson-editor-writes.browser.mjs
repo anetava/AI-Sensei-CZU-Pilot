@@ -67,9 +67,9 @@ test('original teacher lesson editor preserves document and author boundaries ac
         const fields = {title:'Měření teploty ve školním dvoře', subject:'Přírodopis', topic:'Srovnání půdy ve stínu a na slunci'};
         await editor.getByPlaceholder('Např. Úvod do marketingu').fill(fields.title);
         await editor.getByPlaceholder('Např. Dějepis').fill(fields.subject);
-        await editor.getByPlaceholder('Stručný popis lekce...').fill(fields.topic);
+        await editor.getByLabel('Popis lekce').fill(fields.topic);
         assert.deepEqual(await lessonPaths(), before);
-        const create = editor.getByRole('button', {name:/Vytvořit manuálně/});
+        const create = editor.getByRole('button', {name:/Vytvořit koncept/});
         // Two activations during the same pending write must reuse the newly allocated document.
         await create.evaluate(button => { button.click(); button.click(); });
         await expect(page).toHaveURL(/#editor\/[^/]+$/);

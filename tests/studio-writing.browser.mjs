@@ -41,8 +41,8 @@ test('Studio branding and writing space survive desktop and phone layouts in bot
         });
         const teacher = await context.newPage();
         await teacher.goto(origin);
-        await expect(teacher).toHaveTitle('ANTE Studio');
-        await expect(teacher.locator('login-view .ante-login-identity strong')).toHaveText('ANTE Studio');
+        await expect(teacher).toHaveTitle('Antevia');
+        await expect(teacher.locator('login-view .ante-login-identity strong')).toHaveText('Antevia');
         await teacher.locator('button[data-role="professor"]').click();
         await teacher.locator('professor-dashboard-view').waitFor();
         await teacher.goto(origin + '/#agent-studio');
@@ -67,7 +67,7 @@ test('Studio branding and writing space survive desktop and phone layouts in bot
         await student.goto(origin);
         await student.locator('button[data-role="student"]').click();
         await student.locator('student-dashboard').waitFor();
-        const studentBrand = student.locator('student-dashboard').getByText('ANTE Studio', { exact: true });
+        const studentBrand = student.locator('student-dashboard').getByText('Antevia', { exact: true });
         await expect(studentBrand.filter({ visible: true }).first()).toBeVisible();
         await student.getByText(width === 375 ? 'Výcvik' : 'Odborný výcvik', { exact: true }).filter({ visible: true }).first().click();
         const observation = student.getByLabel('Co na tomto místě pozorujete?');

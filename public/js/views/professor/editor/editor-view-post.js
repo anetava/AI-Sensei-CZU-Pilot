@@ -196,7 +196,7 @@ export class EditorViewPost extends Localized(LitElement) {
                                                         </div>
                                                         <div>
                                                             <div class="font-bold text-slate-900 text-sm">
-                                                                ANTE Studio
+                                                                Antevia
                                                             </div>
                                                             <div class="text-xs text-slate-400">${this.t('editor.post.preview_label')}</div>
                                                         </div>

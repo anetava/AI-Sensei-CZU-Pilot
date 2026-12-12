@@ -59,10 +59,12 @@ export async function bundleOriginal({
     format: 'esm',
     platform: 'browser',
     target: 'es2022',
-    define:
-      mode === 'preview' && adaptioDemoBase
+    define: {
+      __ANTE_LOCAL_PREVIEW__: JSON.stringify(mode === 'preview'),
+      ...(mode === 'preview' && adaptioDemoBase
         ? { __ANTE_ADAPTIO_DEMO_BASE__: JSON.stringify(adaptioDemoBase) }
-        : {},
+        : {}),
+    },
     plugins: [
       {
         name: 'original-local-dependencies',
@@ -150,7 +152,7 @@ const policy = (localAdaptio) =>
     "form-action 'none'",
   ].join('; ');
 const banner =
-  '<aside id="preview-bar" aria-label="Testovací prostředí"><span><strong>Testovací ANTE Studio</strong><span id="preview-identity"></span> · <span id="preview-note">Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.</span></span><span id="preview-accounts" hidden><button type="button" data-role="professor">Vstoupit jako ukázkový učitel</button><button type="button" data-role="student">Vstoupit jako ukázkový student</button></span><span id="preview-links"><a id="preview-institution" href="/institution/?role=admin" target="_blank" rel="noopener noreferrer" hidden>Správa ukázkové školy</a> <a id="preview-second-role" target="_blank" rel="noopener noreferrer" hidden></a></span></aside>';
+  '<aside id="preview-bar" aria-label="Testovací prostředí"><span><strong>Testovací Antevia</strong><span id="preview-identity"></span> · <span id="preview-note">Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.</span></span><span id="preview-accounts" hidden><button type="button" data-role="professor">Vstoupit jako ukázkový učitel</button><button type="button" data-role="student">Vstoupit jako ukázkový student</button></span><span id="preview-links"><a id="preview-institution" href="/institution/?role=admin" target="_blank" rel="noopener noreferrer" hidden>Správa ukázkové školy</a> <a id="preview-second-role" target="_blank" rel="noopener noreferrer" hidden></a></span></aside>';
 
 // Include only a separately prepared static demonstration. Never copy a checkout
 // or provider source into a preview, including its configuration and credentials.
@@ -182,7 +184,7 @@ async function copyAdaptioDemo(source, target) {
   const entry = path.join(target, 'index.html');
   const html = await readFile(entry, 'utf8');
   const stylesheet = '<link rel="stylesheet" href="../institution/writing.css">';
-  const branded = html.replace(/ · ANTE Academy<\/title>/, ' · ANTE Studio</title>');
+  const branded = html.replace(/ · (?:ANTE Academy|ANTE Studio)<\/title>/, ' · Antevia</title>');
   await writeFile(entry, branded.includes(stylesheet) ? branded : branded.replace('</head>', stylesheet + '</head>'));
 }
 
@@ -210,7 +212,7 @@ export async function buildOriginalPreview(destination, { adaptioDist } = {}) {
     const demoIndex = path.join(institution, 'index.html');
     const demoHtml = (await readFile(demoIndex, 'utf8'))
       .replace('<div data-demo-root>', '<div data-demo-root="cabinet">')
-      .replace(/<title>[^<]*<\/title>/, '<title>Akademie Horizont · ANTE Studio</title>')
+      .replace(/<title>[^<]*<\/title>/, '<title>Akademie Horizont · Antevia</title>')
       .replace('<head>',
       '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; media-src \'self\'; base-uri \'none\'; form-action \'none\'"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">');
     await writeFile(demoIndex, demoHtml);
@@ -302,7 +304,7 @@ export async function buildOriginalPreview(destination, { adaptioDist } = {}) {
       path.join(temp, 'vendor/licenses.txt'),
       licenses.join('\n\n'),
     );
-    for (const file of ['styles.css', 'studio.css', 'workshop-joint.jpg']) {
+    for (const file of ['styles.css', 'studio.css', 'workshop-joint.jpg', 'antevia-worktable.webp']) {
       await copyFile(path.join(publicDir, file), path.join(temp, file));
     }
     for (const name of (await readdir(path.join(publicDir, 'locales'))).filter(

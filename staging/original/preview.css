@@ -10,3 +10,6 @@
 login-view p:has(> a[href="#"]) { display:none; }
 
 #preview-links { display:flex; flex-wrap:wrap; gap:.4rem; }
+
+#preview-bar { flex: none; color: #274137; background: #e9eee2; border-color: #c5d3c3; }
+#preview-accounts button, #preview-links a { color: #234839; border-color: #b6c8b6; }

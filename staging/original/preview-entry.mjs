@@ -13,17 +13,17 @@ const secondRole = document.getElementById('preview-second-role');
 const institution = document.getElementById('preview-institution');
 const labels = {
   cs: {
-    title: 'Testovací ANTE Studio', note: 'Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.',
+    title: 'Testovací Antevia', note: 'Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.',
     professor: 'Vstoupit jako ukázkový učitel', student: 'Vstoupit jako ukázkový student',
     institution: 'Správa ukázkové školy', openStudent: 'Otevřít studenta ve druhé kartě', openTeacher: 'Otevřít učitele ve druhé kartě'
   },
   en: {
-    title: 'ANTE Studio preview', note: 'Sample data on this browser. Cloud AI is off.',
+    title: 'Antevia preview', note: 'Sample data on this browser. Cloud AI is off.',
     professor: 'Enter as the sample teacher', student: 'Enter as the sample student',
     institution: 'Manage sample school', openStudent: 'Open student view in another tab', openTeacher: 'Open teacher view in another tab'
   },
   'pt-br': {
-    title: 'Ambiente de teste do ANTE Studio', note: 'Dados de exemplo neste navegador. A IA na nuvem está desativada.',
+    title: 'Ambiente de teste da Antevia', note: 'Dados de exemplo neste navegador. A IA na nuvem está desativada.',
     professor: 'Entrar como professor de exemplo', student: 'Entrar como estudante de exemplo',
     institution: 'Administrar a escola de exemplo', openStudent: 'Abrir a visão do estudante em outra aba', openTeacher: 'Abrir a visão do professor em outra aba'
   }

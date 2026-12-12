@@ -16,7 +16,7 @@ export class AdminDashboardView extends LitElement {
             <div data-tour="admin-dashboard-start" class="h-full flex flex-col bg-slate-50 overflow-hidden">
                 <header class="p-8 border-b border-slate-200 bg-white flex-shrink-0">
                     <h1 class="text-3xl font-bold text-slate-900">Administrace systému</h1>
-                    <p class="text-slate-500 mt-2 text-lg">Centrální správa aplikace ANTE Studio.</p>
+                    <p class="text-slate-500 mt-2 text-lg">Centrální správa aplikace Antevia.</p>
                 </header>
 
                 <div class="flex-1 overflow-y-auto p-8">

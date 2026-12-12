@@ -90,7 +90,7 @@ export class EditorViewPresentation extends Localized(LitElement) {
                 slideNumber: { x: '95%', y: '95%', color: '64748B', fontSize: 10 },
                 objects: [
                     { rect: { x: 0, y: 0, w: '100%', h: 0.8, fill: { color: '4F46E5' } } },
-                    { text: { text: 'ANTE Studio', options: { x: 0.5, y: 0.15, w: 3, h: 0.5, fontFace: 'Arial', fontSize: 18, color: 'FFFFFF', bold: true } } }
+                    { text: { text: 'Antevia', options: { x: 0.5, y: 0.15, w: 3, h: 0.5, fontFace: 'Arial', fontSize: 18, color: 'FFFFFF', bold: true } } }
                 ]
             });
 

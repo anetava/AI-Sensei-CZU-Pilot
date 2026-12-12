@@ -257,7 +257,7 @@ export class ProfessorApp extends Localized(LitElement) {
                         class="flex-shrink-0 z-10 bg-white border-b border-slate-200 shadow-sm">
                     </professor-header>
 
-                    <main class="flex-1 overflow-y-auto p-6 md:p-8 relative">
+                    <main data-workspace=${this._currentView} class="flex-1 overflow-y-auto p-6 md:p-8 relative">
                         <div class="max-w-7xl mx-auto h-full">
                             ${this._renderCurrentView()}
                         </div>

@@ -1,4 +1,21 @@
 {
+  "lesson_workspace": {
+    "intro": "Comece pelo objetivo da aula. Você pode adicionar materiais agora ou depois.",
+    "details": "Plano da aula",
+    "description": "Descrição da aula",
+    "description_hint": "O que os estudantes devem saber fazer após a aula?",
+    "sources": "Materiais de ensino",
+    "sources_hint": "Escolha um arquivo da biblioteca ou anexe um PDF.",
+    "no_sources": "Nenhum material adicionado.",
+    "upload": "Anexar PDF",
+    "manual": "Criar rascunho",
+    "generate": "Gerar a partir dos materiais",
+    "expand": "Ampliar área de trabalho",
+    "restore": "Mostrar navegação",
+    "remove": "Remover arquivo",
+    "disabled": "Anexe ao menos uma fonte para gerar um rascunho com IA.",
+    "offline": "A IA na nuvem está desativada nesta demonstração. Você pode criar um rascunho manualmente."
+  },
   "studio": {
     "title": "Espaço do professor",
     "teaching": "Planejar e ensinar",
@@ -98,10 +115,10 @@
   },
   "app": {
     "description": "Plataforma educacional inteligente",
-    "title": "ANTE Studio"
+    "title": "Antevia"
   },
   "auth": {
-    "institution_demo": "Experimentar a instituição de demonstração ANTE Studio",
+    "institution_demo": "Experimentar a instituição de demonstração Antevia",
     "back_to_roles": "Voltar",
     "branding_desc": "Plataforma inteligente conectando professores e alunos.",
     "branding_title_1": "O Futuro",
@@ -121,7 +138,7 @@
     "error_too_many_requests": "Muitas tentativas.",
     "error_user_disabled": "Conta desativada.",
     "error_weak_password": "Senha fraca.",
-    "footer_rights": "© 2024 ANTE Studio.",
+    "footer_rights": "© 2024 Antevia.",
     "have_account": "Já tem conta?",
     "login_as_professor": "Login Professor",
     "login_as_student": "Login Aluno",
@@ -207,7 +224,7 @@
   "common": {
     "app_init_error": "Erro inicialização",
     "app_loading": "Iniciando...",
-    "app_name": "ANTE Studio",
+    "app_name": "Antevia",
     "app_role_error": "Erro permissão.",
     "app_setting_account": "Configurando conta...",
     "back": "Voltar",
@@ -239,7 +256,7 @@
     "logout": "Sair",
     "magic_error": "Erro na geração",
     "magic_overlay_desc": "Criando materiais...",
-    "magic_overlay_title": "✨ ANTE Studio trabalhando",
+    "magic_overlay_title": "✨ Antevia trabalhando",
     "magic_status_generating": "Gerando",
     "modal_error_elements": "Erro modal",
     "modal_error_load": "Erro biblioteca",
@@ -379,7 +396,7 @@
       "warning_no_files": "⚠️ Sem arquivos, IA pode alucinar."
     },
     "ai_tip_desc": "Sugestão gerada por IA. Edite livremente.",
-    "ai_tip_title": "Dica do ANTE Studio:",
+    "ai_tip_title": "Dica da Antevia:",
     "assign_class": "Atribuição de turmas",
     "audio": {
       "add_alex": "+ [Alex] (Homem)",
@@ -593,7 +610,7 @@
     "error_generic": "Ocorreu um erro de comunicação com a IA.",
     "error_response": "Desculpe, não consigo responder no momento.",
     "placeholder": "Pergunte qualquer coisa...",
-    "system_instruction": "Você é o guia de IA da plataforma educacional 'ANTE Studio'. Ajude alunos e professores a navegar na interface. Responda brevemente e de forma útil em português.",
+    "system_instruction": "Você é o guia de IA da plataforma educacional 'Antevia'. Ajude alunos e professores a navegar na interface. Responda brevemente e de forma útil em português.",
     "title": "Guia de IA",
     "welcome_ai": "Olá! Sou seu guia de IA. Como posso ajudá-lo hoje?"
   },
@@ -634,7 +651,7 @@
     "chat_placeholder": "Escreva uma mensagem sobre a missão…"
   },
   "header": {
-    "brand": "ANTE Studio",
+    "brand": "Antevia",
     "logout": "Sair",
     "profile": "Perfil",
     "roleProfessor": "Professor",
@@ -836,7 +853,7 @@
       "library_files_added": "Adicionado {count} arquivos da biblioteca.",
       "magicGenerate": "Gerar (IA)",
       "magic_generating_desc": "Gerando todo o conteúdo da lição. Isso pode levar um momento.",
-      "magic_generating_title": "ANTE Studio fazendo mágica...",
+      "magic_generating_title": "Antevia fazendo mágica...",
       "magic_generator_desc": "Gere uma lição completa a partir de arquivos PDF.",
       "magic_subtitle_animated": "Gerando conteúdo da lição a partir dos seus arquivos",
       "magic_title_animated": "Criando mágica...",

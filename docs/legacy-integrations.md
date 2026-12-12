@@ -1,6 +1,6 @@
-# ANTE Studio legacy integrations
+# Antevia legacy integrations
 
-The Linhart institution preview runs independently of the ANTE Studio backend. The following settings apply only when an operator explicitly deploys the legacy services to a chosen Firebase project.
+The Linhart institution preview runs independently of the Antevia backend. The following settings apply only when an operator explicitly deploys the legacy services to a chosen Firebase project.
 
 ## Legacy administrator
 

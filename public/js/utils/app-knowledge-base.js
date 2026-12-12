@@ -1,8 +1,8 @@
 export const APP_KNOWLEDGE_BASE = {
     general: {
-        context_hint: "General overview of the ANTE Studio application, roles, and navigation.",
+        context_hint: "General overview of the Antevia application, roles, and navigation.",
         user_guide: `
-**ANTE Studio General Guide**
+**Antevia General Guide**
 1. **Roles**:
    - "Professor": Creates content, manages classes, views analytics.
    - "Student": Joins classes, views lessons, completes activities.
@@ -179,7 +179,7 @@ export const APP_KNOWLEDGE_BASE = {
 
 // Backward compatibility: export the full text representation for AI context injection
 export const APP_KNOWLEDGE_BASE_TEXT = `
-ANTE Studio App Knowledge Base:
+Antevia App Knowledge Base:
 
 ${Object.entries(APP_KNOWLEDGE_BASE).map(([key, section]) => `
 --- VIEW: ${key.toUpperCase()} ---

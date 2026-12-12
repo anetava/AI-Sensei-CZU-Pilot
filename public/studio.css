@@ -1,4 +1,4 @@
-/* Teacher workspace inside the existing ANTE Studio shell */
+/* Teacher workspace inside the existing Antevia shell */
 .ante-studio {
   --studio-ink: #1d2340;
   --studio-muted: #505d70;
@@ -68,4 +68,126 @@ login-view .ante-login-identity .ante-language { margin-bottom: 0; }
   practice-view [data-tour="practice-start"],
   student-practice-view > .max-w-3xl { padding-inline: 0; }
   :root photo-workshop > section { padding-inline: 1rem; }
+}
+
+:root {
+  --via-ink: #193832;
+  --via-muted: #52665f;
+  --via-paper: #faf9f5;
+  --via-line: #d7dfd8;
+  --via-deep: #173c34;
+  --via-mint: #e5eee4;
+  --via-serif: Georgia, 'Times New Roman', serif;
+}
+
+body:has(professor-app) { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+body:has(professor-app) #app-container { flex: 1 1 0; min-height: 0; }
+#main-app:has(professor-app), professor-app [data-tour="app-start"] { height: 100%; }
+professor-app { display: block; min-width: 0; height: 100%; }
+professor-app main { min-height: 0; min-width: 0; background: var(--via-paper); }
+professor-app main:is([data-workspace="editor"], [data-workspace="dashboard"]) > div { max-width: none; }
+:root professor-app main[data-workspace="editor"] { padding: 0; }
+main[data-workspace="editor"] > div, main[data-workspace="editor"] lesson-editor { display: block; min-width: 0; height: 100%; }
+lesson-editor [data-tour="editor-layout"] .max-w-7xl { max-width: none; }
+professor-header header { background: #fff; box-shadow: none; }
+professor-navigation [data-tour="navigation-start"] { background: #f2f4ee; border-color: var(--via-line); }
+.via-wordmark { display: flex; align-items: center; gap: .75rem; min-height: 4.65rem; width: 100%; padding: 0 1.4rem; text-align: left; color: var(--via-deep); font: bold 2rem/1 var(--via-serif); letter-spacing: -.055em; }
+.via-sigil { display: inline-block; flex: none; width: 2rem; height: 2rem; border-radius: .55rem; background: var(--via-deep); position: relative; }
+.via-sigil::before, .via-sigil::after { content: ''; position: absolute; width: .44rem; height: 1.1rem; top: .45rem; transform: skew(-22deg); background: #e2ed9c; }
+.via-sigil::before { left: .58rem; }
+.via-sigil::after { left: 1.09rem; height: .75rem; top: .8rem; background: #c4d8c6; transform: skew(22deg); }
+professor-navigation .nav-item { min-height: 2.45rem; border-radius: .52rem; color: #3c544d; text-align: start; padding: .5rem .75rem; }
+professor-navigation .nav-item:hover { background: #e3e9df; color: #183c33; }
+professor-navigation .nav-item[aria-current="page"] { color: #fff; background: var(--via-deep); box-shadow: none; }
+.via-nav-icon { flex: none; width: 1.12rem; height: 1.12rem; margin-inline-end: .75rem; }
+professor-navigation [data-tour="navigation-start"] > div:last-child { background: #f2f4ee; }
+
+.via-wizard { min-height: 100%; background: #fff; color: var(--via-ink); }
+.via-hero, .ante-studio-header, .via-entry-art {
+  color: #fff;
+  background-color: var(--via-deep);
+  background-image: linear-gradient(90deg, #173c34 0%, #173c34 28%, rgba(23,60,52,.93) 40%, rgba(23,60,52,.05) 75%), url('/antevia-worktable.webp');
+  background-size: cover;
+  background-position: center, right 49%;
+}
+.via-hero { padding: 1.1rem clamp(1.25rem, 3.4vw, 4rem) 2rem; }
+.via-hero-tools { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.35rem; }
+.via-back, .via-focus { display: inline-flex; align-items: center; gap: .55rem; font-size: .85rem; font-weight: 650; }
+.via-back { color: #eff5e9; padding: .45rem 0; }
+.via-back span { font-size: 1.25rem; line-height: 1; }
+.via-focus { border: 1px solid #fff9; background: #f8faf2; color: #213d33; border-radius: 2rem; padding: .48rem .85rem; }
+.via-focus svg { width: 1rem; height: 1rem; }
+.via-hero h1, .ante-studio .ante-studio-header h1, .via-entry-art h1 {
+  font: normal clamp(2.6rem, 4vw, 4.7rem)/1.04 var(--via-serif); letter-spacing: -.048em;
+}
+.via-hero p { color: #f0f3e7; margin: .65rem 0 0; max-width: min(58ch, 58%); line-height: 1.5; }
+.via-columns { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: stretch; min-height: 26rem; }
+.via-brief, .via-sources { min-width: 0; padding: clamp(1.5rem, 3vw, 3.75rem) clamp(1.25rem, 3.4vw, 4rem); }
+.via-sources { background: var(--via-paper); border-inline-start: 1px solid var(--via-line); }
+.via-columns h2 { margin: 0 0 1.3rem; font: bold clamp(1.4rem, 1.8vw, 2rem)/1.2 var(--via-serif); letter-spacing: -.035em; }
+.via-fields { display: grid; }
+.via-fields label { font-size: .93rem; font-weight: 700; margin-bottom: .45rem; }
+.via-fields label span { color: #a44c38; }
+.via-fields :is(input,textarea) { width: 100%; margin-bottom: 1.1rem; border: 1px solid #abbcb1; border-radius: .58rem; background: #fcfdf9; color: var(--via-ink); padding: .8rem 1rem; }
+.via-fields textarea { min-height: clamp(11rem, 22vh, 18rem); }
+.via-fields input::placeholder, .via-fields textarea::placeholder { color: #65756c; }
+.via-primary, .via-generate, .via-attach, .via-quiet { display: inline-flex; align-items: center; justify-content: center; gap: .65rem; min-height: 2.9rem; padding: .65rem 1.1rem; border-radius: .55rem; font-size: .92rem; font-weight: 680; }
+.via-primary { color: #fff; background: var(--via-deep); }
+.via-primary:hover { background: #245548; }
+.via-primary span { font-size: 1.1rem; }
+.via-sources p { margin: 0; color: var(--via-muted); line-height: 1.55; }
+.via-sources h2 { margin-bottom: .6rem; }
+.via-source-tray { margin-block: 1.25rem; padding: clamp(1rem, 2vw, 2.2rem); background: #edf2e8; border: 1px dashed #99b09b; border-radius: .8rem; }
+.via-file-icon { display: grid; place-items: center; border-radius: .65rem; width: 2.8rem; height: 2.8rem; background: #d5e5ca; color: #284934; margin-bottom: .85rem; }
+.via-file-icon svg { width: 1.65rem; height: 1.65rem; }
+.via-source-actions { display: flex; gap: .55rem; flex-wrap: wrap; margin-top: 1rem; }
+.via-attach, .via-quiet { background: white; border: 1px solid #aebdaf; color: var(--via-ink); }
+.via-attach { color: white; background: var(--via-deep); border-color: var(--via-deep); position: relative; cursor: pointer; }
+.via-attach input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.via-source-list { list-style: none; padding: 0; margin: 0; }
+.via-source-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; border-bottom: 1px solid var(--via-line); padding: .4rem 0; }
+.via-source-list span { overflow-wrap: anywhere; }
+.via-source-list button { flex: none; min-width: 2.4rem; min-height: 2.4rem; font-size: 1.3rem; }
+.via-generate { background: #e1e9d8; color: #1c412f; border: 1px solid #a4b899; }
+.via-generate:disabled { background: #e9ebe5; color: #586258; border-color: #c8d0c3; cursor: not-allowed; }
+.via-sources .via-note { margin-top: .55rem; font-size: .82rem; }
+.via-wizard :is(button,input,textarea):focus-visible, .via-attach:focus-within, .via-wordmark:focus-visible { outline: 3px solid #97703a; outline-offset: 3px; }
+professor-app:has(lesson-editor[focus-mode] .via-wizard) :is([data-tour="app-start"] > .w-64, professor-header) { display: none; }
+
+.ante-studio { padding: 0; max-width: none; --studio-accent: #245c4a; --studio-ink: #193832; --studio-rule: #d5ded6; }
+.ante-studio-header { padding: clamp(1.4rem, 2.8vw, 3rem); border: 0; border-radius: 1rem; gap: 1rem; }
+.ante-studio-header p { color: #f1f3df; }
+.ante-studio-header .ante-studio-controls { align-self: flex-start; background: #fcfff5f5; color: var(--via-ink); padding: .4rem .65rem; border-radius: .65rem; }
+.ante-actions { gap: .85rem; }
+.ante-action { grid-template-columns: 2.5rem minmax(0,1fr) auto; align-items: start; min-height: 7.25rem; border-color: var(--via-line); border-radius: .75rem; }
+.ante-action svg { box-sizing: content-box; padding: .55rem; width: 1.25rem; height: 1.25rem; border-radius: .6rem; background: #e0eddf; }
+.ante-action:nth-child(3n+2) svg { background: #ede8f3; color: #5b4975; }
+.ante-action:nth-child(3n) svg { background: #f4e3cf; color: #80522d; }
+.ante-action:hover, .ante-action:focus-visible { background: #f5f8ee; border-color: #86a18b; }
+.ante-overview > section { margin-top: 1.4rem; padding: 0 1.2rem 1.25rem; border: 1px solid var(--via-line); border-radius: .75rem; background: #fff; }
+.ante-login-identity strong { color: var(--via-ink); font: bold 1.8rem/1 var(--via-serif); letter-spacing: -.05em; }
+.via-entry-art { align-items: flex-end; background-image: linear-gradient(0deg,#133a31 2%,#173b32ed 27%,transparent 73%),url('/antevia-worktable.webp'); background-position: center,65% center; padding: clamp(2rem,4vw,5rem); }
+.via-entry-art h1 { font-size: clamp(4rem,6vw,7.8rem); margin-bottom: .9rem; }
+.via-entry-art p { line-height: 1.65; max-width: 36rem; }
+student-dashboard nav { border-color: var(--via-line); }
+student-dashboard nav.fixed.inset-y-0 { background: #f2f4ee; }
+student-dashboard nav h1, student-dashboard main > div > .md\:hidden.font-bold { font-family: var(--via-serif); color: var(--via-ink); }
+student-dashboard nav h1 span[aria-hidden] { background: var(--via-deep); }
+student-dashboard main { background: var(--via-paper); }
+
+@media (max-width: 1100px) {
+  .via-columns { grid-template-columns: minmax(0, 1.35fr) minmax(0,1fr); }
+  .via-brief, .via-sources { padding: 1.5rem; }
+}
+@media (max-width: 950px) {
+  .via-columns { grid-template-columns: minmax(0,1fr); }
+  .via-sources { border-inline-start: 0; border-top: 1px solid var(--via-line); }
+  .via-hero p { max-width: 67%; }
+}
+@media (max-width: 600px) {
+  .via-hero { padding: .85rem 1.1rem 1.35rem; background-image: linear-gradient(90deg,#173c34 3%,#173c34f2 39%,#173c3499),url('/antevia-worktable.webp'); }
+  .via-hero p { max-width: 100%; }
+  .via-hero-tools { margin-bottom: 1rem; }
+  .via-brief, .via-sources { padding: 1.35rem 1.1rem; }
+  .ante-studio-header { align-items: start; }
 }

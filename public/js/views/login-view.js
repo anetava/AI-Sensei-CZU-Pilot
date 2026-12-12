@@ -277,36 +277,9 @@ export class LoginView extends Localized(LitElement) {
     render() {
         return html`
         <div class="min-h-screen w-full flex font-['Plus_Jakarta_Sans']">
-            <div class="hidden lg:flex lg:w-1/2 relative bg-gradient-to-br from-indigo-900 to-slate-900 overflow-hidden items-center justify-center">
-                <div class="absolute top-0 left-0 w-full h-full opacity-20">
-                     <div class="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] rounded-full bg-indigo-500 blur-[100px]"></div>
-                     <div class="absolute bottom-[-10%] right-[-10%] w-[500px] h-[500px] rounded-full bg-blue-600 blur-[100px]"></div>
-                </div>
-
-                <div class="relative z-10 p-12 text-white max-w-xl">
-                    <div class="mb-8 inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-500/20 backdrop-blur-xl border border-indigo-400/30">
-                         <span class="text-3xl">✨</span>
-                    </div>
-                    <h1 class="text-5xl font-extrabold tracking-tight leading-tight mb-6">
-                        ${this.t('auth.branding_title_1')} <br> <span class="text-indigo-400">${this.t('auth.branding_title_2')}</span>
-                    </h1>
-                    <p class="text-lg text-slate-300 leading-relaxed">
-                        ${this.t('auth.branding_desc')}
-                    </p>
-
-                    <div class="mt-12 flex gap-4">
-                        <div class="flex -space-x-2 overflow-hidden">
-                            <div class="w-10 h-10 rounded-full bg-slate-700 border-2 border-slate-800"></div>
-                            <div class="w-10 h-10 rounded-full bg-slate-600 border-2 border-slate-800"></div>
-                            <div class="w-10 h-10 rounded-full bg-slate-500 border-2 border-slate-800"></div>
-                        </div>
-                        <p class="text-sm text-slate-400 flex items-center">
-                            ${this.t('auth.community_join')}
-                        </p>
-                    </div>
-                </div>
+            <div class="via-entry-art hidden lg:flex lg:w-1/2">
+                <div><h1>${this.t('common.app_name')}</h1><p>${this.t('auth.branding_desc')}</p></div>
             </div>
-
             <div class="w-full lg:w-1/2 flex flex-col items-center justify-center p-8 bg-white relative">
                 <div class="ante-login-identity">
                     <strong>${this.t('common.app_name')}</strong>

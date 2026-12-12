@@ -84,6 +84,7 @@ export class LessonEditor extends BaseView {
     _processingRAG: { state: true },
     _uploadedFiles: { state: true, type: Array },
     _wizardMode: { state: true, type: Boolean },
+    focusMode: { type: Boolean, reflect: true, attribute: 'focus-mode' },
     _activeTool: { state: true, type: String },
     _isGenerating: { state: true, type: Boolean },
     _magicStatus: { state: true, type: String },
@@ -105,6 +106,7 @@ export class LessonEditor extends BaseView {
     this._unsubscribe = null;
     this._authUnsubscribe = null;
     this._magicUnsubscribe = null;
+    this.focusMode = false;
     this._wizardMode = true;
     this._activeTool = null;
     this._isGenerating = false;
@@ -666,7 +668,7 @@ export class LessonEditor extends BaseView {
         contentType: 'image/png',
         customMetadata: {
             'ownerId': auth.currentUser.uid,
-            'generatedBy': 'ANTE Studio'
+            'generatedBy': 'Antevia'
         }
     };
     await uploadString(storageRef, base64Data, 'base64', metadata);
@@ -1096,7 +1098,7 @@ export class LessonEditor extends BaseView {
   }
 
   _renderWizardMode() {
-      if (this._isLoading) {
+      if (this._isLoading || this._isGenerating) {
           return html`
               <div class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white/90 backdrop-blur-sm">
                  <div class="spinner w-16 h-16 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mb-4"></div>
@@ -1105,145 +1107,83 @@ export class LessonEditor extends BaseView {
               </div>
            `;
       }
+      const t = key => translationService.t(key);
+      const localPreview = typeof __ANTE_LOCAL_PREVIEW__ !== 'undefined' && __ANTE_LOCAL_PREVIEW__;
+      const hasFiles = this._uploadedFiles.length > 0;
       return html`
-        <div class="min-h-full flex flex-col items-center justify-center p-4 bg-slate-50/50" data-tour="editor-layout">
-            ${this._isGenerating ? html`
-                <div class="fixed inset-0 bg-white/90 z-50 flex flex-col items-center justify-center">
-                    <div class="text-center space-y-4">
-                         <div class="text-6xl animate-bounce">✨</div>
-                         <h2 class="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-600">
-                             Creating magic...
-                         </h2>
-                         <p class="text-slate-500">Generating lesson content from your files</p>
-                         <div class="w-64 h-2 bg-slate-100 rounded-full overflow-hidden mx-auto mt-4">
-                             <div class="h-full bg-gradient-to-r from-indigo-500 to-purple-500 animate-pulse w-full"></div>
-                         </div>
-                    </div>
-                </div>
-            ` : ''}
-
-            <div class="w-full max-w-3xl bg-white rounded-3xl shadow-xl flex flex-col max-h-[90vh] animate-fade-in-up overflow-hidden">
-
-                <div class="bg-gradient-to-r from-indigo-600 to-violet-600 p-8 text-white relative flex-shrink-0">
-                    <button @click="${this._handleBackClick}" class="absolute left-4 top-4 p-2 text-white hover:bg-white/10 rounded-full transition-colors" title="${translationService.t('common.back')}">
-                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+        <section class="via-wizard" data-tour="editor-layout" aria-labelledby="via-lesson-heading"
+            @keydown=${event => {
+                if (event.key === 'Escape' && this.focusMode) {
+                    this.focusMode = false;
+                    this.querySelector('.via-focus')?.focus();
+                }
+            }}>
+            <header class="via-hero">
+                <div class="via-hero-tools">
+                    <button class="via-back" type="button" @click=${this._handleBackClick}>
+                        <span aria-hidden="true">←</span> ${t('common.back')}
                     </button>
-                    <div class="relative z-10 text-center mt-4">
-                        <h2 class="text-3xl font-extrabold mb-2">✨ ${translationService.t('lesson.new')}</h2>
-                        <p class="text-indigo-100">${translationService.t('professor.editor.magic_generator_desc')}</p>
-                    </div>
-                    <div class="absolute right-0 top-0 h-full w-1/2 bg-white/10 transform skew-x-12 translate-x-12"></div>
+                    <button type="button" class="via-focus" @click=${() => { this.focusMode = !this.focusMode; }}
+                        aria-pressed=${String(Boolean(this.focusMode))}>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
+                        ${t(this.focusMode ? 'lesson_workspace.restore' : 'lesson_workspace.expand')}
+                    </button>
                 </div>
-
-                <div class="p-8 space-y-6 overflow-y-auto custom-scrollbar">
-                    <div class="space-y-4">
-                        <div>
-                            <label class="block text-sm font-bold text-slate-700 mb-2">
-                                ${translationService.t('professor.editor.title')} <span class="text-red-500">*</span>
+                <h1 id="via-lesson-heading">${t('lesson.new')}</h1>
+                <p>${t('lesson_workspace.intro')}</p>
+            </header>
+            <div class="via-columns">
+                <section class="via-brief" aria-labelledby="via-brief-title">
+                    <h2 id="via-brief-title">${t('lesson_workspace.details')}</h2>
+                    <div class="via-fields">
+                        <label for="via-title">${t('professor.editor.title')} <span aria-hidden="true">*</span></label>
+                        <input id="via-title" type="text" required .value=${this.lesson.title || ''}
+                            @input=${e => this._applyPatch({ title: e.target.value })}
+                            placeholder=${t('professor.editor.lessonTitlePlaceholder')}>
+                        <label for="via-subject">${t('professor.editor.subject')}</label>
+                        <input id="via-subject" type="text" list="subjects-list" .value=${this.lesson.subject || ''}
+                            @input=${e => this._applyPatch({ subject: e.target.value })}
+                            placeholder=${t('professor.editor.subject_placeholder')}>
+                        <datalist id="subjects-list">${this._availableSubjects.map(sub => html`<option value=${sub}></option>`)}</datalist>
+                        <label for="lesson-topic">${t('lesson_workspace.description')}</label>
+                        <textarea id="lesson-topic" rows="6" .value=${this.lesson.topic || ''}
+                            @input=${e => this._applyPatch({ topic: e.target.value })}
+                            placeholder=${t('lesson_workspace.description_hint')}></textarea>
+                    </div>
+                    <button type="button" class="via-primary" @click=${this._handleManualCreate}>
+                        ${t('lesson_workspace.manual')} <span aria-hidden="true">→</span>
+                    </button>
+                </section>
+                <aside class="via-sources" aria-labelledby="via-sources-title">
+                    <h2 id="via-sources-title">${t('lesson_workspace.sources')}</h2>
+                    <p>${t('lesson_workspace.sources_hint')}</p>
+                    <div class="via-source-tray">
+                        <span class="via-file-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6m-6 4h6"/></svg>
+                        </span>
+                        ${this._uploading ? html`<p role="status">${t('lesson.upload_uploading')}</p>`
+                          : !hasFiles ? html`<p>${t('lesson_workspace.no_sources')}</p>` : ''}
+                        ${hasFiles ? html`<ul class="via-source-list">
+                            ${this._uploadedFiles.map((file, index) => html`<li><span>${file.name}</span>
+                                <button type="button" aria-label=${t('lesson_workspace.remove') + ' · ' + file.name}
+                                    @click=${() => this._handleDeleteFile(index)}>×</button></li>`)}
+                        </ul>` : ''}
+                        <div class="via-source-actions">
+                            <label class="via-attach"><span>${t('lesson_workspace.upload')}</span>
+                                <input type="file" multiple accept=".pdf" @change=${this._handleFilesSelected} ?disabled=${this._uploading}>
                             </label>
-                            <input type="text"
-                                .value="${this.lesson.title || ''}"
-                                @input="${e => this._applyPatch({ title: e.target.value })}"
-                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all text-lg font-semibold text-slate-800"
-                                placeholder="${translationService.t('professor.editor.lessonTitlePlaceholder')}">
-                        </div>
-
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                             <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-2">${translationService.t('professor.editor.subject')}</label>
-                                <input type="text" list="subjects-list"
-                                    .value="${this.lesson.subject || ''}"
-                                    @input="${e => this._applyPatch({ subject: e.target.value })}"
-                                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all font-semibold text-slate-800"
-                                    placeholder="${translationService.t('professor.editor.subject_placeholder')}">
-                                <datalist id="subjects-list">
-                                    ${this._availableSubjects.map(sub => html`<option value="${sub}"></option>`)}
-                                </datalist>
-                             </div>
-                             <div>
-                                <label for="lesson-topic" class="block text-sm font-bold text-slate-700 mb-2">${translationService.t('professor.editor.subtitle')}</label>
-                                <textarea rows="4" id="lesson-topic"
-                                    .value="${this.lesson.topic || ''}"
-                                    @input="${e => this._applyPatch({ topic: e.target.value })}"
-                                    class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
-                                    placeholder="${translationService.t('professor.editor.subtitlePlaceholder')}"></textarea>
-                             </div>
+                            <button type="button" class="via-quiet" @click=${this._handleOpenLibrary}>${t('professor.editor.library_btn')}</button>
                         </div>
                     </div>
-
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-6 mt-6">
-                        <div class="flex items-center justify-between mb-4">
-                            <div>
-                                <h3 class="font-bold text-slate-800 text-lg">📂 ${translationService.t('professor.editor.rag_context')}</h3>
-                                <p class="text-slate-500 text-sm">${translationService.t('professor.editor.rag_help')}</p>
-                            </div>
-                            <div class="flex gap-2">
-                                 <button @click="${this._handleOpenLibrary}" class="px-3 py-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-100 text-sm font-semibold transition-colors">
-                                    ${translationService.t('professor.editor.library_btn')}
-                                 </button>
-                                 <label class="px-3 py-2 bg-indigo-50 border border-indigo-100 text-indigo-700 rounded-lg cursor-pointer hover:bg-indigo-100 text-sm font-bold transition-colors flex items-center gap-2">
-                                    <span>📤 ${translationService.t('professor.editor.upload_btn')}</span>
-                                    <input type="file" multiple accept=".pdf" class="hidden" @change="${this._handleFilesSelected}" ?disabled="${this._uploading}">
-                                 </label>
-                            </div>
-                        </div>
-
-                        ${this._uploading ? html`
-                            <div class="flex items-center justify-center p-4 text-indigo-600">
-                                <div class="spinner w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin mr-3"></div>
-                                <span class="text-sm font-medium">${translationService.t('lesson.upload_uploading')}</span>
-                            </div>
-                        ` : ''}
-
-                        ${this._uploadedFiles.length > 0 ? html`
-                            <div class="space-y-2 mt-4">
-                                ${this._uploadedFiles.map((file, index) => html`
-                                    <div class="flex items-center justify-between bg-white p-3 rounded-lg border border-slate-100 shadow-sm">
-                                        <div class="flex items-center gap-3 overflow-hidden">
-                                            <span class="text-xl">📄</span>
-                                            <div class="flex flex-col min-w-0">
-                                                <span class="text-sm font-semibold text-slate-700 truncate">${file.name}</span>
-                                                <span class="text-xs text-slate-400">${translationService.t('professor.editor.ready_for_ai')}</span>
-                                            </div>
-                                        </div>
-                                        <button @click="${() => this._handleDeleteFile(index)}" class="p-1 text-slate-400 hover:text-red-500 rounded-full hover:bg-red-50 transition-colors">
-                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                                        </button>
-                                    </div>
-                                `)}
-                            </div>
-                        ` : html`
-                            <div class="text-center py-8 border-2 border-dashed border-slate-200 rounded-lg flex flex-col items-center gap-3">
-                                <p class="text-slate-400 text-sm">${html`${translationService.t('professor.editor.no_files_magic_hint')}`}</p>
-                                <button @click="${this._handleOpenLibrary}" class="px-4 py-2 bg-indigo-50 text-indigo-700 rounded-lg text-sm font-semibold hover:bg-indigo-100 transition-colors">
-                                    📂 ${translationService.t('professor.editor.library_btn')}
-                                </button>
-                            </div>
-                        `}
-                    </div>
-
-                    <div class="mt-8 pt-6 border-t border-slate-100 flex justify-end gap-4">
-                        <button @click=${this._handleManualCreate} class="px-6 py-3 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-50 transition-colors">
-                           🛠️ ${translationService.t('professor.manual_create')}
-                        </button>
-
-                        <div class="relative group">
-                            <button @click=${this._handleAutoMagic}
-                                    ?disabled="${this._uploadedFiles.length === 0}"
-                                    class="px-6 py-3 bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold rounded-xl shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:transform-none">
-                               ✨ ${translationService.t('lesson.magic_btn')}
-                            </button>
-                             ${this._uploadedFiles.length === 0 ? html`
-                                <div class="absolute bottom-full right-0 mb-2 w-64 p-2 bg-slate-800 text-white text-xs rounded-lg shadow-xl opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none text-center z-50">
-                                    ${translationService.t('lesson.magic_files_required_tooltip')}
-                                </div>
-                            ` : ''}
-                        </div>
-                    </div>
-
-                </div>
+                    <button type="button" class="via-generate" @click=${this._handleAutoMagic}
+                        ?disabled=${localPreview || !hasFiles || this._uploading || this._isGenerating}
+                        aria-describedby=${localPreview || !hasFiles ? 'via-ai-note' : nothing}>
+                        ${t('lesson_workspace.generate')}
+                    </button>
+                    ${localPreview || !hasFiles ? html`<p class="via-note" id="via-ai-note">${t(localPreview ? 'lesson_workspace.offline' : 'lesson_workspace.disabled')}</p>` : ''}
+                </aside>
             </div>
-        </div>
+        </section>
       `;
   }
 

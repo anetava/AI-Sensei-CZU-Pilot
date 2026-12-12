@@ -40,7 +40,7 @@ export class ProfessorHeader extends Localized(LitElement) {
                             </button>
 
                             <div class="hidden md:flex items-center gap-2 text-slate-400">
-                                <span class="text-sm font-medium text-slate-900">${this.t('header.brand')}</span>
+                                <span class="text-sm font-medium text-slate-900">${this.t('studio.title')}</span>
                             </div>
                         </div>
 
