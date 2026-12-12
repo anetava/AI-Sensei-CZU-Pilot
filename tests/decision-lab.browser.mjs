@@ -28,7 +28,8 @@ test(
     });
     await page.goto(origin);
     await page.getByRole('button', { name: 'Vstoupit jako ukázkový student' }).click();
-    await page.getByRole('button', { name: 'Rozhodovací laboratoř' }).click();
+    await page.getByRole('button', { name: 'Moje lekce', exact: true }).click();
+    await page.getByRole('link', { name: 'Rozhodovací laboratoř', exact: true }).click();
     const lab = page.locator('decision-lab-view');
     await lab.getByRole('button', { name: /Otevřít případ · Dílna/ }).click();
     await lab.getByRole('radio').first().check();
@@ -107,7 +108,11 @@ test(
       localStorage.setItem(key, JSON.stringify(data));
     });
     await page.getByRole('button', { name: 'Výcvik', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Žádná třída' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Zatím nejste v žádné třídě' })).toBeVisible();
+    await page.getByRole('button',{name:'Připojit se k třídě',exact:true}).click();
+    const joinDialog = page.getByRole('dialog',{name:'Připojit se k třídě'});
+    await expect(joinDialog.getByRole('textbox',{name:'Kód třídy'})).toBeVisible();
+    await joinDialog.getByRole('button',{name:'Zavřít'}).click();
     assert.deepEqual(
       await page.evaluate(
         () =>
@@ -118,6 +123,9 @@ test(
     );
     await page.getByRole('link', { name: /Rozhodovací laboratoř/ }).click();
     await expect(lab.getByRole('heading', { name: 'Rozhodovací laboratoř' })).toBeVisible();
+    await page.getByRole('button',{name:'Přehled',exact:true}).click();
+    await page.reload();
+    await expect(page.locator('student-today').getByRole('heading',{name:'Zatím nejste v žádné třídě'})).toBeVisible();
     assert.deepEqual(errors, []);
   },
 );

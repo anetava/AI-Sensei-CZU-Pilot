@@ -32,7 +32,12 @@ export async function teacherLesson(db: Firestore, caller: Caller, id: unknown) 
                 if (current.get("ownerId") !== caller.uid || !current.createTime?.isEqual(first.createTime!)) {
                     throw new HttpsError("permission-denied", "Původní lekce se změnila nebo byla odebrána.");
                 }
-                tx.update(ref, patch);
+                if('quiz' in patch || 'test' in patch){
+                    const {prepareAssessmentWrite}=await require('./assessment-domain.cjs')();
+                    const secured=prepareAssessmentWrite(patch,current.data());
+                    tx.update(ref,secured.patch);
+                    for(const [kind,key] of Object.entries(secured.keys))tx.set(ref.collection('assessmentKeys').doc(kind),{...key as DocumentData,ownerId:caller.uid});
+                }else tx.update(ref, patch);
             });
         }
     };

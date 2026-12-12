@@ -73,6 +73,26 @@ test('only an assigned learner can hand in their evidence and only the owning te
         submittedAt: serverTimestamp(),
     };
     const denied = (e) => e.code === 'permission-denied';
+    await store.doc('groups/'+group).set({ownerId:teacher.uid,studentIds:[student.uid,peer.uid]});
+    await setDoc(doc(student.db,'students',student.uid,'progress',lessonId),{selectedRole:'role-1'});
+    const teamPath=[path,'projectTeams',group,'milestones','etapa-1','handoffs'];
+    const handoff=who=>doc(who.db,...teamPath,student.uid);
+    const entry={roleId:'role-1',text:'Předávám ověřené podklady.',version:1,updatedAt:serverTimestamp()};
+    await setDoc(handoff(student),entry);
+    assert.equal((await getDocs(collection(peer.db,...teamPath))).size,1);
+    assert.equal((await getDoc(handoff(teacher))).get('text'),entry.text);
+    await assert.rejects(getDoc(handoff(outsider)),denied);
+    await assert.rejects(getDoc(handoff(otherTeacher)),denied);
+    await assert.rejects(updateDoc(handoff(peer),{text:'Cizí změna',version:2,updatedAt:serverTimestamp()}),denied);
+    await assert.rejects(setDoc(handoff(student),{...entry,roleId:'role-2',version:2}),denied);
+    await assert.rejects(setDoc(handoff(student),{...entry,version:4}),denied);
+    await assert.rejects(setDoc(handoff(student),{...entry,version:2,grade:2}),denied);
+    await assert.rejects(setDoc(doc(student.db,path,'projectTeams','cizi-trida','milestones','etapa-1','handoffs',student.uid),entry),denied);
+    await store.doc('groups/'+group).update({studentIds:[student.uid]});
+    await assert.rejects(getDoc(handoff(peer)),denied);
+    await store.doc('groups/'+group).update({studentIds:[student.uid,peer.uid]});
+    await deleteDoc(handoff(student));
+    assert.equal((await getDocs(collection(peer.db,...teamPath))).size,0);
     assert.equal((await getDoc(target(student))).exists(), false);
     await assert.rejects(
         setDoc(doc(outsider.db, path, 'projectEvidence', outsider.uid), { ...submission, studentId: outsider.uid }),

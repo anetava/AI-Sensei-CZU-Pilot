@@ -27,6 +27,7 @@ test('a university educator saves the academic route, rehearses the seminar and 
   const context = await cabinet(t);
   const page = await context.newPage();
   await page.goto(origin+'/?institution=horizont&previewRole=professor#adaptio/today');
+  await page.getByText('Moje profesní zaměření',{exact:true}).click();
   await page.getByLabel('Profesní role').selectOption('academic');
   await page.getByRole('button',{name:'Uložit mou cestu'}).click();
   await expect(page.getByText('Záznam byl uložen.',{exact:true})).toBeVisible();

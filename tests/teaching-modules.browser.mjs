@@ -34,7 +34,7 @@ test(
         }
         const p = await enter('professor');
         const screens = [
-            ['dashboard', 'Učitelský kabinet'],
+            ['dashboard', 'Co dnes chcete učit?'],
             ['classes', 'Správa Tříd'],
             ['library', 'Knihovna lekcí'],
             ['media', 'Knihovna Médií'],
@@ -52,7 +52,7 @@ test(
             ['architect', 'Architekt předmětu'],
             ['observer', 'Rozbor nahrávky výuky'],
             ['project-editor', 'Plán projektové výuky'],
-            ['wizard', 'Průvodce vytvořením'],
+            ['wizard', 'Připravit novou výuku'],
             ['editor', /Nová lekce/],
         ];
         for (const [route, title] of screens) {

@@ -44,6 +44,7 @@ export class StudentQuiz extends LitElement {
             // "props"
             quizData: { type: Object },
             lessonId: { type: String },
+            revision: {type:String},
             
             // "state" (state: true znamená, že zmena prekreslí komponent)
             userAnswers: { type: Object, state: true },
@@ -75,6 +76,12 @@ export class StudentQuiz extends LitElement {
 
     // Hovoríme Lit, aby nerobilo Shadow DOM. Tým pádom náš komponent
     // automaticky zdedí Tailwind štýly z hlavnej stránky.
+    willUpdate(changed) {
+        if(changed.has('lessonId')||changed.has('revision')){
+            this.userAnswers={};this.isSubmitted=false;this.isSubmitting=false;this.submissionError=null;this.score=0;this.remedialContent=null;
+        }
+    }
+
     createRenderRoot() {
         return this;
     }
@@ -136,6 +143,9 @@ export class StudentQuiz extends LitElement {
         const scorePercentage = this.score / questions.length;
         const isFailed = scorePercentage < 0.5;
 
+        if(this.revision)return html`<section class="p-5 bg-white border border-slate-200" aria-label="Výsledek hodnocení">
+            <h3 class="font-bold text-lg">Výsledek hodnocení</h3><p class="my-3 text-2xl"><strong>${this.score} / ${questions.length}</strong></p>
+            <ol>${questions.map((q,i)=>html`<li class="py-2"><strong>${q.question_text}</strong><p>Vaše odpověď · ${this.userAnswers[i]}</p></li>`)}</ol></section>`;
         return html`
             <div class="text-center p-6 mb-6 rounded-xl ${isFailed ? 'bg-red-600' : 'bg-green-700'} text-white shadow-lg">
                 <h3 class="text-xl md:text-2xl font-bold">Váš konečný výsledek kvízu</h3>
@@ -252,7 +262,7 @@ export class StudentQuiz extends LitElement {
         // 2. Odošleme na backend
         const lessonId = this.lessonId;
         const uid = firebaseInit.auth.currentUser?.uid;
-        const context = JSON.stringify([uid,lessonId]);
+        const context = JSON.stringify([uid,lessonId,this.revision||null]);
         if (this.attemptContext !== context) {
             this.attemptContext = context;
             this.attemptId = globalThis.crypto?.randomUUID?.();
@@ -263,13 +273,15 @@ export class StudentQuiz extends LitElement {
             const submitCallable = getSubmitQuizResultsCallable();
             const response = await submitCallable({
                 ...(this.attemptId ? {attemptId:this.attemptId} : {}),
-                lessonId: this.lessonId, 
+                lessonId: this.lessonId,
+                ...(this.revision?{assessmentRevision:this.revision}:{}),
                 quizTitle: this.quizData.title || 'Kvíz', 
                 score: newScore / totalQuestions,
                 totalQuestions: totalQuestions,
                 answers: answersForBackend
             });
-            if (!this.isConnected || this.lessonId !== lessonId || firebaseInit.auth.currentUser?.uid !== uid) return;
+            if (!this.isConnected || this.lessonId !== lessonId || firebaseInit.auth.currentUser?.uid !== uid || this.attemptContext!==JSON.stringify([uid,lessonId,this.revision||null])) return;
+            if(this.revision && !Number.isInteger(response.data?.correct))throw Error('Chybí potvrzený výsledek.');
             this.score = Number.isInteger(response.data?.correct) ? response.data.correct : newScore;
             this.isSubmitted = true;
             this.dispatchEvent(new CustomEvent('quiz-completed', {bubbles:true, composed:true}));

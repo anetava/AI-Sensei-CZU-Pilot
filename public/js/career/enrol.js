@@ -23,13 +23,24 @@ class CareerPilotEntry extends LitElement {
       location.replace('?careerDesk=1#career');
     }catch(error){this.error=error.message;}finally{this.busy=false;}
   }
-  render(){return html`<main class="growth-workspace" lang="cs"><h1 class="growth-title">Samostatný kariérní účet</h1>
-    ${this.enabled()?html`<ante-module-guide .guide=${supportJourneys['career-enrol']} step="join" audience="student"></ante-module-guide><form class="growth-form growth-section" @submit=${this.enroll}>
-      <p>Vyzkoušejte si kariérní prostor jako dospělý člověk mimo školu. Tento účet používá pouze fiktivní údaje. V prohlížečové ukázce se k němu vrátíte obnovením stejné karty.</p>
+  render(){return html`<main class="growth-workspace career-entry" lang="cs"><style>
+    career-pilot-entry{display:block;min-height:100dvh;background:var(--studio-paper,#fffdf9);color:var(--studio-ink,#282628)}
+    .career-entry{width:min(100%,65rem);margin-inline:auto;padding:clamp(1rem,5vw,4rem);line-height:1.55}.career-entry header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--studio-rule,#d6cfca);padding-bottom:.8rem;margin-bottom:clamp(1.7rem,5vw,4rem)}
+    .career-entry header strong{font-size:1.3rem;letter-spacing:-.04em}.career-entry .career-form-layout{display:grid;grid-template-columns:1fr 1.15fr;gap:clamp(1.5rem,5vw,4.4rem);align-items:start}
+    .career-entry .career-intro{display:grid;gap:.8rem}.career-entry .career-intro .growth-title{line-height:1.05;font-size:clamp(2rem,4vw,3.8rem);letter-spacing:-.048em}
+    .career-entry .growth-section{border:0;border-top:3px solid var(--studio-deep,#782d43);border-radius:0;padding:1.2rem 0;background:transparent}
+    .career-entry form input:not([type=checkbox]){width:100%;margin-bottom:.55rem}.career-entry .career-guide{margin-top:2rem;border-top:1px solid var(--studio-rule,#d6cfca);padding-top:.75rem}
+    @media(max-width:650px){.career-entry .career-form-layout{grid-template-columns:1fr}}
+    </style><header><strong>ANTE Career</strong><ante-theme-switch></ante-theme-switch></header><div class="career-form-layout"><div class="career-intro">
+    <h1 class="growth-title">Samostatný kariérní účet</h1>
+    <p>Prozkoumejte jako dospělý zájemce nabídky podle vlastních preferencí. U každé firmy rozhodnete, které údaje a doklady smí otevřít.</p></div>
+    ${this.enabled()?html`<form class="growth-form growth-section" @submit=${this.enroll}>
+      <p>Testovací účet používá fiktivní údaje. V prohlížečové ukázce se k němu vrátíte obnovením stejné karty.</p>
       <label>Pozvánka do testu<input name="invite" value="horizont-pokus" required maxlength="140"></label>
       <label><input name="adult" type="checkbox" required> V této ukázce zastupuji dospělého zájemce.</label>
       <label><input name="synthetic" type="checkbox" required> Použiji pouze modelové kontakty a dovednosti.</label>
       <button class="growth-primary" ?disabled=${this.busy}>Založit testovací účet</button></form>`:html`<p>Registrace modelových účtů je dostupná v oddělené testovací sestavě.</p>`}
-    ${this.error?html`<p role="alert" class="growth-error">${this.error}</p>`:nothing}</main>`;}
+    </div>${this.error?html`<p role="alert" class="growth-error">${this.error}</p>`:nothing}
+    ${this.enabled()?html`<details class="career-guide"><summary>Jak funguje zkušební účet</summary><ante-module-guide .guide=${supportJourneys['career-enrol']} step="join" audience="student"></ante-module-guide></details>`:nothing}</main>`;}
 }
 customElements.define('career-pilot-entry',CareerPilotEntry);

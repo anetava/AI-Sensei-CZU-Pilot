@@ -1,3 +1,5 @@
+import '../../components/teaching-composition.js';
+import {publicBlocks} from '../../shared/teaching-composition.mjs';
 import '../../components/module-guide.js';
 import {lessonPayload, lessonDocumentCss, lessonStart, lessonDateLabel, isUpcomingLesson, studentLessonGuide} from '../../shared/journeys/lessons.mjs';
 import {readCards} from './retrieval-schedule.mjs';
@@ -229,6 +231,10 @@ export class StudentLessonDetail extends LitElement {
         if (!this.lessonData) return [];
         const tabs = [];
         const ld = this.lessonData;
+        if(publicBlocks(ld.learningDesign).length){
+            const en=translationService.currentLanguage==='en';
+            tabs.push({id:'composition',label:ld.learningDesign.kind==='micro'?(en?'Micro-lesson':'Mikrolekce'):(en?'Learning sequence':'Průchod výukou'),icon:'',desc:ld.learningDesign.goal||''});
+        }
 
         // 1. Study Room (Combines Text + Files + Video)
         if (ld.text_content || ld.youtube_link) {
@@ -394,8 +400,8 @@ export class StudentLessonDetail extends LitElement {
                                     <div>
                                         <h1 class="text-lg font-bold text-slate-800 line-clamp-1">${this.lessonData.title}</h1>
                                         <div class="flex items-center gap-2">
-                                            <span class="text-xs font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">PROJECT</span>
-                                            <p class="text-xs text-slate-500 hidden sm:block">${this.lessonData.topic || "PBL Module"}</p>
+                                            <span class="text-xs font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">${translationService.currentLanguage==='en'?'Project':'Projekt'}</span>
+                                            <p class="text-xs text-slate-500 hidden sm:block">${this.lessonData.topic || ""}</p>
                                         </div>
                                     </div>
                                 </div>
@@ -579,6 +585,10 @@ export class StudentLessonDetail extends LitElement {
 
     _renderContent() {
         switch (this.activeTabId) {
+            case 'composition':
+                return html`<section class="p-3 sm:p-6"><teaching-sequence .design=${this.lessonData.learningDesign}
+                  .activityId=${this.lessonId} .learner=${true} .locale=${translationService.currentLanguage}></teaching-sequence>
+                  ${this._renderCompletionButton('composition',translationService.currentLanguage==='en'?'Mark sequence complete':'Dokončit průchod')}</section>`;
             case 'method-scenario':
                 return this.lessonData.isPublished && approvedScenario(this.lessonData.methodScenario)
                   ? html`<student-method-scenario .lessonId=${this.lessonId} .scenario=${this.lessonData.methodScenario}></student-method-scenario>`
@@ -612,12 +622,12 @@ export class StudentLessonDetail extends LitElement {
             case 'quiz':
                 return html`
                     <div class="bg-white rounded-3xl shadow-sm border border-slate-100 p-4 sm:p-8">
-                        <student-quiz .quizData=${this.lessonData.quiz} .lessonId=${this.lessonId} @quiz-completed=${() => this._markSectionComplete('quiz')}></student-quiz>
+                        <student-quiz .revision=${this.lessonData.quizKeyRevision||''} .quizData=${this.lessonData.quiz} .lessonId=${this.lessonId} @quiz-completed=${() => this._markSectionComplete('quiz')}></student-quiz>
                     </div>`;
             case 'test':
                 return html`
                     <div class="bg-white rounded-3xl shadow-sm border border-slate-100 p-4 sm:p-8">
-                        <student-test .testData=${this.lessonData.test} .lessonId=${this.lessonId} @test-completed=${() => this._markSectionComplete('test')}></student-test>
+                        <student-test .revision=${this.lessonData.testKeyRevision||''} .testData=${this.lessonData.test} .lessonId=${this.lessonId} @test-completed=${() => this._markSectionComplete('test')}></student-test>
                     </div>`;
             case 'flashcards':
                 return html`

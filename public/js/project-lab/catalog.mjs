@@ -124,7 +124,10 @@ export function createExample(example) {
     const milestones = example.stages.map(([title, description, ...tasks], index) => {
         const id = 'etapa-' + (index + 1);
         role_tasks[id] = Object.fromEntries(roles.map((role, i) => [role.id, [tasks[i]]]));
-        return { id, title, description };
+        return { id, title, description,
+            ...(example.deliverables?.[index] ? {deliverable:example.deliverables[index]} : {}),
+            ...(example.checkpoints?.[index] ? {checkpoint:example.checkpoints[index]} : {})
+        };
     });
     const lab = {
         brief: example.brief,
@@ -132,7 +135,9 @@ export function createExample(example) {
         question: example.question,
         options: example.options.map((label, i) => ({ label, consequence: example.consequences[i] })),
     };
-    return { roles, milestones, role_tasks, lab };
+    return { roles, milestones, role_tasks, lab,
+        ...(example.model ? {template:example.id, outcome:example.outcome, reflection:example.reflection} : {})
+    };
 }
 
 export function validLab(lab) {

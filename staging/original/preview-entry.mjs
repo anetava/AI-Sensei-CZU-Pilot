@@ -46,7 +46,7 @@ function updateBar() {
     button.textContent = language[button.dataset.role];
   signedIn.textContent = user ? ' · ' + user.displayName : '';
   secondRole.hidden = !user;
-  institution.hidden = user?.role !== 'professor';
+  institution.hidden = user?.uid !== accounts.director.uid;
   institution.textContent = language.institution;
   if (user && ([accounts.candidate.uid,accounts.employer.uid].includes(user.uid)||pageUrl.searchParams.get('careerDesk')==='1')){
     const candidate=user.uid!==accounts.employer.uid;

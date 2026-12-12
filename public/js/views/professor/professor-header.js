@@ -1,71 +1,30 @@
+import {LitElement,html,nothing} from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import {moduleLabels} from '../../shared/module-directory.mjs';
-import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { handleLogout } from '../../auth.js';
-import { auth } from '../../firebase-init.js';
-import { Localized } from '../../utils/localization-mixin.js';
+import {teacherSpaceFor,isTeacherNotice} from '../../shared/teacher-spaces.mjs';
+import {studioIcon} from '../../components/studio-icon.js';
+import {handleLogout} from '../../auth.js';
+import {auth} from '../../firebase-init.js';
+import {Localized} from '../../utils/localization-mixin.js';
+import {translationService,SUPPORTED_LANGUAGES} from '../../utils/translation-service.js';
+import '../../components/teaching-companion.js';
 
-export class ProfessorHeader extends Localized(LitElement) {
-    static properties = {
-        userEmail: { state: true },
-        menuOpen: { type: Boolean },
-        currentView: { type: String }
-    };
-
-    constructor() {
-        super();
-        this.userEmail = '';
-    }
-
-    createRenderRoot() { return this; }
-
-    connectedCallback() {
-        super.connectedCallback();
-        const user = auth.currentUser;
-        if (user) {
-            this.userEmail = user.email || 'User';
-        }
-    }
-
-    render() {
-        return html`
-            <div data-tour="header-start" class="flex flex-col w-full">
-                <header class="bg-white border-b border-slate-200 sticky top-0 z-30 h-16 flex-shrink-0">
-                    <div class="h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between">
-                        <div class="flex items-center gap-4">
-                            <button type="button" @click=${() => this.dispatchEvent(new CustomEvent('open-teacher-menu', { bubbles: true }))}
-                                    aria-label=${this.t('teacher_tools.menu')} aria-haspopup="dialog"
-                                    aria-controls="teacher-mobile-menu" aria-expanded=${String(Boolean(this.menuOpen))}
-                                    class="md:hidden p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-lg">
-                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-                                </svg>
-                            </button>
-
-                            <nav class="workbench-trail" aria-label=${this.t('studio.title')}>
-                                ${this.currentView && this.currentView !== 'dashboard' ? html`<a href="#dashboard">${this.t('studio.title')}</a><span aria-hidden="true">/</span><strong aria-current="page">${moduleLabels[this.currentView] ? this.t(moduleLabels[this.currentView]) : this.t('studio.page_missing')}</strong>` : html`<span aria-current="page">${this.t('studio.title')}</span>`}
-                            </nav>
-                        </div>
-
-                        <div class="flex items-center gap-4">
-                            <ante-theme-switch></ante-theme-switch>
-                            <div class="flex items-center gap-3 pl-4 border-l border-slate-200">
-                                <div class="text-right hidden sm:block">
-                                    <div class="text-sm font-medium text-slate-900">${this.userEmail}</div>
-                                    <div class="text-xs text-slate-500">${this.t('header.roleProfessor')}</div>
-                                </div>
-                                <button @click="${handleLogout}"
-                                        class="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                        title="${this.t('header.logout')}">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </header>
-            </div>
-        `;
-    }
+class ProfessorHeader extends Localized(LitElement) {
+  static properties={menuOpen:{type:Boolean},currentView:{type:String},record:{attribute:false},lessons:{attribute:false}};
+  createRenderRoot(){return this;}
+  render(){
+    const space=teacherSpaceFor(this.currentView), user=auth.currentUser;
+    const current=isTeacherNotice(this.currentView)?this.t('cabinet.notifications'):space?.id===this.currentView?this.t('cabinet.'+space.id):moduleLabels[this.currentView]?this.t(moduleLabels[this.currentView]):this.t('studio.title');
+    const label=user?.displayName || user?.email || this.t('header.roleProfessor');
+    return html`<header data-tour="header-start" class="cabinet-bar">
+      <div class="cabinet-location"><button class="cabinet-menu-toggle" @click=${()=>this.dispatchEvent(new CustomEvent('open-teacher-menu',{bubbles:true}))} aria-label=${this.t('teacher_tools.menu')} aria-haspopup="dialog" aria-controls="teacher-mobile-menu" aria-expanded=${String(!!this.menuOpen)}>${studioIcon('menu')}</button>
+      <nav class="workbench-trail" aria-label=${this.t('studio.title')}>${space && space.id!==this.currentView?html`<a href=${space.href}>${this.t('cabinet.'+space.id)}</a><span aria-hidden="true">/</span>`:nothing}<strong aria-current="page">${current}</strong></nav></div>
+      <div class="cabinet-tools"><ante-teaching-companion .view=${this.currentView} .record=${this.record} .lessons=${this.lessons}></ante-teaching-companion>
+        <a class="cabinet-bell" href="#notifications" aria-label=${this.t('cabinet.notifications')} title=${this.t('cabinet.notifications')}>${studioIcon('bell')}</a>
+        <details class="cabinet-account" @keydown=${e=>{if(e.key==='Escape'){e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus();}}}><summary aria-label=${this.t('cabinet.account')} title=${label}>${(label.trim()[0]||'A').toUpperCase()}</summary>
+          <div class="cabinet-account-panel"><strong>${label}</strong><small>${user?.email}</small><label>${this.t('studio.language')}<select aria-label=${this.t('studio.language')} @change=${e=>translationService.changeLanguage(e.target.value)}>${SUPPORTED_LANGUAGES.map(l=>html`<option value=${l.code} ?selected=${l.code===this._currentLang}>${l.name}</option>`)}</select></label>
+            <ante-theme-switch></ante-theme-switch><button type="button" @click=${handleLogout}>${studioIcon('signout')}${this.t('header.logout')}</button></div>
+        </details></div>
+    </header>`;
+  }
 }
-customElements.define('professor-header', ProfessorHeader);
+customElements.define('professor-header',ProfessorHeader);

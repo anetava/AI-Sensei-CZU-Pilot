@@ -1,5 +1,6 @@
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, where } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { auth, db } from '../firebase-init.js';
+import { evidenceState } from '../project-lab/board.mjs';
 
 const windowSize = { classes: 4, assignments: 2, ended: 2, works: 24 };
 const practiceScope = 'Výběr zahrnuje nejvýše čtyři vlastní třídy. V každé třídě se kontrolují dvě nejnovější fotografická zadání, poslední aktivní a dva poslední ukončené výcviky. Na jedno zadání či výcvik připadá nejvýše 24 záznamů.';
@@ -19,7 +20,7 @@ function milliseconds(stamp) {
 function label(value, fallback) {
     return typeof value === 'string' && value.trim() ? value.trim().slice(0, 150) : fallback;
 }
-async function signalId(parts) {
+export async function teachingSignalId(parts) {
     const bytes = new TextEncoder().encode(JSON.stringify(parts));
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     return 'support-' + Array.from(hash.slice(0, 16), n => n.toString(16).padStart(2, '0')).join('');
@@ -61,9 +62,9 @@ export async function teachingSignals(uid) {
                 const returned = state === 'revise';
                 if (rows.length < (returned ? 2 : 1)) continue;
                 results.push({
-                    id: await signalId([uid, groupId, task.id, state, rows.map(row => [row.id, row.get('attempt')]).sort()]),
+                    id: await teachingSignalId([uid, groupId, task.id, state, rows.map(row => [row.id, row.get('attempt')]).sort()]),
                     title: returned ? 'Více odpovědí u stejného zadání čeká na dopracování' : 'Odevzdané odpovědi čekají na zpětnou vazbu',
-                    source, count: rows.length, priority: returned ? 'normal' : 'high', href: '#practice',
+                    source, count: rows.length, priority: returned ? 'normal' : 'high', href: '#practice/photo/'+encodeURIComponent(groupId),
                     limit: practiceScope + (returned ? ' Počet vyjadřuje vrácené odpovědi. Každá může mít jiný důvod k dopracování.' : ' Počítá se poslední odevzdaná odpověď každého žáka v tomto zadání.'),
                     next: returned ? (task.get('closed') ? 'Projděte důvody vrácení. Pokud mají žáci odpovědi doplnit, otevřete znovu zadání.' : 'Projděte důvody vrácení. U opakující se obtíže předveďte jeden postup a zadejte krátké ověření.')
                         : 'V Odborném výcviku vyberte třídu a fotografické zadání. Otevřete odpověď a připojte slovní zpětnou vazbu.'
@@ -94,10 +95,10 @@ export async function teachingSignals(uid) {
             rows = rows.filter(row => (row.get('storagePath') || row.get('imageUrl')) && !row.get('humanReview')?.feedback?.trim());
             if (!rows.length) return [];
             return [{
-                id: await signalId([uid, groupId, session.id, 'photo', rows.map(row => row.id).sort()]),
+                id: await teachingSignalId([uid, groupId, session.id, 'photo', rows.map(row => row.id).sort()]),
                 title: active ? 'Fotografie v probíhajícím výcviku čekají na posouzení učitelem' : 'Fotografie z ukončeného výcviku čekají na posouzení učitelem',
                 source: groupName + ' · ' + label(session.get('task') || session.get('activeTask'), 'Odborný výcvik'),
-                count: rows.length, priority: 'high', href: '#practice',
+                count: rows.length, priority: 'high', href: '#practice/'+(active?'live':'archive')+'/'+encodeURIComponent(groupId),
                 limit: practiceScope + ' Počítají se fotografie s evidovaným souborem, ke kterým chybí slovní hodnocení učitele.',
                 next: active ? 'Otevřete třídu v Odborném výcviku. U fotografie zvolte Ruční posouzení.' : 'Otevřete Archiv ukončených výcviků, vyberte výcvik a poskytněte zpětnou vazbu k fotografii.'
             }];
@@ -114,7 +115,7 @@ export async function teachingSignals(uid) {
                 if (error.code !== 'permission-denied') throw error;
             }
             if (report?.get('version') !== 2) return [{
-                id: await signalId([uid, groupId, 'report-unavailable']), title: 'Třídní přehled výsledků vyžaduje ověření',
+                id: await teachingSignalId([uid, groupId, 'report-unavailable']), title: 'Třídní přehled výsledků vyžaduje ověření',
                 source: groupName + ' · přehled kvízů a testů', count: 1, priority: 'normal', href: '#analytics',
                 limit: 'Jeden uložený přehled nelze přečíst v podporovaném formátu. Počet pokusů ani výsledky nejsou k dispozici.',
                 next: 'Vyberte třídu v analytice a obnovte výpočet výsledků.'
@@ -127,7 +128,7 @@ export async function teachingSignals(uid) {
                 Number.isSafeInteger(topic.attempts) && topic.attempts >= 2 && Number.isFinite(topic.failureRate) &&
                 topic.failureRate >= 50 && topic.failureRate <= 100);
             return Promise.all(measured.map(async (topic, index) => ({
-                id: await signalId([uid, groupId, 'results', index, topic.topic, topic.attempts, topic.failureRate, date]),
+                id: await teachingSignalId([uid, groupId, 'results', index, topic.topic, topic.attempts, topic.failureRate, date]),
                 title: 'Pokusy se skóre pod 50 % tvoří ' + topic.failureRate.toLocaleString('cs-CZ') + ' % přehledu tématu',
                 source: groupName + ' · kvízy a testy · ' + label(topic.topic, 'Výukové téma') + (when ? ' · výpočet ' + when : ''),
                 count: topic.attempts, priority: 'normal', href: '#analytics',
@@ -148,8 +149,29 @@ export async function teachingSignals(uid) {
     }));
     requireActor(uid);
     const signals = grouped.flat();
+    // Keep source records inside the native project. The inbox carries only the assignment and count.
+    const projects=online(await getDocs(query(collection(db,'lessons'),where('ownerId','==',uid),where('type','==','project'),limit(13))));
+    const ownGroups=new Set(classes.docs.map(group=>group.id));
+    const projectRows=await Promise.all(projects.docs.slice(0,12).map(async project=>{
+        const info=project.data();
+        if(info.ownerId!==uid || !(info.isPublished||info.status==='published') ||
+           !(info.assignedToGroups||[]).some(id=>ownGroups.has(id)))return null;
+        const results=online(await getDocs(query(collection(project.ref,'projectEvidence'),where('teacherId','==',uid),limit(windowSize.works+1))));
+        const waiting=results.docs.slice(0,windowSize.works).filter(row=>evidenceState(row.data())==='waitingTeacher');
+        if(!waiting.length)return null;
+        requireActor(uid);
+        const current=online(await getDoc(project.ref)).data();
+        if(current?.ownerId!==uid || !(current.isPublished||current.status==='published') ||
+           !(current.assignedToGroups||[]).some(id=>ownGroups.has(id)))return null;
+        return {id:await teachingSignalId([uid,project.id,'defense',waiting.map(r=>[r.id,r.get('roundState')||'',r.get('round')||0,milliseconds(r.get('submittedAt'))])]),
+          title:'Projektové obhajoby čekají na posouzení',source:label(current.title,'Výukový projekt'),
+          count:waiting.length,priority:'high',href:'#project-editor/'+encodeURIComponent(project.id),
+          limit:'Přehled vychází z až 12 vlastních projektů ve sledovaných třídách. Z každého zahrnuje nejvýše 24 odevzdání.',
+          next:'Otevřete v projektu fázi Hodnocení a reflexe. Projděte obhajobu a zapište zpětnou vazbu.'};
+    }));
+    signals.push(...projectRows.filter(Boolean));
     if (clipped) signals.push({
-        id: await signalId([uid, 'coverage']), title: 'Část výcviku přesahuje rozsah tohoto přehledu',
+        id: await teachingSignalId([uid, 'coverage']), title: 'Část výcviku přesahuje rozsah tohoto přehledu',
         source: 'Výběr z vlastních tříd a praktických zadání', count: clipped, priority: 'normal', href: '#practice',
         limit: practiceScope + ' Počet označuje výběry, u nichž databáze obsahuje další záznamy.',
         next: 'Projděte v Odborném výcviku také další třídy, zadání a práce mimo tento výběr.'

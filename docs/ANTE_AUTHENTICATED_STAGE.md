@@ -19,6 +19,8 @@ Emulátory poslouchají na 127.0.0.1, Auth na portu 9198 a Firestore na 8188. C�
 
 Původní učitelský kabinet a studentský portál mají také vlastní průchod v Chromiu, který používá dočasné účty emulátoru `demo-ante-cabinet`. Samostatně jej spustíte přes `npm run test:original-cabinet`. Projde přihlášení obou rolí, učitelské nástroje, uložení reflexe a otevření navigace na telefonu, fotografické zadání s dopracováním a odevzdání fotografie přes emulátor Storage. Učitel a student mají nezávislá přihlášení v různých kontextech Chromia.
 
+U účtů se školním členstvím může pedagogické portfolio studenta otevřít a posoudit vyučující přiřazený ke stejné třídě v jeho instituci. Po odebrání třídy ztratí tento přístup a vlastní práce zůstane studentovi. Pravidla pro původní neinstitucionální účty ponechávají jejich historickou spolupráci uvnitř této skupiny. Původní sdílené konzultace mají stále širší oprávnění a pro soukromé školní zprávy vyžadují další úpravu.
+
 ## Akademie Horizont v plném kabinetu s databází
 
 Akademie Horizont má osm vzájemně nezávislých účtů. Soukromá internetová ukázka pracuje s místními daty prohlížeče. Následující sestava používá skutečné přihlášení a lokální databázové služby. Vychází ze stejného seznamu rolí a tříd. Tato varianta slouží ke zkouškám s fiktivními daty na jednom počítači.
@@ -47,6 +49,10 @@ V `http://127.0.0.1:4173/` se přihlaste například jako `ucitel@ante.test`, `m
 
 Název `ante-institution-stage` je v této konfiguraci vyhrazený cíl. Jeho dostupnost a přístup pro nasazení nebyly potvrzeny. Pro vzdálenou zkoušku institucionální správy je třeba přístup k tomuto samostatnému projektu, jeho registrované webové aplikaci, Firestore (default) a poskytovateli Auth Email/Password. Použijte tři testovací účty tohoto projektu. Přihlašovací údaje nepatří do repozitáře.
 
+Aktuální dostupnost ověříte příkazem `node tools/check-institution-staging.mjs`. Čte veřejnou konfiguraci očekávaného testovacího hostingu a zkontroluje identifikátor projektu a přihlašovací doménu. Při odpovědi HTTP 404 skončí chybou. Ke dni 12. prosince 2026 endpoint tuto odpověď skutečně vracel.
+
+Pro kontrolu přihlášených rolí předejte v prostředí procesu `ANTE_STAGE_INSTITUTION` a `ANTE_STAGE_CLASS` s ID testovací školy a třídy. Dále nastavte `ANTE_STAGE_TEACHER_EMAIL`, `ANTE_STAGE_TEACHER_PASSWORD`, `ANTE_STAGE_STUDENT_EMAIL` a `ANTE_STAGE_STUDENT_PASSWORD` vyhrazených testovacích účtů. Stejný příkaz přihlásí každou roli zvlášť, ověří vydavatele identity a přečte ze serveru vlastní členství a třídu obou účtů. Kontrola nemění zadané práce ani výsledky. Stejnou přihlašovací kontrolu spouští `npm run test:institution` proti emulátorům před průchodem výuky v prohlížeči.
+
 ```sh
 npx firebase deploy --project ante-institution-stage --config firebase.institutions.json --only hosting,firestore:rules
 ```
@@ -59,8 +65,8 @@ Ve staging projektu vytvořte testovací účty pro správce, učitele a student
 
 ```json
 {
-  "institutionId": "linhart",
-  "name": "Linhartova akademie",
+  "institutionId": "horizont",
+  "name": "Akademie Horizont",
   "classId": "seminar",
   "classTitle": "Digitální gramotnost",
   "assignmentId": "overovani-zdroju",
@@ -73,9 +79,9 @@ Ve staging projektu vytvořte testovací účty pro správce, učitele a student
 S přihlašovacími údaji operátora pro daný staging projekt spusťte:
 
 ```sh
-node tools/provision-institution.mjs ante-institution-stage /path/to/linhart.json
+node tools/provision-institution.mjs ante-institution-stage /path/to/horizont.json
 ```
 
-Skript ověří existenci a aktivitu všech tří účtů a v jediné operaci založí instituci, členství, třídu a koncept lekce. Existující instituci nepřepíše. Výchozí odkaz otevře instituci Linhart a třídu seminář. Další instituce používají stejný postup a vlastní hodnoty parametrů `?institution=…&class=…&assignment=…`.
+Skript ověří existenci a aktivitu všech tří účtů a v jediné operaci založí instituci, členství, třídu a koncept lekce. Existující instituci nepřepíše. Ukázkovou třídu v tomto příkladu otevře odkaz s parametry `?institution=horizont&class=seminar&assignment=overovani-zdroju`. Další instituce používají vlastní hodnoty těchto parametrů.
 
-Pro veřejnou prezentaci se syntetickými rolemi a daty v jednom prohlížeči použijte samostatnou [ukázku pro Linharta](ANTE_INSTITUTION_PREVIEW.md). Přístupová pravidla popisuje [datový model institucí](institutions.md).
+Samostatný kabinet má také [ukázku se syntetickými rolemi v jednom prohlížeči](ANTE_INSTITUTION_PREVIEW.md). Přístupová pravidla popisuje [datový model institucí](institutions.md).

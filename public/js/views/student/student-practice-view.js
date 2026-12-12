@@ -1,6 +1,7 @@
 import '../../photo-workshop/archive.js';
 import '../../photo-workshop/workshop.js';
-import { focusPracticeSection, liveGuide, photoJourney } from '../../shared/journeys/practice.mjs';
+import { liveGuide } from '../../shared/journeys/practice.mjs';
+import {workshopNavigation} from '../../photo-workshop/workspace-navigation.js';
 import {practicalResult} from '../../photo-workshop/legacy-photo.js';
 import {repeat} from 'https://cdn.jsdelivr.net/npm/lit-html@3.3.3/directives/repeat.js';
 import {studentAlertLabels} from './student-alerts-view.js';
@@ -17,7 +18,7 @@ import { compressImage } from "../../utils/image-utils.js";
 export class StudentPracticeView extends Localized(LitElement) {
     static properties = {
         activeSession: { type: Object },
-        photoGroups: {state:true},
+        photoGroups: {state:true}, panel:{state:true},
         noticeTarget: {attribute:false},
         photoClass: {state:true},
         groupError: {state:true},
@@ -35,6 +36,7 @@ export class StudentPracticeView extends Localized(LitElement) {
     constructor() {
         super();
         this.activeSession = null;
+        this.panel='photo';
         this.selectedGroupId = null;
         this.sessionsMap = new Map();
         this.photoGroups=[];
@@ -191,42 +193,31 @@ export class StudentPracticeView extends Localized(LitElement) {
             return room ? html`<student-linked-photo .room=${room} .taskId=${taskId}></student-linked-photo>` :
                 html`<p role="status">${!this.groupError && pending ? l.loading : studentAlertLabels(translationService.currentLanguage).missing}</p>`;
         }
-        const initial = photoJourney('student', 'select');
         const evaluated = this.submission && practicalResult(this.submission);
         const step = !this.activeSession ? 'set' : !evaluated || this.retryFor === this.submission.id ? 'capture'
             : evaluated.status === SUBMISSION_STATUS.EVALUATED ? 'read' : evaluated.status === SUBMISSION_STATUS.ERROR ? 'capture' : 'review';
         return html`<div class="w-full p-4 md:p-6 space-y-6">
             <h1 class="text-3xl font-extrabold text-slate-900">Odborný výcvik</h1>
-            <nav class="flex flex-wrap gap-3" aria-label="Činnosti odborného výcviku">
-                ${[['photo', 'Rozbor snímku učitele'], ['live', 'Fotografie mé práce'], ['archive', 'Moje odevzdané práce']].map(([id, label]) => html`
-                    <button type="button" class="rounded-xl border bg-white px-4 py-2 font-semibold text-indigo-800"
-                        @click=${() => focusPracticeSection(this, id)}>${label}</button>`)}
-            </nav>
+            ${workshopNavigation('student',this.panel,id=>{this.panel=id;},this._currentLang)}
             ${this.groupError?html`<p role="alert">${l.failed}</p>`:nothing}
-            <section tabindex="-1" data-practice-section="photo" class="space-y-3">
+            ${this.hasNoGroups && this.panel!=='archive' ? html`<section class="bg-white rounded-xl border border-slate-200 p-5">
+                <h2 class="text-2xl font-bold text-slate-800 mb-2">${this.t('student.empty_classes')}</h2>
+                <p class="text-slate-600">${this.t('student.enter_code')}</p>
+                <button type="button" class="mt-3 px-4 py-2 rounded-lg bg-indigo-600 text-white font-semibold"
+                  @click=${()=>this.dispatchEvent(new CustomEvent('request-join-class',{bubbles:true,composed:true}))}>${this.t('student.join_class')}</button>
+            </section>` : nothing}
+            <section tabindex="-1" data-practice-section="photo" class="space-y-3" ?hidden=${this.panel!=='photo'}>
             ${selected?html`<label class="block font-semibold">${l.group}<select class="block p-2 rounded-lg border"
                 @change=${e=>{this.photoClass=e.target.value;}}>${this.photoGroups.map(g=>html`<option value=${g.id} ?selected=${selected.id===g.id}>${g.name}</option>`)}</select></label>
                 <photo-workshop .groupId=${selected.id} .host=${selected.ownerId}></photo-workshop>`
-                : this.hasNoGroups ? html`<ante-module-guide .guide=${initial.guide} .step=${initial.step} audience="student"></ante-module-guide>` : nothing}</section>
-            <section tabindex="-1" data-practice-section="live" class="space-y-4">
+                : nothing}</section>
+            <section tabindex="-1" data-practice-section="live" class="space-y-4" ?hidden=${this.panel!=='live'}>
                 ${this.activeSession ? html`<ante-module-guide .guide=${liveGuide} .step=${step} audience="student"></ante-module-guide>` : nothing}
-                ${this._renderLive()}
+                ${this.hasNoGroups ? nothing : this._renderLive()}
             </section>
-            <section tabindex="-1" data-practice-section="archive"><training-archive></training-archive></section></div>`;
+            <section tabindex="-1" data-practice-section="archive" ?hidden=${this.panel!=='archive'}><training-archive></training-archive></section></div>`;
     }
     _renderLive() {
-        if (this.hasNoGroups) {
-             return html`
-                <div class="w-full">
-                    <div class="bg-white rounded-xl border border-slate-200 p-5">
-                        <h2 class="text-2xl font-bold text-slate-800 mb-2">Žádná třída</h2>
-                        <p class="text-slate-600">Požádejte učitele o kód třídy a zadejte ho v přehledu svých tříd.</p>
-                        <a class="mt-2 inline-block font-semibold text-indigo-800 underline" href="#student/classes">Přejít do mých tříd</a>
-                    </div>
-                </div>
-            `;
-        }
-
         if (!this.activeSession) {
             return html`
                 <div class="w-full">

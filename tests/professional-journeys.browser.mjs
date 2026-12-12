@@ -149,3 +149,42 @@ test('the offline audio review opens a usable manual recording step and keeps th
     await expect(review.getByLabel('S čím chcete pracovat?')).toHaveValue('recording');
     assert.deepEqual(errors,[]);
 });
+
+test('Today and the notification centre show the same authorized unread conversation across snooze and a new message', {timeout:90000}, async t=>{
+    const {enter,errors}=await openSchool(t);
+    const page=await enter('professor','dashboard');
+    const desk=page.locator('professor-dashboard-view .desk-queue');
+    const thread=desk.locator('a[href$="/chat"]');
+    await expect(thread).toHaveCount(1);
+    const href=await thread.getAttribute('href');
+    await page.evaluate(()=>{
+        const key='ante-original-preview-documents-v1', records=JSON.parse(localStorage.getItem(key));
+        records['groups/another-room']={ownerId:'another-professor',studentIds:['external-learner']};
+        records['conversations/external-learner']={studentName:'Jiné pracoviště',professorHasUnread:true,lastMessage:'Mimo oprávněnou třídu'};
+        localStorage.setItem(key,JSON.stringify(records));
+    });
+    await desk.locator('a[href="#notifications"]').click();
+    const centre=page.locator('teacher-growth');
+    await expect(centre.getByRole('heading',{name:'Centrum upozornění'})).toBeVisible();
+    const notice=centre.getByRole('article').filter({hasText:'Nepřečtená zpráva od studenta'});
+    await expect(notice.getByRole('link',{name:'Otevřít konverzaci'})).toHaveAttribute('href',href);
+    await expect(centre).not.toContainText('Jiné pracoviště');
+    await expect(centre).not.toContainText('Porovnal jsem dva zdroje.');
+    await notice.getByRole('button',{name:'Odložit na týden'}).click();
+    await expect(notice).toHaveCount(0);
+    await centre.getByRole('button',{name:'Odložené a uzavřené'}).click();
+    await expect(notice.getByRole('link',{name:'Otevřít konverzaci'})).toHaveAttribute('href',href);
+    await page.evaluate(()=>location.hash='dashboard');
+    await expect(desk).toBeVisible();
+    await expect(thread).toHaveCount(0);
+    await page.evaluate(student=>{
+        const key='ante-original-preview-documents-v1',records=JSON.parse(localStorage.getItem(key));
+        records['conversations/'+student].lastMessageTimestamp={$previewTime:[2500000000,1234]};
+        localStorage.setItem(key,JSON.stringify(records));
+    },decodeURIComponent(href.split('/')[1]));
+    await page.reload();
+    await expect(thread).toHaveAttribute('href',href);
+    await desk.locator('a[href="#notifications"]').click();
+    await expect(notice).toHaveCount(1);
+    assert.deepEqual(errors,[]);
+});

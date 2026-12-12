@@ -15,10 +15,10 @@ test('original teacher workflows display localized controls and retain project o
 
   const cases = [
     { lang: 'cs', title: 'Plán projektové výuky', duration: '4 týdny', difficulty: 'Střední',
-      practice: 'Pedagogická praxe', observer: 'Rozbor nahrávky výuky', unsaved: 'Neuložené změny',
+      practice: 'Pedagogická praxe', livePhoto: 'Žák fotografuje vlastní práci', observer: 'Rozbor nahrávky výuky', unsaved: 'Neuložené změny',
       other: 'Ostatní', overview: 'Přehled výuky', eqf: 'Faktické a teoretické znalosti v širších souvislostech oboru.' },
     { lang: 'pt-br', title: 'Planejamento da aprendizagem por projetos', duration: '4 semanas', difficulty: 'Intermediária',
-      practice: 'Prática pedagógica', observer: 'Análise da gravação da aula', unsaved: 'Alterações não salvas',
+      practice: 'Prática pedagógica', livePhoto: 'O aluno fotografa o próprio trabalho', observer: 'Análise da gravação da aula', unsaved: 'Alterações não salvas',
       other: 'Outros', overview: 'Visão geral do ensino', eqf: 'Conhecimentos factuais e teóricos em contextos amplos da área.' }
   ];
 
@@ -42,6 +42,7 @@ test('original teacher workflows display localized controls and retain project o
       await navigate('project-editor');
       const project = page.locator('project-editor');
       await expect(project.getByRole('heading', { name: labels.title })).toBeVisible();
+      await project.locator('[data-tour=project-input-form] > summary').click();
       const options = project.getByRole('combobox');
       await expect(options.nth(0)).toHaveValue('4 weeks');
       await expect(options.nth(1)).toHaveValue('Intermediate');
@@ -88,7 +89,8 @@ test('original teacher workflows display localized controls and retain project o
 
       await navigate('practice');
       const vocational = page.locator('practice-view');
-      await vocational.locator('textarea').fill('Nácvik');
+      await vocational.getByRole('button',{name:labels.livePhoto}).click();
+      await vocational.locator('[data-practice-section=live] textarea').fill('Nácvik');
       await expect(vocational.getByRole('status')).toHaveText(labels.unsaved);
     });
   }

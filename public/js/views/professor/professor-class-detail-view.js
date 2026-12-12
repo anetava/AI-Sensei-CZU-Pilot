@@ -1,3 +1,5 @@
+import {watchRosterDocuments} from '../../services/learner-roster.js';
+import {writeLessonFields} from '../../services/lesson-assessment-keys.js';
 import '../../components/module-guide.js';
 import {supportJourneys} from '../../shared/journeys/support.mjs';
 import {scorePercent} from '../../services/score-units.mjs';
@@ -176,41 +178,11 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
         this._studentUnsubscribes.forEach(unsub => unsub());
         this._studentUnsubscribes = [];
 
-        if (!studentIds || studentIds.length === 0) {
-            this._students = [];
+        this._students = [];
+        this._studentUnsubscribes.push(watchRosterDocuments(firebaseInit.db, 'students', studentIds || [], rows => {
+            this._students = rows;
             this._fetchGrades();
-            return;
-        }
-
-        const chunks = [];
-        const chunkSize = 10;
-        for (let i = 0; i < studentIds.length; i += chunkSize) {
-            chunks.push(studentIds.slice(i, i + chunkSize));
-        }
-
-        let allStudents = new Map();
-
-        try {
-            chunks.forEach(chunk => {
-                const q = query(collection(firebaseInit.db, 'students'), where('__name__', 'in', chunk));
-                const unsub = onSnapshot(q, (snapshot) => {
-                    snapshot.docs.forEach(doc => {
-                        allStudents.set(doc.id, { id: doc.id, ...doc.data() });
-                    });
-                    this._students = Array.from(allStudents.values());
-                    this._fetchGrades(); // Refresh grades if students load late
-                }, (error) => {
-                    console.error("Error fetching students chunk:", error);
-                });
-                this._studentUnsubscribes.push(unsub);
-                // Also track in main unsubscribes for total cleanup
-                // Note: We don't push to main unsubscribes here to avoid double-unsubscribe issues
-                // if _fetchStudents is called multiple times.
-                // Instead, _clearListeners handles both arrays.
-            });
-        } catch (e) {
-            console.error("Error setting up student listeners:", e);
-        }
+        }, () => showToast(this.t('students_view.fetch_batch_error'), true)));
     }
 
     _fetchGrades() {
@@ -380,9 +352,9 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
         try {
             const isPublished = lesson.isPublished !== true;
             const lessonRef = doc(firebaseInit.db, 'lessons', lesson.id);
-            await updateDoc(lessonRef, {
+            await writeLessonFields(lessonRef, {
                 isPublished, status: isPublished ? 'published' : 'draft'
-            });
+            },firebaseInit.auth.currentUser?.uid);
             showToast(this.t(isPublished ? 'class.lesson_published' : 'class.lesson_unpublished'));
         } catch (e) {
             console.error("Error toggling visibility:", e);

@@ -21,19 +21,15 @@ export class ModuleGuide extends LitElement {
     :host {
       display: block; min-inline-size: 0; container-type: inline-size;
       font: 400 .94rem/1.48 var(--studio-sans, "Segoe UI", sans-serif);
-      --paper: #fff; --ink: #271f38; --muted: #574e65; --line: #ded8e5;
-      --accent: #6133ad; --tint: #f5f0ff; --sample: #fcfaf5; --note: #766135;
-      color: var(--ink); margin-block: .65rem 1.15rem; overflow-wrap: anywhere;
-    }
-    :host-context([data-theme="dark"]) {
-      --paper: #262230; --ink: #f4effb; --muted: #d0c6d9; --line: #574d65;
-      --accent: #ccb0ff; --tint: #36294b; --sample: #312e2c; --note: #e2c997;
+      --paper:var(--academy-surface,#fffefa);--ink:var(--academy-ink,#262826);--muted:var(--academy-muted,#595c56);--line:var(--academy-rule,#d7d6cf);
+      --accent:var(--academy-wine-deep,#602635);--tint:var(--academy-tint,#efe2e3);--sample:var(--academy-soft,#ecece6);--note:var(--academy-wine-deep,#602635);
+      color:var(--ink); margin-block:.6rem 1rem;overflow-wrap:anywhere;
     }
     *, *::before, *::after { box-sizing: border-box; }
     p, ol, dl, dt, dd { margin: 0; }
     .guide { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(15rem,.85fr);
-      background: var(--paper); border: 1px solid var(--line); border-radius: .85rem;
-      box-shadow: 0 2px 6px #21153108; overflow: hidden; }
+      background: var(--paper); border: 1px solid var(--line); border-radius: .4rem;
+      box-shadow: none; overflow: hidden; }
     .work, .sample { padding: clamp(.9rem, 2cqi, 1.5rem); min-width: 0; }
     .location { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .7rem;
       font-size: .79rem; font-weight: 700; color: var(--muted); }

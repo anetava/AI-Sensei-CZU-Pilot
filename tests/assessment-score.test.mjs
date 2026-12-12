@@ -21,3 +21,13 @@ test('only the exact questions and offered answers can be saved',()=>{
   assert.throws(()=>scoreAssessment({quiz:[{...questions[0],correct_option_index:-1}]},'quiz',answers.slice(0,1)));
   assert.ok(sameAnswers(answers,grade(answers).answers)); assert.equal(sameAnswers([],answers),false);
 });
+
+test('private scoring rejects absent and stale keys, ignores any embedded legacy answer on a protected revision, and returns no keys',()=>{
+  const publicQuestions=questions.map(({correct_option_index,...q})=>q);
+  const lesson={quiz:publicQuestions,quizKeyRevision:'r2'};
+  assert.throws(()=>scoreAssessment(lesson,'quiz',answers));
+  assert.throws(()=>scoreAssessment(lesson,'quiz',answers,{revision:'r1',indices:[0,1]}));
+  const result=scoreAssessment(lesson,'quiz',answers,{revision:'r2',indices:[0,1]});
+  assert.equal(result.correct,1);assert.equal(result.score,.5);
+  assert.doesNotMatch(JSON.stringify(result),/correct_option|indices|r2/);
+});

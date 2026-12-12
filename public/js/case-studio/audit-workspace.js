@@ -307,6 +307,42 @@ export class CaseAuditWorkspace extends LitElement {
       ${this.field('Přenos do další situace',this.answer.transfer,v=>this.change({transfer:v}),
         {rows:4,placeholder:'Popište jinou situaci. Co lze z Vašeho postupu převzít a co se musí změnit?'})}`;
   }
+  comparisonSheet() {
+    const policy=auditPolicy(this.configuration);
+    if(policy==='none' || this.gated || !this.stages.some(([id])=>id==='B') || (!this.readOnly && this.stage==='A')) return nothing;
+    const models=asArray(this.frozen.models ?? this.answer.models).filter(row=>hasText(row?.text));
+    const sources=publicSamples(this.item);
+    const claims=asArray(this.answer.claims);
+    const evidence=claims.flatMap((claim,index)=>asArray(claim.evidence).map(row=>({claim:claim.text,index,row})))
+      .filter(({row})=>row && [row.title,row.excerpt,row.meaning].some(hasText));
+    const changeStage=(id,label)=>this.stages.some(([available])=>available===id) && this.stage!==id?
+      html`<button type="button" class="audit-jump" @click=${()=>this.go(id)}>${label}</button>`:nothing;
+    return html`<section class="audit-comparison" aria-label="Srovnávací pracovní list">
+      <header><h3>Srovnávací pracovní list</h3></header>
+      <div class="audit-spread">
+        <article><h4>Zadání</h4><p class="audit-excerpt">${this.item.story}</p>
+          ${asArray(this.item.questions).length?html`<ol>${this.item.questions.map(q=>html`<li>${q}</li>`)}</ol>`:nothing}</article>
+        <article><h4>Odpověď AI</h4>
+          ${models.map((row,i)=>html`<p class="audit-citation">${this.configuration.blind?'Odpověď '+(i+1):[row.tool,row.model,row.date].filter(Boolean).join(' · ') || 'Vložená odpověď'}</p><blockquote>${row.text}</blockquote>`)}
+          ${sources.map((s,i)=>html`<p class="audit-citation">${s.kind==='training'?'Cvičný výrok učitele':'Doložený podklad učitele'} · ${i+1}</p><blockquote>${s.text}</blockquote>`)}
+          ${!models.length&&!sources.length?html`<p class="growth-meta">Zatím není vložena žádná odpověď.</p>`:nothing}
+          ${changeStage('B','Otevřít původní odpovědi')}</article>
+        <article><h4>Odborné důkazy</h4>
+          ${evidence.map(({claim,index,row})=>html`<section class="audit-citation-row">
+            <p class="audit-citation">${claim || 'Tvrzení '+(index+1)}</p><strong>${row.title}</strong>
+            ${row.locator || row.checkedAt?html`<p class="growth-meta">${[row.locator,row.checkedAt].filter(Boolean).join(' · ')}</p>`:nothing}
+            ${row.excerpt?html`<blockquote>${row.excerpt}</blockquote>`:nothing}
+            ${row.meaning?html`<p>${row.meaning}</p>`:nothing}
+            ${safeSourceUrl(row.url)?html`<a href=${safeSourceUrl(row.url)} target="_blank" rel="noopener noreferrer">Otevřít ověřovaný zdroj</a>`:nothing}</section>`)}
+          ${!evidence.length?html`<p class="growth-meta">Zatím není doložen zdroj ani vlastní měření.</p>`:nothing}
+          ${changeStage('D','Otevřít záznam důkazů')}</article>
+        <article><h4>Vlastní rozhodnutí</h4>
+          <p class="audit-excerpt">${this.answer.decision || 'Závěr zatím není zapsaný.'}</p>
+          ${this.answer.defense?html`<blockquote>${this.answer.defense}</blockquote>`:nothing}
+          ${this.answer.uncertainty?html`<p><strong>Meze závěru</strong> · ${this.answer.uncertainty}</p>`:nothing}
+          ${changeStage('E','Otevřít mou obhajobu')}</article>
+      </div></section>`;
+  }
   simulation() {
     if (this.gated) return nothing;
     const saved = this.xrRecords?.[this.key];
@@ -367,8 +403,23 @@ export class CaseAuditWorkspace extends LitElement {
         case-audit-workspace li { margin-inline-start:1.2rem; }
         case-audit-workspace :is(select,button,summary,input,textarea):focus-visible { outline:3px solid var(--gr-ring); outline-offset:2px; }
         case-audit-workspace .audit-step-heading:focus { outline:none; }
+        case-audit-workspace .audit-case,case-audit-workspace .audit-step,case-audit-workspace .audit-sheet,case-audit-workspace .audit-evidence{border-radius:.3rem}
+        case-audit-workspace .audit-comparison{min-width:0;border:1px solid var(--gr-line);border-top:4px solid var(--gr-accent);background:var(--gr-paper)}
+        case-audit-workspace .audit-comparison>header{padding:.75rem 1.2rem;background:var(--gr-tint);border-bottom:1px solid var(--gr-line)}
+        case-audit-workspace .audit-comparison>header h3{margin:0;font-size:1.04rem;letter-spacing:-.01em}
+        case-audit-workspace .audit-spread{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+        case-audit-workspace .audit-spread>article{min-width:0;padding:clamp(.9rem,2vw,1.5rem);overflow-wrap:anywhere;border-bottom:1px solid var(--gr-line)}
+        case-audit-workspace .audit-spread>article:nth-child(odd){border-right:1px solid var(--gr-line)}
+        case-audit-workspace .audit-spread>article:nth-last-child(-n+2){border-bottom:0}
+        case-audit-workspace .audit-spread h4{margin:0 0 .65rem;font-size:1.14rem}
+        case-audit-workspace .audit-spread ol{list-style:decimal;margin:.8rem 0 0;padding-left:.3rem}
+        case-audit-workspace .audit-citation{color:var(--gr-accent);font-weight:650;font-size:.875rem}
+        case-audit-workspace .audit-citation-row+.audit-citation-row{padding-top:.6rem;border-top:1px solid var(--gr-line)}
+        case-audit-workspace .audit-jump{margin-top:.7rem;min-height:2.6rem;color:var(--gr-accent);font-weight:650;text-align:start;text-decoration:underline;text-underline-offset:.2rem}
+        @media(max-width:620px){case-audit-workspace .audit-spread{grid-template-columns:1fr}case-audit-workspace .audit-spread>article:nth-child(n){border-right:0;border-bottom:1px solid var(--gr-line)}case-audit-workspace .audit-spread>article:last-child{border-bottom:0}}
       </style>
       ${items.length>1 ? html`<label class="audit-field"><span>Vyberte případ na kartě</span><select @change=${e=>this.openCase(Number(e.target.value))}>${items.map((item,i)=>html`<option value=${i} ?selected=${i===this._index}>${i+1}. ${item.title || 'Kazuistika'}</option>`)}</select></label>` : nothing}
+      ${this.comparisonSheet()}
       ${this.material()}
       <nav class="audit-steps" aria-label="Etapy auditu">${stages.map(([id,label])=>
         html`<button type="button" class="growth-secondary" aria-current=${id===stage?'step':nothing}

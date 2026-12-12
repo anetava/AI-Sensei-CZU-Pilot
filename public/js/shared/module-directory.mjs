@@ -14,7 +14,8 @@ export const moduleGroups = [
 ];
 
 export const moduleLabels = {
-  dashboard:'studio.title', practice:'nav.practice', editor:'nav.editor', 'live-classroom':'studio.live',
+  examples:'cabinet.examples', notifications:'cabinet.notifications', teaching:'cabinet.teaching', learners:'cabinet.learners', resources:'cabinet.resources',
+  dashboard:'cabinet.dashboard', practice:'nav.practice', editor:'nav.editor', 'live-classroom':'studio.live',
   'project-editor':'studio.projects', 'case-studio':'studio.cases', university:'studio.university',
   'decision-lab':'studio.lab', wizard:'nav.new_module', 'agent-studio':'studio.agents', library:'nav.library',
   timeline:'nav.timeline', media:'nav.media', classes:'nav.classes', students:'nav.students',

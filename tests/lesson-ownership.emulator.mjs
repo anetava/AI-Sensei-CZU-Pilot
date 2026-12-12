@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { initializeApp, deleteApp } from 'firebase/app';
-import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, orderBy, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where } from 'firebase/firestore';
+import { collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, orderBy, query, serverTimestamp, setDoc, setLogLevel, updateDoc, writeBatch, where } from 'firebase/firestore';
 const { initializeApp:admin, deleteApp:remove } = createRequire(new URL('../functions/package.json',import.meta.url))('firebase-admin/app');
 const { getFirestore:adminDb } = createRequire(new URL('../functions/package.json',import.meta.url))('firebase-admin/firestore');
 const { publishedFor, readVisibleLesson, teacherLesson, resolveClassCrisis } = createRequire(import.meta.url)('../functions/lib/lesson-access.js');
@@ -86,6 +86,38 @@ test('existing lesson clients and AI services honor publication, personal editin
     await Promise.all([resolveClassCrisis(store,student,id),resolveClassCrisis(store,student,id)]);
     assert.equal((await getDoc(ref(owner))).data().activeCrisis,undefined);
     assert.equal((await store.collection('crisis_logs').where('lessonId','==',id).get()).size,1);
+    await t.test('protected assessments are committed with owner keys, graded on the server and hidden from pupils, peers and a replacement owner',async()=>{
+        const {saveAssessment}=createRequire(import.meta.url)('../functions/lib/assessment-results.js');
+        const {prepareAssessmentWrite}=await import('../public/js/shared/assessment-document.mjs');
+        const raw=[{question_text:'Který podklad?',options:['Výkres','Předpoklad'],correct_option_index:0}];
+        const aid=randomUUID(),revision=randomUUID(),r=user=>ref(user,aid),k=(user,kind)=>doc(r(user),'assessmentKeys',kind);
+        const {patch,keys}=prepareAssessmentWrite({...base,isPublished:true,quiz:{questions:raw},test:raw},{},()=>revision);
+        const batch=writeBatch(owner.client);
+        batch.set(r(owner),patch);
+        for(const [kind,key] of Object.entries(keys))batch.set(k(owner,kind),{...key,ownerId:owner.uid});
+        await batch.commit();
+        const learnerDoc=(await getDoc(r(student))).data();
+        assert.equal(learnerDoc.quiz.questions[0].correct_option_index,undefined);
+        for(const kind of ['quiz','test']){
+            assert.deepEqual((await getDoc(k(owner,kind))).data().indices,[0]);
+            await assert.rejects(getDoc(k(student,kind)),denied);
+            await assert.rejects(getDoc(k(peer,kind)),denied);
+            await assert.rejects(getDoc(k(reader,kind)),denied);
+            await assert.rejects(setDoc(k(student,kind),{revision,ownerId:student.uid,indices:[1]}),denied);
+            const payload={lessonId:aid,attemptId:randomUUID(),answers:[{question:raw[0].question_text,answer:'Výkres'}]};
+            await assert.rejects(saveAssessment(store,{auth:student,data:{...payload,assessmentRevision:'older'}},kind),{code:'failed-precondition'});
+            const result=await saveAssessment(store,{auth:student,data:{...payload,assessmentRevision:revision}},kind);
+            assert.equal(result.correct,1);assert.equal(result.score,1);assert.equal(result.indices,undefined);
+            await assert.rejects(setDoc(k(owner,kind),{ownerId:owner.uid,indices:[1],revision}),denied);
+        }
+        await assert.rejects(getDocs(collection(r(student),'assessmentKeys')),denied);
+        const authorised=await teacherLesson(store,owner,aid);
+        await authorised.update({quiz:{questions:raw}});
+        const regenerated=(await getDoc(r(student))).data();
+        assert.notEqual(regenerated.quizKeyRevision,revision);assert.equal(regenerated.quiz.questions[0].correct_option_index,undefined);
+        await deleteDoc(r(owner));await setDoc(r(peer),{...patch,ownerId:peer.uid});
+        await assert.rejects(getDoc(k(peer,'test')),denied);
+    });
     await deleteDoc(ref(owner));
     await setDoc(ref(peer),{...base,ownerId:peer.uid});
     await assert.rejects(getDoc(board(peer)),denied);

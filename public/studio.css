@@ -143,7 +143,7 @@ professor-navigation .nav-item[aria-current="page"] { color: white; background: 
 .via-generate { background: #e7d9ff; color: var(--studio-deep); border: 1px solid #b49bd5; }
 .via-generate:disabled { background: #eeebf2; color: #635b6f; border-color: #d7d0de; cursor: not-allowed; }
 .via-sources .via-note { margin-top: .6rem; font-size: .83rem; }
-professor-app:has(lesson-editor[focus-mode] .via-wizard) :is([data-tour="app-start"] > .w-64, professor-header) { display: none; }
+professor-app:has(lesson-editor[focus-mode] .via-wizard) :is([data-tour="app-start"] > .cabinet-rail-slot, professor-header) { display: none; }
 student-dashboard nav { border-color: var(--studio-rule); }
 student-dashboard nav.fixed.inset-y-0 { background: #fff; }
 student-dashboard nav h1, student-dashboard main > div > .md\:hidden.font-bold { font-family: var(--studio-sans); font-weight: 800; color: var(--studio-deep); letter-spacing: -.045em; }

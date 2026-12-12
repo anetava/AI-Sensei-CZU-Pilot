@@ -3,6 +3,8 @@ import { repeat } from 'https://cdn.jsdelivr.net/npm/lit-html@3.3.3/directives/r
 import {
     collection,
     doc,
+    getDocs,
+    orderBy,
     query,
     where,
     onSnapshot,
@@ -14,6 +16,7 @@ import { auth, db } from '../firebase-init.js';
 import { Localized } from '../utils/localization-mixin.js';
 import { translationService } from '../utils/translation-service.js';
 import { rubricResult } from './revisions.js';
+import {evidenceState} from './board.mjs';
 import { projectText } from './text.mjs';
 
 const input = 'w-full p-3 border border-slate-200 rounded-xl bg-white text-slate-900';
@@ -28,6 +31,8 @@ class ProjectEvidence extends Localized(LitElement) {
         lesson: { attribute: false },
         roleTitle: { attribute: false },
         teacher: { type: Boolean },
+        preview: {type:Boolean}, providedRows: {attribute:false}, providedError:{type:Boolean},
+        reflection:{attribute:false},
         initialDraft: { attribute: false },
         rows: { state: true },
         expanded: { state: true },
@@ -46,7 +51,17 @@ class ProjectEvidence extends Localized(LitElement) {
     }
     willUpdate() {
         const actor = auth.currentUser?.uid;
-        const scope = JSON.stringify([actor, this.lesson?.id, Boolean(this.teacher)]);
+        const scope = JSON.stringify([actor,this.lesson?.id,Boolean(this.teacher),Boolean(this.preview),this.preview?this.roleTitle:'']);
+        if (this.teacher && this.providedRows !== undefined) {
+            if(scope!==this.scope){
+                this.scope=scope; this.unlisten?.(); this.expanded=new Set(); this.filter='all';
+                this.notice=''; this.busy=false;
+            }
+            this.rows=this.providedRows || [];
+            this.loading=!this.providedError && this.providedRows===null;
+            this.failure=Boolean(this.providedError);
+            return;
+        }
         if (scope !== this.scope) {
             this.scope = scope;
             this.unlisten?.();
@@ -58,6 +73,7 @@ class ProjectEvidence extends Localized(LitElement) {
             this.busy = false;
             this.failure = false;
             this.choice = this.initialDraft?.choice ?? '';
+            if(this.preview) { this.loading=false; return; }
             if (!actor || !this.lesson?.id) {
                 this.loading = false;
                 this.failure = true;
@@ -107,6 +123,17 @@ class ProjectEvidence extends Localized(LitElement) {
         const index = this.choice;
         if (handIn && (!['0', '1'].includes(index) || fields.some((key) => !entry[key]))) {
             this.notice = l.complete;
+            return;
+        }
+        if(this.preview) {
+            if(handIn) {
+                const lab=this.lesson.projectData.lab, option=lab.options[Number(index)];
+                this.rows=[{...entry,question:lab.question,choice:option.label,consequence:option.consequence}];
+                this.dispatchEvent(new CustomEvent('project-submission-state',{detail:{
+                    lessonId:this.lesson.id,uid:auth.currentUser?.uid,submission:{choice:option.label,evidence:entry.evidence}
+                }}));
+            }
+            this.notice=translationService.currentLanguage==='en'?'Saved in this preview only.':'Uloženo pouze v tomto náhledu.';
             return;
         }
         const scope = this.scope,
@@ -203,9 +230,7 @@ class ProjectEvidence extends Localized(LitElement) {
         </div>`;
     }
     queueState(row) {
-        if (row.roundState === 'requested') return 'waitingStudent';
-        if (row.roundState === 'submitted' || !row.review) return 'waitingTeacher';
-        return 'reviewed';
+        return evidenceState(row);
     }
     teacherQueue() {
         const l = this.labels;
@@ -261,12 +286,41 @@ class ProjectEvidence extends Localized(LitElement) {
             ${row.review && this.expanded?.has(row.id) ? html`<project-revisions .row=${row} .lessonId=${this.lesson.id} .teacher=${true}></project-revisions>` : nothing}
         </details>`;
     }
+    async downloadWork() {
+        const row=this.rows?.[0],uid=auth.currentUser?.uid,lesson=this.lesson,scope=this.scope;
+        if(!row || this.teacher || this.preview || !uid || row.studentId!==uid || this.busy) return;
+        const l=this.labels;
+        this.busy=true;
+        try {
+            const lines=[lesson.title, row.role, '', row.question, row.choice, row.consequence, '',
+                ...fields.flatMap(key=>[l[key],row[key],''])];
+            const addReview=review=>{if(review) lines.push(l.review,...criteria.map((key,i)=>l.rubric[i]+' · '+l.levels[review[key]]),review.comment,'');};
+            addReview(row.review);
+            if(row.roundId) {
+                const rounds=await getDocs(query(collection(db,'lessons',lesson.id,'projectEvidence',uid,'revisions'),orderBy('number','asc')));
+                for(const item of rounds.docs) {
+                    const r=item.data();
+                    lines.push(l.round+' '+r.number,r.instruction || '');
+                    if(r.answer) lines.push(l.revisedText,r.answer.defence,l.changes,r.answer.changes);
+                    addReview(r.review);
+                }
+            }
+            if(this.reflection) lines.push(translationService.currentLanguage==='en'?'My reflection':'Moje reflexe',this.reflection);
+            if(scope!==this.scope || auth.currentUser?.uid!==uid) return;
+            const url=URL.createObjectURL(new Blob(['\uFEFF',lines.join('\n')],{type:'text/plain;charset=utf-8'}));
+            const anchor=document.createElement('a'); anchor.href=url;anchor.download='projektova-obhajoba.txt';anchor.click();
+            setTimeout(()=>URL.revokeObjectURL(url),1200);
+        } catch { if(this.scope===scope) this.notice=l.failure; }
+        finally { if(this.scope===scope) this.busy=false; }
+    }
+
     student() {
         const l = this.labels,
             row = this.rows[0],
             lab = this.lesson.projectData.lab;
         if (row)
             return html`${this.readSubmission(row)}
+                ${this.preview ? nothing : html`<button class=${secondary} ?disabled=${this.busy} @click=${this.downloadWork}>${translationService.currentLanguage==='en'?'Download my portfolio evidence':'Stáhnout vlastní doklad do portfolia'}</button>`}
                 <h3 class="font-bold">${row.roundId ? l.firstReview : row.review ? l.review : l.pending}</h3>
                 ${row.review ? rubricResult(l,row.review) : nothing}
                 ${row.roundId ? html`<project-revisions .row=${row} .lessonId=${this.lesson.id}></project-revisions>` : nothing}`;

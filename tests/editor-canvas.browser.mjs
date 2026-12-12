@@ -22,7 +22,7 @@ test('the lesson canvas occupies the workspace, expands without losing edits and
   await page.goto(origin + '/?previewRole=professor#editor');
   const wizard = page.locator('.via-wizard');
   await expect(wizard.getByRole('heading', { name: 'Nová lekce' })).toBeVisible();
-  const main = page.locator('professor-app main');
+  const main = page.locator('professor-app main[data-workspace]');
   const title = wizard.getByLabel('Název lekce');
   const topic = wizard.getByLabel('Popis lekce');
   await title.fill('Pozorování při odborném výcviku');

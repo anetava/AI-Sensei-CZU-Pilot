@@ -67,7 +67,7 @@ test('teacher support counts current submissions and teacher decisions, distingu
     assert.deepEqual(got.map(s => s.id), (await teachingSignals(uid)).map(s => s.id));
     assert.ok(got.every(s => /^support-[a-f0-9]{32}$/.test(s.id) && s.source && s.limit && s.next && s.title));
     assert.ok(got.find(s => s.count === 4 && s.href === '#analytics' && s.title.includes('75 %')));
-    assert.ok(got.find(s => s.count === 2 && s.href === '#practice' && s.title.includes('dopracování')));
+    assert.ok(got.find(s => s.count === 2 && s.href === '#practice/photo/'+room && s.title.includes('dopracování')));
     assert.doesNotMatch(JSON.stringify(got), /sid-|Jméno žáka|Cizí třída|cizí zadání|soukrom|osobní sdělení|osobní hodnocení|návrh AI|privatni|Jediný pokus|Živý výcvik/i);
     await assert.rejects(teachingSignals('cizi-uid'), /Účet učitele/);
     await sdk.signOut();
@@ -96,4 +96,23 @@ test('historical class reports are visibly excluded and leave current practical 
     assert.match(got[0].title, /přehled výsledků vyžaduje ověření/);
     assert.equal(got[0].href, '#analytics');
     assert.doesNotMatch(JSON.stringify(got), /neověřitelný údaj/);
+});
+
+test('only published projects in the owner’s classes contribute defenses waiting for the teacher',async()=>{
+    const uid=await cabinet();
+    const own={ownerId:uid,type:'project',assignedToGroups:['ukazkova-trida'],isPublished:true,title:'Recepce hotelu'};
+    await insert('lessons/hotel',own);
+    await insert('lessons/draft',{...own,isPublished:false});
+    await insert('lessons/foreign',{...own,ownerId:'another-professor'});
+    await insert('lessons/hotel/projectEvidence/a',{teacherId:uid,defense:'soukromý text první obhajoby'});
+    await insert('lessons/hotel/projectEvidence/b',{teacherId:uid,roundState:'requested'});
+    await insert('lessons/hotel/projectEvidence/c',{teacherId:uid,review:{feedback:'soukromý komentář'}});
+    await insert('lessons/hotel/projectEvidence/d',{teacherId:uid,roundState:'submitted',review:{feedback:'předchozí posouzení'}});
+    await insert('lessons/draft/projectEvidence/x',{teacherId:uid});
+    await insert('lessons/foreign/projectEvidence/x',{teacherId:uid});
+    const signals=await teachingSignals(uid);
+    assert.equal(signals.length,1);
+    assert.equal(signals[0].count,2);
+    assert.equal(signals[0].href,'#project-editor/hotel');
+    assert.doesNotMatch(JSON.stringify(signals),/soukromý|předchozí posouzení|foreign/);
 });

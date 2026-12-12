@@ -14,9 +14,10 @@ import { buildOriginalPreview } from '../tools/build-original-preview.mjs';
 import { CABINET_EMULATOR_PROJECT as projectId } from '../public/js/firebase-project.mjs';
 
 
-test('signed-in workshop links a student photo and teacher feedback to native training and an accepted private portfolio record', {timeout: 120000}, async t => {
+test('independent logins hand in a photo, recover its review in a fresh session and retain private teaching evidence', {timeout: 150000}, async t => {
   assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:9099');
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080');
+  assert.equal(process.env.FIREBASE_STORAGE_EMULATOR_HOST, '127.0.0.1:9199');
   assert.equal(process.env.GCLOUD_PROJECT, projectId);
   const adminApp = initializeApp({projectId}, randomUUID());
   t.after(() => deleteApp(adminApp));
@@ -48,10 +49,9 @@ test('signed-in workshop links a student photo and teacher feedback to native tr
   t.after(() => browser.close());
   const errors = [];
   const blocked = [];
-  const pages = {};
-  for (const role of ['professor','student','mentor']) {
-    const page = await browser.newPage({viewport:{width:1280,height:840}});
-    pages[role] = page;
+  async function signIn(role, viewport = {width:1280,height:840}) {
+    const context = await browser.newContext({viewport});
+    const page = await context.newPage();
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
@@ -64,16 +64,20 @@ test('signed-in workshop links a student photo and teacher feedback to native tr
     await page.locator('#login-password').fill(password);
     await page.getByRole('button',{name:'Přihlásit se',exact:true}).click();
     await page.waitForFunction(role => sessionStorage.getItem('userRole') === role, accounts[role].role);
+    return page;
   }
-  const teacher = pages.professor;
+  const teacher = await signIn('professor');
+  const student = await signIn('student');
+  const mentor = await signIn('mentor');
   const growth = teacher.locator('teacher-growth');
   const growthNav = growth.getByRole('navigation',{name:'Profesní rozvoj'});
   await teacher.locator('professor-navigation [data-view="adaptio"]').click();
   await expect(growth.getByRole('heading', {name:'Můj profesní rozvoj'})).toBeVisible();
   await expect(growth.locator('header').getByText(/Akademie Horizont/)).toBeVisible();
+  await growthNav.getByText('Další možnosti',{exact:true}).click();
   await expect(growthNav.getByRole('link',{name:'Adaptační plán'})).toHaveAttribute('href','#adaptio/start');
   await expect(growth.locator('iframe')).toHaveCount(0);
-  await teacher.getByRole('button',{name:/Zpětná vazba/}).click();
+  await teacher.goto(origin+'/#feedback');
   await expect(teacher.locator('a[href="https://reflexe-akademie.aneta-vadovicova.chatgpt.site/zpetna-vazba"]')).toBeVisible();
   const portfolioLink = teacher.locator('a[href="#pedagogical-practice/portfolio"]');
   await portfolioLink.click();
@@ -98,7 +102,6 @@ test('signed-in workshop links a student photo and teacher feedback to native tr
   await expect(growth.getByRole('heading',{name:'Můj profesní rozvoj'})).toBeVisible();
   assert.ok(await teacher.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
-  const student = pages.student;
   await expect(student.locator('student-dashboard')).toBeAttached();
   await expect(student.locator('teacher-growth')).toHaveCount(0);
   await teacher.setViewportSize({width:1280,height:840});
@@ -107,7 +110,7 @@ test('signed-in workshop links a student photo and teacher feedback to native tr
   await assignments.getByText('Nové fotografické zadání').click();
   await assignments.getByText('Použít ukázku dřevěného spoje').click();
   await assignments.getByText('Zadat třídě').click();
-  await student.getByRole('button',{name:'Odborný výcvik',exact:true}).click();
+  await student.goto(origin+'/#student/practice');
   const work=student.locator('photo-exercise');
   await work.getByRole('button',{name:'Uprostřed',exact:true}).click();
   await work.getByLabel('Co na tomto místě pozorujete?').fill('Mezi díly je vidět mezera.');
@@ -123,6 +126,18 @@ test('signed-in workshop links a student photo and teacher feedback to native tr
   await expect(work).toContainText('Pokus 2 · Splněno');
   await work.getByText('Předchozí pokusy').click();
   await expect(work.locator('details[open]')).toContainText('Vysvětlete výběr místa.');
+  // Sign in again with an empty browser profile, like a student changing computers.
+  // The new client must obtain the accepted answer and the first attempt from the server.
+  const returningStudent = await signIn('student', {width:390,height:844});
+  await returningStudent.goto(student.url());
+  const recovered = returningStudent.locator('photo-exercise');
+  await expect(recovered).toContainText('Pokus 2 · Splněno');
+  await expect(recovered).toContainText('Postup je zdůvodněný.');
+  await recovered.getByText('Předchozí pokusy').click();
+  await expect(recovered.locator('details[open]')).toContainText('Vysvětlete výběr místa.');
+  await returningStudent.context().close();
+  await teacher.getByRole('button',{name:'Žák fotografuje vlastní práci'}).click();
+  await student.getByRole('button',{name:'Fotografie mé práce'}).click();
   await teacher.getByPlaceholder(/Zadejte úkol/).fill('Vyfotografujte spoj.');
   await teacher.getByText('Zahájit výcvik',{exact:true}).click();
   await expect(student.getByText('Vyfotografujte spoj.',{exact:true})).toBeVisible();
@@ -188,7 +203,6 @@ test('signed-in workshop links a student photo and teacher feedback to native tr
   await teacher.getByLabel('Cíl a kritérium pozorování').fill('Žák vysvětlí volbu měřítka.');
   await teacher.getByRole('button',{name:'Sdílet s přiděleným mentorem'}).click();
   await expect(teacher.getByRole('heading',{name:'Náslech v odborném výcviku'})).toBeVisible();
-  const mentor = pages.mentor;
   await mentor.goto(origin+'/?institution='+schoolId+'#adaptio/mentor');
   await mentor.getByText('Připojit zpětnou vazbu',{exact:true}).click();
   const feedback = 'V této situaci učitel ověřil zdůvodnění volby měřítka.';

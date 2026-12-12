@@ -26,6 +26,11 @@ test('teachers inspect an outcome for every available activity and open the same
     return page;
   }
   const teacher=await enter('professor','dashboard');
+  const nav=teacher.locator('professor-navigation:visible .cabinet-nav');
+  await expect(nav.getByRole('link')).toHaveCount(5);
+  await expect(teacher.locator('ante-module-workbench')).toHaveCount(0);
+  await nav.locator('[data-view=resources]').click();
+  await teacher.getByRole('link',{name:'Prohlédnout všechny ukázky'}).click();
   const workbench=teacher.locator('ante-module-workbench');
   const sample=workbench.locator('article');
   await expect(sample.getByRole('heading')).toHaveText('Kontrola porce před výdejem');
@@ -72,11 +77,14 @@ test('teachers inspect an outcome for every available activity and open the same
   await expect(sample).toHaveAttribute('data-example','library');
   assert.ok(await workbench.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
   await teacher.setViewportSize({width:320,height:780});
+  const account=teacher.locator('professor-header summary');
+  await account.click();
   await teacher.locator('professor-header ante-theme-switch button').click();
   await expect(teacher.locator('html')).toHaveAttribute('data-theme','dark');
   assert.ok(await teacher.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   assert.ok(await sample.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
   await teacher.locator('professor-header ante-theme-switch button').click();
+  await account.click();
   await sample.locator('.open').click();
   await expect(teacher.locator('professor-library-view')).toBeVisible();
   await teacher.goto(origin+'/#student-profile/outside-roster');

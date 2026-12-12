@@ -54,12 +54,14 @@ test('teacher reaches native induction and feedback by keyboard or touch', {time
     await expect(menu).toBeHidden();
     await expect(page.getByRole('heading', {name:'Můj profesní rozvoj'})).toBeVisible();
     await expect(page.locator('iframe')).toHaveCount(0);
+    await page.getByText('Další možnosti',{exact:true}).click();
     await page.getByRole('link',{name:'Adaptační plán',exact:true}).click();
     await expect(page.locator('growth-plan')).toBeVisible();
     const tools=page.locator('teacher-tools-view');
     await opener.click();
     await expect(menu.locator('[data-view="adaptio"]')).toHaveAttribute('aria-current', 'page');
-    await menu.locator('[data-view="feedback"]').click();
+    await menu.locator('[data-view="learners"]').click();
+    await page.locator('.cabinet-hub a[href="#feedback"]').click();
     await expect(tools.getByRole('link', {name: /Otevřít zpětnou vazbu/})).toHaveAttribute('href', reflexe);
     await tools.getByRole('link', {name: 'Otevřít reflexi praxe'}).click();
     await expect(page.locator('portfolio-view textarea').first()).toBeVisible();
@@ -67,7 +69,8 @@ test('teacher reaches native induction and feedback by keyboard or touch', {time
     await page.setViewportSize({width: 1200, height: 820});
     await expect(menu).toBeHidden();
     const sidebar = page.locator('professor-navigation').first();
-    await sidebar.locator('[data-view="feedback"]').click();
-    await expect(sidebar.locator('[data-view="feedback"]')).toHaveAttribute('aria-current', 'page');
+    await sidebar.locator('[data-view="learners"]').click();
+    await page.locator('.cabinet-hub a[href="#feedback"]').click();
+    await expect(sidebar.locator('[data-view="learners"]')).toHaveAttribute('aria-current', 'page');
     assert.deepEqual(otherOrigins, []);
 });

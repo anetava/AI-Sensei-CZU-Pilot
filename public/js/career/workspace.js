@@ -6,6 +6,8 @@ import { repeat } from 'https://cdn.jsdelivr.net/npm/lit-html@3.3.3/directives/r
 import { functions, auth } from '../firebase-init.js';
 import { httpsCallable } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
 import { careerCatalog, normalizePreferences, normalizeOffer, reviewOfferWording } from './domain.mjs';
+import {professionalWorkspace} from '../services/professional-growth.js';
+import '../views/professor/growth-school.js';
 
 const localDemo = typeof __ANTE_LOCAL_PREVIEW__ !== 'undefined' && __ANTE_LOCAL_PREVIEW__;
 const dimensions = [
@@ -50,48 +52,55 @@ function walletDetails(item) {
 
 class AnteCareerWorkspace extends LitElement {
   static properties = {data:{state:true},page:{state:true},busy:{state:true},message:{state:true},fault:{state:true},
-    licenceLoaded:{state:true},selected:{state:true},editId:{state:true},events:{state:true},opened:{state:true}};
+    licenceLoaded:{state:true},selected:{state:true},editId:{state:true},events:{state:true},opened:{state:true},offerFilter:{state:true},partnership:{state:true}};
   static styles = css`
-    :host{display:block;width:100%;min-width:0;color:var(--studio-ink,#251b3b);font:1rem/1.5 var(--studio-sans,'Segoe UI',sans-serif);--edge:var(--studio-rule,#ddd6e8);--accent:var(--studio-deep,#48209f);--tint:var(--studio-lilac,#f1ebff);--soft:var(--studio-muted,#60596e)}
-    *,*::before,*::after{box-sizing:border-box} .desk{width:100%;min-height:75vh;background:#faf9fc;padding:clamp(.85rem,2.4vw,2.4rem)}
-    header,.panel{background:#fff;border:1px solid var(--edge);border-radius:1rem;padding:clamp(1rem,2.2vw,2rem)}
-    header{border-top:.33rem solid var(--accent);display:flex;gap:1rem;align-items:flex-start;justify-content:space-between}
-    h1,h2,h3,h4,p{margin:0} h1{font-size:clamp(1.7rem,3vw,2.8rem);line-height:1.13;letter-spacing:-.045em} h2{font-size:clamp(1.35rem,2vw,1.8rem);line-height:1.24;letter-spacing:-.025em} h3{font-size:1.16rem} h4{font-size:1rem} p,.dim,dt{color:var(--soft)} .intro{margin-top:.5rem} .tabs,.bar,.choices,.tokens{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
-    .next-action{border-inline-start:3px solid var(--accent);padding:.35rem .7rem;background:var(--tint)}.tabs{margin:1rem 0}.tabs button[aria-current="page"],button.primary{color:#fff;border-color:var(--accent);background:var(--accent)} .bar{margin-top:.35rem}
-    button,input,select{font:inherit} button{cursor:pointer;line-height:1.3;font-weight:650;min-height:2.7rem;border:1px solid #cdbfe0;background:white;color:var(--accent);border-radius:.65rem;padding:.55rem .85rem}
+    :host{display:block;width:100%;min-width:0;color:var(--studio-ink,#282629);font:1rem/1.5 var(--studio-sans,'Segoe UI',sans-serif);--paper:var(--studio-paper,#fffdf9);--edge:var(--studio-rule,#d8cfc8);--accent:var(--studio-deep,#762b40);--tint:var(--studio-lilac,#f4e8e7);--soft:var(--studio-muted,#605b59)}
+    *,*::before,*::after{box-sizing:border-box} .desk{width:100%;min-height:100vh;min-height:100dvh;background:var(--paper);padding:clamp(.85rem,2.4vw,2.4rem)}
+    header,.panel{background:transparent;border:1px solid var(--edge);border-radius:.35rem;padding:clamp(1rem,2.2vw,2rem)}
+    header{border:0;background:#33262c;color:#fff4e9;border-radius:.32rem;display:flex;gap:1rem;align-items:flex-start;justify-content:space-between}
+    h1,h2,h3,h4,p{margin:0} h1{font-size:clamp(2.15rem,4.6vw,4.5rem);line-height:1.13;letter-spacing:-.045em} h2{font-size:clamp(1.35rem,2vw,1.8rem);line-height:1.24;letter-spacing:-.025em} h3{font-size:1.16rem} h4{font-size:1rem} p,.dim,dt{color:var(--soft)} .intro{margin-top:.3rem;color:#efe0dc} header .meta{color:#d5c9c6;max-width:65ch}header a,header .active,header .quiet{color:#f6e1d9}header button{color:#372a2d;background:#f9eee8} .tabs,.bar,.choices,.tokens{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
+    .next-action{border-inline-start:3px solid var(--accent);padding:.35rem .7rem;background:var(--tint)}.tabs{margin:1rem 0 1.65rem;gap:.45rem 1rem;border-bottom:1px solid var(--edge)}.tabs button{border:0;background:transparent;color:inherit;border-bottom:2px solid transparent;border-radius:0;padding:.6rem 0}.tabs button[aria-current="page"]{color:var(--accent);border-bottom-color:currentColor}button.primary{color:var(--paper);border-color:var(--accent);background:var(--accent)} .bar{margin-top:.35rem}
+    button,input,select{font:inherit} button{cursor:pointer;line-height:1.3;font-weight:650;min-height:2.7rem;border:1px solid var(--edge);background:var(--paper);color:var(--accent);border-radius:.28rem;padding:.55rem .85rem}
     button:hover:enabled{box-shadow:0 0 0 1px var(--accent)} button:disabled{opacity:.55;cursor:default}
-    :is(button,input,select,summary):focus-visible{outline:3px solid #956fe2;outline-offset:3px} [tabindex="-1"]:focus{outline:none}
+    :is(button,input,select,summary):focus-visible{outline:3px solid var(--accent);outline-offset:3px} [tabindex="-1"]:focus{outline:none}
     .stack,.card-list,form,fieldset,.field-block{display:grid;align-content:start;gap:1rem;min-width:0} .stack.tight{gap:.5rem}
     .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.8rem} .fields>label,.input{display:grid;gap:.35rem;align-content:start;font-weight:600;min-width:0}
-    input:not([type="checkbox"]),select{width:100%;min-height:2.85rem;padding:.6rem .7rem;border-radius:.55rem;border:1px solid #bcaecf;background:white;color:inherit}
+    input:not([type="checkbox"]),select{width:100%;min-height:2.85rem;padding:.6rem .7rem;border-radius:.3rem;border:1px solid var(--edge);background:var(--paper);color:inherit}
     input[type="checkbox"]{width:1.15rem;height:1.15rem;flex:none;margin:.1rem 0 0;accent-color:var(--accent)}
-    fieldset{margin:0;border:1px solid var(--edge);border-radius:.75rem;padding:.8rem 1rem 1rem} legend,summary{font-weight:700} legend{padding:0 .24rem}
-    .choice,.tick{display:inline-flex;align-items:flex-start;gap:.5rem;cursor:pointer;font-size:.95rem}.choice{padding:.32rem .5rem;background:#f8f6fa;border-radius:.4rem} .tick{font-weight:550}
+    fieldset{margin:0;border:1px solid var(--edge);border-radius:.3rem;padding:.8rem 1rem 1rem} legend,summary{font-weight:700} legend{padding:0 .24rem}
+    .choice,.tick{display:inline-flex;align-items:flex-start;gap:.5rem;cursor:pointer;font-size:.95rem}.choice{padding:.32rem .5rem;background:var(--tint);border-radius:.4rem} .tick{font-weight:550}
     .offer-layout{display:grid;grid-template-columns:minmax(14rem, .68fr) minmax(0,1.65fr);gap:1rem;align-items:start}
     .card-list{gap:.5rem}.offer-pick{display:grid;text-align:left;gap:.25rem;padding:.85rem 1rem;min-width:0;color:inherit}
-    .offer-pick[aria-current="true"]{border:2px solid var(--accent);background:var(--tint)} .offer-pick small{color:var(--soft);font-size:.84rem;font-weight:500}
+    .offer-pick[aria-current="true"]{border-inline-start:3px solid var(--accent);background:var(--tint)} .offer-pick small{color:var(--soft);font-size:.84rem;font-weight:500}
     .meta,.tag{font-size:.86rem} .tag{display:inline-flex;align-self:start;width:max-content;max-width:100%;background:var(--tint);color:var(--accent);border-radius:.4rem;padding:.18rem .48rem;font-weight:650}
-    ul{padding-left:1.35rem;margin:0} li+li{margin-top:.45rem} .note,.notice,.issue{padding:.75rem .9rem;border-radius:.55rem;background:var(--tint);color:#40305a}
+    ul{padding-left:1.35rem;margin:0} li+li{margin-top:.45rem} .note,.notice,.issue{padding:.75rem .9rem;border-radius:.3rem;background:var(--tint);color:inherit}
     .issue{color:#812234;background:#fff0f2;border:1px solid #e8bbc1}.notice:empty{display:none}.notice{margin:.5rem 0}.warn{color:#86324c}
     .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12.5rem),1fr));gap:.6rem 1rem;margin:0}.facts>div{min-width:0}.facts dd{margin:0;font-weight:630;overflow-wrap:anywhere} dt{font-size:.85rem}
     .criteria{border-top:1px solid var(--edge)}.crit{padding:.7rem 0;border-bottom:1px solid var(--edge);display:grid;grid-template-columns:minmax(8rem,.8fr) minmax(0,1.25fr) minmax(0,1fr);gap:.4rem 1rem;align-items:start}
     .crit small{display:block;font-size:.85rem;color:var(--soft)} .line{padding:.7rem 0;border-bottom:1px solid var(--edge)} summary{cursor:pointer;padding:.25rem 0;} details[open]>summary{margin-bottom:.55rem} .panel details+details{margin-top:.5rem}
-    .active,.quiet{font-size:.88rem;font-weight:650}.active{color:#20603c}.quiet{color:var(--soft)} .nav-main{min-width:0} :is(p,h2,h3,dd,.choice,.tick,.line){overflow-wrap:anywhere}
+    .active,.quiet{font-size:.88rem;font-weight:650}.active{color:var(--accent)}.quiet{color:var(--soft)} .nav-main{min-width:0} :is(p,h2,h3,dd,.choice,.tick,.line){overflow-wrap:anywhere}
+    .filter{margin:.25rem 0 .45rem}.offer-layout .panel{border:0;border-top:1px solid var(--edge);border-radius:0;padding:1.15rem 0}.offer-layout{gap:clamp(1rem,4vw,4rem)}.offer-pick{background:transparent;border:0;border-bottom:1px solid var(--edge);border-radius:0}.guide{margin:1.5rem 0 0;padding-top:.7rem;border-top:1px solid var(--edge)}.guide>summary{color:var(--accent);text-decoration:underline;text-underline-offset:.18em}
+    .panel h2,.panel h3{color:inherit}.stack form{max-width:62rem} :host-context([data-theme=dark]) .issue{color:#fcd7d8;background:#482c30;border-color:#78585c}
     @media(max-width:700px){.offer-layout,.crit{grid-template-columns:1fr}.desk{padding:.65rem}.panel,header{padding:1rem}.tabs button{flex:1 1 auto}.crit{gap:.12rem}.tabs{gap:.35rem}header{flex-wrap:wrap}}
   `;
   constructor() {
     super();
     this.data=null; this.page='offers'; this.busy=false; this.message=''; this.fault=false;
     this.selected=''; this.editId=''; this.events=[]; this.opened=null; this.generation=0;
+    this.offerFilter='all';this.preparedType='';this.partnership=null;
     this.onVisibility=()=>{ if (document.hidden) this.clearDisclosure(); };
     this.onStorage=event=>{ if ((this.opened || this.pendingDisclosure) && event.key?.startsWith('ante-original-preview-documents')) this.clearDisclosure(); };
   }
   connectedCallback() {
     super.connectedCallback();
+    if(!this.querySelector('[slot="theme"]')) {
+      const theme=document.createElement('ante-theme-switch');theme.slot='theme';this.append(theme);
+    }
     document.addEventListener('visibilitychange',this.onVisibility);
     window.addEventListener('storage',this.onStorage);
     this.unsubscribe=auth?.onAuthStateChanged(user=>{
       this.generation++; this.clearDisclosure(); this.data=null; this.events=[]; this.selected=''; this.editId=''; this.page='offers';
+      this.offerFilter='all';this.partnership=null;this.preparedType='';
       this.busy=false; this.message=''; this.fault=false;
       if (user) void this.refresh();
       else this.notify('Přihlaste se oprávněným modelovým účtem.',true);
@@ -136,6 +145,7 @@ class AnteCareerWorkspace extends LitElement {
     if (this.busy) return;
     this.clearDisclosure(); this.notify(''); this.page=page; this.licenceLoaded=false;
     if (page==='history' || page==='shares') await this.refresh();
+    if (page==='school' && this.data?.role==='employer') await this.loadPartnership();
     await this.updateComplete; this.renderRoot.querySelector('[data-page-title]')?.focus();
   }
   submit(event,run) {
@@ -251,10 +261,14 @@ class AnteCareerWorkspace extends LitElement {
       </article>`;
   }
   offers() {
-    const employer=this.data.role==='employer',rows=this.data.offers,offerOf=row=>employer?row:row.offer;
+    const employer=this.data.role==='employer',offerOf=row=>employer?row:row.offer;
+    const rows=this.data.offers.filter(row=>this.offerFilter==='all' || offerOf(row).type===this.offerFilter);
     const selected=rows.find(row=>offerOf(row).id===this.selected)||rows[0];
     return html`<div class="offer-layout"><section class="panel stack"><h2 tabindex="-1" data-page-title>${employer?'Nabídky firmy':'Příležitosti'}</h2>
       ${employer?this.btn('Vytvořit nabídku',()=>this.editOffer(null),'primary'):nothing}
+      <label class="input filter">Typ zobrazených příležitostí<select .value=${this.offerFilter} @change=${e=>{this.offerFilter=e.target.value;this.selected='';}}>
+        <option value="all">Všechny druhy</option>${Object.entries(careerCatalog.types).filter(([id])=>this.data.offers.some(row=>offerOf(row).type===id))
+          .map(([id,label])=>html`<option value=${id}>${label}</option>`)}</select></label>
       <nav class="card-list" aria-label="Výběr nabídky">
       ${rows.map(row=>{const offer=offerOf(row);return html`<button type="button" class="offer-pick" aria-current=${selected===row?'true':'false'}
         ?disabled=${this.busy} @click=${()=>{this.selected=offer.id;this.notify('');}}>
@@ -263,18 +277,18 @@ class AnteCareerWorkspace extends LitElement {
       ${selected ? html`<div class="nav-main">${repeat([selected],row=>offerOf(row).id,row=>this.displayOffer(row))}</div>`
       : html`<div class="panel"><p>${employer?'Zatím nemáte žádné nabídky.':'Není zde žádná dostupná nabídka.'}</p></div>`}</div>`;
   }
-  editOffer(offer) {
-    this.editId=offer?.id || '';this.newOfferId=offer?.id || crypto.randomUUID();this.go('editor');
+  editOffer(offer,type='') {
+    this.preparedType=offer?.type || type;this.editId=offer?.id || '';this.newOfferId=offer?.id || crypto.randomUUID();this.go('editor');
   }
   offerEditor() {
-    const existing=this.data.offers.find(row=>row.id===this.editId),offer=existing || normalizeOffer({});
+    const existing=this.data.offers.find(row=>row.id===this.editId),offer=existing || normalizeOffer({type:this.preparedType});
     const submit=d=>{
       const next=normalizeOffer({id:this.newOfferId,title:d.get('title'),...Object.fromEntries(dimensions.map(([,field])=>[field,d.get(field)])),
         startsOn:d.get('start'),accommodation:d.get('accommodation'),pay:typedPay(d),requiredSkills:d.getAll('requiredSkills'),preferredSkills:d.getAll('preferredSkills')});
       const warnings=reviewOfferWording(next.title);
       if (warnings.length) throw Error(warnings.join(' '));
       const id=this.newOfferId;return this.mutate('offer',{offerId:id,version:existing?.version || 0,offer:next,active:d.has('publish')},
-        'Nabídka byla uložena.',()=>{this.selected=id;this.page='offers';});
+        'Nabídka byla uložena.',()=>{this.selected=id;this.offerFilter='all';this.page='offers';});
     };
     return html`<section class="panel stack"><h2 tabindex="-1" data-page-title>${existing?'Upravit nabídku':'Nová příležitost'}</h2>
       <form @submit=${e=>this.submit(e,submit)}><label class="input">Název příležitosti<input name="title" maxlength="160" required .value=${offer.title}
@@ -417,22 +431,53 @@ class AnteCareerWorkspace extends LitElement {
     if (licence) step=this.licenceLoaded ? 'issue' : 'load';
     if (step==='offers' && !employer && !this.data.settings.active) step='profile';
     if (step==='offers' && employer && !this.data.offers.length) step='editor';
-    return html`<ante-module-guide .guide=${guide} .step=${step} audience=${employer?'teacher':'student'}></ante-module-guide>`;
+    if(this.page==='school')return nothing;
+    return html`<details class="guide"><summary>Postup a příklad výsledku</summary><ante-module-guide .guide=${guide} .step=${step} audience=${employer?'teacher':'student'}></ante-module-guide></details>`;
+  }
+  async loadPartnership() {
+    const uid=auth.currentUser?.uid,gen=this.generation;
+    this.partnership=null;
+    if(!uid || this.data?.role!=='employer')return;
+    try {
+      const api=professionalWorkspace(uid), school=await api.school();
+      if(this.generation===gen && this.isConnected && this.page==='school' && auth.currentUser?.uid===uid) {
+        this.partnership=school?.role==='instructor' ? {api,school,uid} : {unassigned:true};
+      }
+    }catch{
+      if(this.generation===gen && this.isConnected && this.page==='school' && auth.currentUser?.uid===uid)this.partnership={failed:true};
+    }
+  }
+  schoolProjects() {
+    if(this.data?.role!=='employer')return nothing;
+    const projects=this.data.offers.filter(row=>['thesis','project'].includes(row.type));
+    const p=this.partnership;
+    return html`<div class="offer-layout"><section class="panel stack"><h2 tabindex="-1" data-page-title>Spolupráce se školami</h2>
+      <p>Založte odborný projekt nebo téma závěrečné práce. Uveďte, které dovednosti účastníci využijí.</p>
+      ${this.btn('Připravit odborný projekt',()=>this.editOffer(null,'project'),'primary')}
+      ${this.btn('Vypsat závěrečnou práci',()=>this.editOffer(null,'thesis'))}
+      </section><section class="panel stack"><h2>Projekty a témata firmy</h2>
+      ${projects.length?html`<div class="card-list">${projects.map(row=>html`<article class="line"><small>${careerCatalog.types[row.type]} · ${row.active?'Zveřejněná nabídka':'Koncept'}</small>
+        <h3>${row.title}</h3><p>${row.requiredSkills.map(id=>careerCatalog.skills[id]).filter(Boolean).join(' · ')}</p>
+        <div class="bar">${this.btn('Otevřít nabídku',()=>{this.selected=row.id;this.offerFilter='all';this.go('offers');})}</div></article>`)}</div>`:html`<p>Nemáte žádný uložený odborný projekt ani téma závěrečné práce.</p>`}
+      <h3>Partnerská praxe ve škole</h3>
+      ${p?.school ? html`<p>${p.school.name}</p><growth-school .api=${p.api} .school=${p.school} .uid=${p.uid} .view=${'placements'}></growth-school>`
+        : p?.unassigned ? html`<p>Tento účet nemá přiřazené partnerské pracoviště. Nabídku konkrétní škole může podat její schválený instruktor.</p>`
+        : p?.failed ? html`<p role="alert">Členství pracoviště se nepodařilo ověřit.</p>${this.btn('Ověřit členství znovu',()=>this.loadPartnership())}`:html`<p role="status">Ověřuji členství pracoviště…</p>`}</section></div>`;
   }
   render() {
     const employer=this.data?.role==='employer';
-    const nav=employer?{offers:'Nabídky firmy',shares:'Zájemci',licence:'Testovací licence'}:{offers:'Příležitosti',profile:'Preference',identity:'Soukromý kontakt',shares:'Sdílení',history:'Historie'};
-    const pages={licence:()=>html`<section class="panel"><h2 data-page-title tabindex="-1">Testovací licence firmy</h2><pilot-licence scope="employer" @licence-loaded=${()=>{this.licenceLoaded=true;}}></pilot-licence></section>`,offers:()=>this.offers(),profile:()=>this.profile(),identity:()=>this.identity(),editor:()=>this.offerEditor(),shares:()=>this.shares(),history:()=>this.history()};
+    const nav=employer?{offers:'Nabídky firmy',shares:'Zájemci',school:'Spolupráce se školami',licence:'Testovací licence'}:{offers:'Příležitosti',profile:'Preference',identity:'Soukromý kontakt',shares:'Sdílení',history:'Historie'};
+    const pages={school:()=>this.schoolProjects(),licence:()=>html`<section class="panel"><h2 data-page-title tabindex="-1">Testovací licence firmy</h2><pilot-licence scope="employer" @licence-loaded=${()=>{this.licenceLoaded=true;}}></pilot-licence></section>`,offers:()=>this.offers(),profile:()=>this.profile(),identity:()=>this.identity(),editor:()=>this.offerEditor(),shares:()=>this.shares(),history:()=>this.history()};
     return html`<main class="desk" lang="cs"><header><div><h1>${employer?'ANTE Talent':this.data?'ANTE Career':'Kariérní prostor'}</h1>
       <p class="intro">${employer?this.data.company:this.data?'Příležitosti pro dospělé zájemce':'Modelová zkouška pro dospělé zájemce a zaměstnavatele'}</p>
       <p class="meta">${localDemo?'Fiktivní role a data v tomto prohlížeči. Ukázka používá pravidla porovnání bez cloudové AI.':'Oddělený pilot pro povolené fiktivní účty. Nabídky se porovnávají podle zadaných pravidel.'}</p></div>
       <div class="stack tight">${localDemo&&!employer?html`<a href="?careerJoin=1" target="_blank" rel="noopener noreferrer">Založit samostatný modelový účet</a>`:nothing}
-      ${this.btn('Obnovit údaje',()=>this.refresh())}
+      <div class="bar"><slot name="theme"></slot>${this.btn('Obnovit údaje',()=>this.refresh())}</div>
       ${this.data?.role==='candidate'?html`<span class=${this.data.settings.active?'active':'quiet'}>${this.data.settings.active?'Porovnávání aktivní':'Porovnávání pozastaveno'}</span>`:nothing}</div>
       </header><div class=${this.fault?'notice issue':'notice'} aria-live="polite" role=${this.fault?'alert':'status'}>${this.message}</div>
       ${this.data ? html`<nav class="tabs" aria-label="Kariérní prostor">${Object.entries(nav).map(([page,label])=>
         html`<button type="button" aria-current=${this.page===page?'page':nothing} ?disabled=${this.busy} @click=${()=>this.go(page)}>${label}</button>`)}</nav>
-        ${this.workflowGuide()}<div aria-busy=${this.busy?'true':'false'}>${pages[this.page]()}</div>` : !this.fault ? html`<p class="notice">Načítání oprávnění…</p>` : nothing}
+        <div aria-busy=${this.busy?'true':'false'}>${pages[this.page]()}</div>${this.workflowGuide()}` : !this.fault ? html`<p class="notice">Načítání oprávnění…</p>` : nothing}
       </main>`;
   }
 }

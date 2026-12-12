@@ -14,6 +14,7 @@ import { Localized } from '../../utils/localization-mixin.js';
 
 import '../../case-studio/studio.js';
 import './student-classes-view.js';
+import './student-today.js';
 import './student-lesson-list.js';
 import './student-lesson-detail.js';
 import './student-class-detail.js';
@@ -29,6 +30,7 @@ class StudentDashboard extends Localized(LitElement) {
         studentData: { type: Object },
         lastLesson: { type: Object },
         _visibleLessons: {state:true},
+        _assignedLessons: {state:true}, _lessonError: {state:true},
         currentView: { type: String },
         selectedLessonId: { type: String },
         noticeTarget: { attribute: false },
@@ -100,7 +102,7 @@ class StudentDashboard extends Localized(LitElement) {
         } else if (view === 'lesson' && id && parts.length === 2) {
             this.selectedLessonId = id; this.currentView = 'lessons';
         } else {
-            this.currentView = parts.length === 1 && ['lessons','classes','alerts','cases','practice','profile','decision-lab','pedagogical-practice'].includes(view) ? view : 'dashboard';
+            this.currentView = parts.length === 1 && ['lessons','classes','alerts','cases','portfolio','practice','profile','decision-lab','pedagogical-practice'].includes(view) ? view : 'dashboard';
         }
     }
 
@@ -121,13 +123,14 @@ class StudentDashboard extends Localized(LitElement) {
         this.studentData = null;
         this.lastLesson = null;
         this._visibleLessons = null;
+        this._assignedLessons = null; this._lessonError = false;
         if (!this.user || !this.isConnected) return;
         permissionService.init(this.user);
         this._unsubLesson = watchStudentLessons(this.user.uid, {
             profile: data => { this.studentData = data; },
-            reset: () => { this.lastLesson = null; this._visibleLessons = null; },
-            ready: lessons => { this._visibleLessons = new Set(lessons.map(row=>row.id)); this.lastLesson = lessons.find(row=>!isUpcomingLesson(row)) || null; },
-            error: err => { this.lastLesson = null; this._visibleLessons = new Set(); console.warn('Could not load student lessons', err); }
+            reset: () => { this.lastLesson = null; this._visibleLessons = null; this._assignedLessons = null; this._lessonError = false; },
+            ready: lessons => { this._assignedLessons = lessons; this._lessonError = false; this._visibleLessons = new Set(lessons.map(row=>row.id)); this.lastLesson = lessons.find(row=>!isUpcomingLesson(row)) || null; },
+            error: err => { this._assignedLessons = []; this._lessonError = true; this.lastLesson = null; this._visibleLessons = new Set(); console.warn('Could not load student lessons', err); }
         });
     }
 
@@ -152,12 +155,12 @@ class StudentDashboard extends Localized(LitElement) {
                                 ${this.renderNavItem('dashboard', this.t('student.overview') || 'Přehled', 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6')}
                                 ${this.renderNavItem('lessons', this.t('student.my_lessons') || 'Moje lekce', 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253')}
                                 ${this.renderNavItem('classes', this.t('student.my_classes') || 'Moje třídy', 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4')}
-                                ${this.renderNavItem('cases', this.t('studio.studentCases'), 'M4 4h15v15H4z M8 9h7m-7 4h7')}
-                                ${this.renderNavItem('decision-lab', decisionLabLabel(translationService.currentLanguage), 'M4 5h6v5H4z M14 14h6v5h-6z M7 10v6h7 M10 7h7v7')}
-                                ${this.renderNavItem('alerts', studentAlertLabels(translationService.currentLanguage).title, 'M18 8a6 6 0 00-12 0c0 6-2 8-3 9h18c-1-1-3-3-3-9 M10 20a2 2 0 004 0')}
                                 ${this.renderNavItem('practice', this.t('student.practice') || 'Odborný výcvik', 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10')}
+                                ${this.renderNavItem('portfolio', this._rolesText().portfolio, 'M3 7h7l2 2h9v10H3z M6 6V4h9v4')}
+                            </div>
+                            <div class="mt-4 border-t border-slate-200 pt-2 space-y-1">
+                                ${this.renderNavItem('alerts', studentAlertLabels(translationService.currentLanguage).title, 'M18 8a6 6 0 00-12 0c0 6-2 8-3 9h18c-1-1-3-3-3-9 M10 20a2 2 0 004 0')}
                                 ${this.renderNavItem('profile', this.t('header.profile'), 'M5 21a7 7 0 0 1 14 0 M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8')}
-                                ${this.renderNavItem('pedagogical-practice', 'Praxe', 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4')}
                             </div>
                         </div>
 
@@ -186,20 +189,19 @@ class StudentDashboard extends Localized(LitElement) {
                 <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-[60] pb-safe">
                     <div class="flex justify-around items-center h-16">
                         ${this.renderMobileNavItem('dashboard', 'Přehled', 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6')}
-                        ${this.renderMobileNavItem('classes', 'Třídy', 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4')}
                         ${this.renderMobileNavItem('lessons', 'Lekce', 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253')}
                         ${this.renderMobileNavItem('practice', 'Výcvik', 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10')}
-                        ${this.renderMobileNavItem('pedagogical-practice', 'Praxe', 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4')}
                         ${this.renderMobileNavItem('profile', 'Profil', 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z')}
+                        ${this.renderMobileNavItem('portfolio', this._rolesText().portfolioShort, 'M3 7h7l2 2h9v10H3z M6 6V4h9v4')}
                     </div>
                 </nav>
 
                 <main class="flex-1 md:ml-64 h-full overflow-y-auto pb-24 md:pb-0">
-                    <div data-student-workspace=${this.currentView} class=${this.currentView === 'cases' ? 'p-4 md:p-6 w-full' : 'p-6 md:p-8 max-w-7xl mx-auto'}>
+                    <div data-student-workspace=${this.currentView} class=${['cases','portfolio'].includes(this.currentView) ? 'p-4 md:p-6 w-full' : 'p-6 md:p-8 max-w-7xl mx-auto'}>
                         <div class="md:hidden mb-4 flex flex-wrap items-center justify-between gap-2 font-bold text-indigo-900"><span>${this.t('common.app_name') || 'ANTE Studio'}</span>
-                            <a class="rounded-lg px-3 py-2 text-indigo-700" href="#student/cases">${this.t('studio.studentCases')}</a>
                             <a class="rounded-lg px-3 py-2 text-indigo-700" href="#student/alerts" aria-current=${this.currentView === 'alerts' ? 'page' : nothing}>${studentAlertLabels(translationService.currentLanguage).title}</a>
                             <ante-theme-switch></ante-theme-switch></div>
+                        ${this._relatedStudy()}
                         ${this._supportGuide()}
                         ${this.renderContent()}
                     </div>
@@ -219,9 +221,9 @@ class StudentDashboard extends Localized(LitElement) {
     renderJoinClassModal() {
         return html`
             <div class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm px-4" @click="${(e) => { if(e.target === e.currentTarget) this._closeJoinClassModal(); }}">
-                <div class="bg-white rounded-3xl shadow-xl w-full max-w-md overflow-hidden animate-fade-in-up p-8 text-center relative">
+                <div role="dialog" aria-modal="true" aria-labelledby="student-join-title" class="bg-white rounded-3xl shadow-xl w-full max-w-md overflow-hidden animate-fade-in-up p-8 text-center relative" @keydown=${e=>{if(e.key==='Escape')this._closeJoinClassModal();}}>
 
-                    <button @click="${this._closeJoinClassModal}" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors p-2 active:scale-95 transform duration-200">
+                    <button aria-label=${this.t('common.close')} @click="${this._closeJoinClassModal}" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors p-2 active:scale-95 transform duration-200">
                          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                     </button>
 
@@ -229,7 +231,7 @@ class StudentDashboard extends Localized(LitElement) {
                         <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 19V5h13v14z M7 9h5m-5 4h3m8 0h5m-2.5-2.5v5"/></svg>
                     </div>
 
-                    <h3 class="text-2xl font-bold text-slate-900 mb-2">${this.t('student.join_class')}</h3>
+                    <h3 id="student-join-title" class="text-2xl font-bold text-slate-900 mb-2">${this.t('student.join_class')}</h3>
                     <p class="text-slate-500 mb-6">${this.t('student.enter_code')}</p>
 
                     <div class="mb-6">
@@ -238,7 +240,8 @@ class StudentDashboard extends Localized(LitElement) {
                             .value="${this.joinCode}"
                             @input="${(e) => { this.joinCode = e.target.value; this.joinError = ''; }}"
                             @keypress="${(e) => e.key === 'Enter' && this._submitJoinClass()}"
-                            placeholder="CODE"
+                            aria-label=${this.t('student.join_modal.label_code')}
+                            placeholder=${this.t('student.join_placeholder')}
                             class="w-full px-4 py-4 border-2 border-slate-200 rounded-2xl focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 outline-none transition-all text-center text-3xl font-bold tracking-[0.5em] uppercase placeholder:text-slate-300 placeholder:tracking-normal"
                             maxlength="6"
                         >
@@ -317,6 +320,21 @@ class StudentDashboard extends Localized(LitElement) {
         return html`<ante-module-guide .guide=${guide} .step=${step} audience="student" compact></ante-module-guide>`;
     }
 
+    _rolesText() {
+        const lang=translationService.currentLanguage;
+        if(lang==='en')return {portfolio:'My portfolio',portfolioShort:'Portfolio',diary:'Teaching practice journal',cases:'Case assignments',more:'Learning activities'};
+        if(lang==='pt-br')return {portfolio:'Meu portfólio',portfolioShort:'Portfólio',diary:'Diário de prática docente',cases:'Estudos de caso',more:'Atividades de estudo'};
+        return {portfolio:'Moje portfolio',portfolioShort:'Portfolio',diary:'Deník pedagogické praxe',cases:'Případová zadání',more:'Studijní činnosti'};
+    }
+
+    _relatedStudy() {
+        const w=this._rolesText();
+        const related=this.currentView==='lessons' && !this.selectedLessonId ? [
+            ['#student/classes',this.t('student.my_classes')],['#student/cases',w.cases],['#student/decision-lab',decisionLabLabel(translationService.currentLanguage)]
+        ] : this.currentView==='portfolio' ? [['#student/cases',w.cases],['#student/pedagogical-practice',w.diary]] : [];
+        return related.length ? html`<nav aria-label=${w.more} class="flex flex-wrap gap-4 mb-4">${related.map(([href,label])=>html`<a href=${href} class="font-semibold underline">${label}</a>`)}</nav>` : nothing;
+    }
+
     renderNavItem(id, label, iconPath) {
         const isActive = this.currentView === id;
         return html`
@@ -362,7 +380,8 @@ class StudentDashboard extends Localized(LitElement) {
     renderContent() {
         switch (this.currentView) {
             case 'cases':
-                return html`<case-studio-view role="student"></case-studio-view>`;
+            case 'portfolio':
+                return html`<case-studio-view role="student" .studentPage=${this.currentView==='portfolio'?'wallet':'assigned'}></case-studio-view>`;
             case 'lessons':
                 if (this.selectedLessonId) {
                     if (!this._visibleLessons?.has(this.selectedLessonId)) return html`<p role="status">${this.t('common.loading')}</p>`;
@@ -411,7 +430,7 @@ class StudentDashboard extends Localized(LitElement) {
             case 'practice':
                 if (this.noticeTarget) return html`<a class="inline-flex mb-4 font-semibold text-indigo-700" href="#student/alerts">${studentAlertLabels(translationService.currentLanguage).back}</a>
                     <student-practice-view .noticeTarget=${this.noticeTarget}></student-practice-view>`;
-                return html`<a href="#student/decision-lab" @click=${()=>{this.currentView='decision-lab';}} class="inline-flex mb-4 font-semibold text-indigo-700">${decisionLabLabel(translationService.currentLanguage)} →</a><student-practice-view></student-practice-view>`;
+                return html`<a href="#student/decision-lab" @click=${()=>{this.currentView='decision-lab';}} class="inline-flex mb-4 font-semibold text-indigo-700">${decisionLabLabel(translationService.currentLanguage)} →</a><student-practice-view @request-join-class=${()=>{this.isJoinModalOpen=true;}}></student-practice-view>`;
             case 'pedagogical-practice':
                 return html`<pedagogical-practice-view .studentId="${this.user.uid}"></pedagogical-practice-view>`;
             case 'profile':
@@ -450,23 +469,9 @@ class StudentDashboard extends Localized(LitElement) {
                 `;
             case 'dashboard':
             default:
-                return html`<section class="study-home">
-                    <div class="workbench-mast"><div class="workbench-identity"><h2>${this.t('workbench.home_student')}</h2><p>${this.user.displayName || this.user.email}</p></div></div>
-                    ${this.lastLesson ? html`<a data-lesson-card="hero" class="study-next" href=${this._lessonHref(this.lastLesson.id)}>
-                        <div><p class="study-kicker">${this.t('workbench.next')} · ${this.lastLesson.subject || this.t('studio.lessons')}</p>
-                        <h3>${this.lastLesson.title || this.lastLesson.topic || this.t('common.no_topic')}</h3>
-                        ${this.lastLesson.subtitle ? html`<p class="study-description">${this.lastLesson.subtitle}</p>` : nothing}
-                        <span class="study-open">${this.t('student.start_resume')} →</span></div>
-                        <img src="/ante-classroom.webp" alt=""></a>` : html`<div class="study-blank"><h3>${this.t('workbench.student_links.empty')}</h3><p>${this.t('workbench.student_links.empty_help')}</p><a href="#student/lessons">${this.t('student.my_lessons')} →</a></div>`}
-                    <div class="study-links">
-                        <a href="#student/lessons"><strong>${this.t('student.my_lessons')}</strong><span>${this.t('workbench.student_links.materials')}</span></a>
-                        <a href="#student/practice"><strong>${this.t('student.practice')}</strong><span>${this.t('workbench.student_links.practice')}</span></a>
-                        <a href="#student/cases"><strong>${this.t('studio.studentCases')}</strong><span>${this.t('workbench.student_links.cases')}</span></a>
-                        <a href="#student/alerts"><strong>${studentAlertLabels(translationService.currentLanguage).title}</strong><span>${this.t('workbench.student_links.alerts')}</span></a>
-                        <a href="#student/classes"><strong>${this.t('student.my_classes')}</strong><span>${this.t('workbench.student_links.classes')}</span></a>
-                        <button type="button" @click=${()=>this.isJoinModalOpen=true}><strong>${this.t('student.join_class')}</strong><span>${this.t('student.enter_code')}</span></button>
-                    </div>
-                </section>`;
+                return html`<student-today .uid=${this.user.uid} .profile=${this.studentData} .lessons=${this._assignedLessons}
+                    .lessonError=${this._lessonError} .language=${translationService.currentLanguage}
+                    @join-class=${() => { this.isJoinModalOpen = true; }}></student-today>`;
         }
     }
 

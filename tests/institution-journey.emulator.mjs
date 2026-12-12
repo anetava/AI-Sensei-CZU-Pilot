@@ -9,8 +9,9 @@ import { expect } from '@playwright/test';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { LOCAL_PROJECT } from '../institution-stage/environment.mjs';
+import { LOCAL_PROJECT, resolveInstitutionConfig } from '../institution-stage/environment.mjs';
 import { provisionInstitution, validateProvisionTarget } from '../tools/provision-institution.mjs';
+import { inspectSchoolAccounts } from '../tools/check-institution-staging.mjs';
 
 test('distinct signed-in accounts publish, study, submit, review and manage enrollment over HTTP', { timeout: 90000 }, async t => {
   validateProvisionTarget(LOCAL_PROJECT);
@@ -39,6 +40,10 @@ test('distinct signed-in accounts publish, study, submit, review and manage enro
     spec[role] = { uid, email, displayName: role + ' · test' };
   }
   await provisionInstitution(adminSdk, spec);
+  const freshSessions = await inspectSchoolAccounts(await resolveInstitutionConfig('localhost'), spec, {
+    teacher: {email:spec.teacher.email, password}, student: {email:spec.student.email, password}
+  });
+  assert.deepEqual(freshSessions, {accounts:2, roles:['teacher','student']});
   await assert.rejects(provisionInstitution(adminSdk, { ...spec, name: 'Duplicate should not replace data' }));
   const db = getFirestore(adminSdk);
   const org = db.doc('institutions/' + spec.institutionId);

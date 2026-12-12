@@ -1,3 +1,4 @@
+import {watchRosterDocuments} from '../../services/learner-roster.js';
 import '../../components/module-guide.js';
 import {supportJourneys} from '../../shared/journeys/support.mjs';
 // public/js/views/professor/professor-interactions-view.js
@@ -81,17 +82,12 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
                 this._messages = [];
             }
             this._isLoadingConversations = Boolean(ids.length);
-            const batches = new Map();
-            for (let offset = 0; offset < ids.length; offset += 30) {
-                const inbox = query(collection(firebaseInit.db, 'conversations'), where('__name__', 'in', ids.slice(offset, offset + 30)));
-                this.inboxUnsubscribes.push(onSnapshot(inbox, rows => {
-                    if (lastRoster !== key) return;
-                    batches.set(offset, rows.docs.map(record => ({...record.data(), studentId: record.id})));
-                    this._conversations = [...batches.values()].flat().sort((a,b) =>
-                        (b.lastMessageTimestamp?.toMillis?.() || 0) - (a.lastMessageTimestamp?.toMillis?.() || 0));
-                    this._isLoadingConversations = false;
-                }, failed));
-            }
+            this.inboxUnsubscribes.push(watchRosterDocuments(firebaseInit.db, 'conversations', ids, rows => {
+                if (lastRoster !== key) return;
+                this._conversations = rows.map(row => ({...row, studentId:row.id})).sort((a,b) =>
+                    (b.lastMessageTimestamp?.toMillis?.() || 0) - (a.lastMessageTimestamp?.toMillis?.() || 0));
+                this._isLoadingConversations = false;
+            }, failed));
         }, failed);
     }
 
@@ -120,6 +116,7 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
                  if (container) container.scrollTop = container.scrollHeight;
              });
         }, (error) => {
+             this._messages = [];
              console.error("Error fetching messages:", error);
              showToast(this.t('interactions.load_error_messages'), true);
              this._isLoadingMessages = false;

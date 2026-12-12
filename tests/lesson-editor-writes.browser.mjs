@@ -142,7 +142,8 @@ test('original teacher lesson editor preserves document and author boundaries ac
         const original = await savedLesson(page, b);
         await page.clock.install();
         await title.fill('Rozpracovaná změna před odhlášením');
-        await page.locator('professor-header').getByTitle('Odhlásit se').click();
+        await page.locator('professor-header .cabinet-account summary').click();
+        await page.locator('professor-header').getByRole('button',{name:'Odhlásit se'}).click();
         await page.locator('#preview-accounts button[data-role="student"]').click();
         await page.locator('student-dashboard').waitFor();
         await page.clock.runFor(2500);

@@ -164,10 +164,3 @@ export function practicePercent(durations, group) {
     const total = durations.teacher + durations.student + durations.other;
     return total ? Math.round(durations[group] * 100 / total) : 0;
 }
-
-export function focusPracticeSection(host, id) {
-    const target = host.querySelector('[data-practice-section="' + id + '"]');
-    if (!target) return;
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: 'start' });
-}

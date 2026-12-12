@@ -2,9 +2,14 @@ import '../../components/module-guide.js';
 import {libraryGuide} from '../../shared/journeys/lessons.mjs';
 import { canReadLegacyLibrary } from '../../utils/legacy-access.mjs';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { collection, query, where, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db, auth } from '../../firebase-init.js';
 import { translationService } from '../../utils/translation-service.js';
+
+function modifiedAt(lesson) {
+    const time = lesson.updatedAt ?? lesson.createdAt;
+    return time?.toMillis?.() ?? (typeof time?.seconds === 'number' ? time.seconds * 1000 : Date.parse(time) || 0);
+}
 
 export class ProfessorLibraryView extends LitElement {
     static properties = {
@@ -28,6 +33,10 @@ export class ProfessorLibraryView extends LitElement {
         super.connectedCallback();
         // Wait for auth to be ready before fetching
         this._authUnsub = auth.onAuthStateChanged(user => {
+            this._unsubscribeLessons?.();
+            this._unsubscribeLessons = null;
+            this._lessons = [];
+            this._groupedLessons = {};
             if (user) {
                 this._fetchLessons();
             } else {
@@ -54,16 +63,17 @@ export class ProfessorLibraryView extends LitElement {
         try {
             let q;
             if (canReadLegacyLibrary(user)) {
-                 q = query(collection(db, 'lessons'), orderBy('updatedAt', 'desc'));
+                 q = collection(db, 'lessons');
             } else {
-                 q = query(collection(db, 'lessons'), where('ownerId', '==', user.uid), orderBy('updatedAt', 'desc'));
+                 q = query(collection(db, 'lessons'), where('ownerId', '==', user.uid));
             }
 
             this._unsubscribeLessons = onSnapshot(q, (snapshot) => {
+                if (user.uid !== auth.currentUser?.uid) return;
                 this._lessons = snapshot.docs.map(doc => ({
                     ...doc.data(),
                     id: doc.id
-                }));
+                })).sort((a,b) => modifiedAt(b) - modifiedAt(a) || a.id.localeCompare(b.id));
                 this._groupLessonsBySubject();
                 this._isLoading = false;
             }, (error) => {
@@ -78,7 +88,7 @@ export class ProfessorLibraryView extends LitElement {
     }
 
     _groupLessonsBySubject() {
-        const groups = {};
+        const groups = Object.create(null);
         const otherLabel = translationService.t('common.other') || "Ostatní";
 
         this._lessons.forEach(lesson => {
@@ -96,7 +106,7 @@ export class ProfessorLibraryView extends LitElement {
              return a.localeCompare(b);
         });
 
-        const sortedGroups = {};
+        const sortedGroups = Object.create(null);
         sortedKeys.forEach(key => {
             sortedGroups[key] = groups[key];
         });
@@ -106,7 +116,7 @@ export class ProfessorLibraryView extends LitElement {
 
     _handleNewLesson() {
         this.dispatchEvent(new CustomEvent('navigate', {
-            detail: { view: 'editor' },
+            detail: { view: 'wizard' },
             bubbles: true,
             composed: true
         }));

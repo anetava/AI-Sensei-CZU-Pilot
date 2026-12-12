@@ -1,149 +1,75 @@
-import '../../components/module-guide.js';
-import {lessonWizardGuide} from '../../shared/journeys/lessons.mjs';
-console.log("Loading creation-wizard.js");
-import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { BaseView } from './base-view.js';
-import { Localized } from '../../utils/localization-mixin.js';
+import {html,nothing} from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import {BaseView} from './base-view.js';
+import {Localized} from '../../utils/localization-mixin.js';
 import * as firebaseInit from '../../firebase-init.js';
-import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
-import { ProfessorDataService } from '../../services/professor-data-service.js';
+import {httpsCallable} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
+import {ProfessorDataService} from '../../services/professor-data-service.js';
+import {uploadSingleFile} from '../../utils/upload-handler.js';
+import {translationService} from '../../utils/translation-service.js';
+import {activityKinds,label,newDesign,stageAuthoringIntent,takeAuthoringIntent} from '../../shared/teaching-composition.mjs';
+
+const examples={
+  lesson:['Čtení grafu návštěvnosti','Student porovná dva měsíce, uvede hodnoty a vysvětlí rozdíl.','Reading attendance data','The learner compares two months and explains the difference using the values.'],
+  project:['Snídaně pro konferenci','Tým odevzdá harmonogram obsluhy a doloží, jak vyřešil změnu počtu hostů.','Conference breakfast','The team delivers a service schedule and defends how it handled a change in guest numbers.'],
+  practice:['Přejímka výrobku','Student označí na snímku kontrolní místo a popíše způsob ověření. Učitel posoudí jeho druhý pokus.','Product inspection','The learner marks the inspection point and explains how to check it. The teacher reviews the revision.'],
+  case:['Rozhodnutí poradce','Student posoudí situaci, opře rozhodnutí o zdroj a obhájí postup při změně podmínek.','Guidance decision','The student supports a decision with evidence and defends it after circumstances change.'],
+  exam:['Ústní obhajoba případu','Vylosovaná karta obsahuje příběh a otázky. Vyučující má samostatná kritéria a řešení.','Oral case defence','The selected card contains the story and questions. The examiner has separate criteria and explanations.'],
+  audit:['Ověření doporučení AI','Student porovná konkrétní odpověď AI s odborným zdrojem a zdůvodní opravu tvrzení.','Checking an AI recommendation','The student compares an actual AI output with a source and justifies a correction.'],
+  simulation:['Nekompletní podklady','Student vybere postup, uvidí jeho důsledek a obhájí své rozhodnutí.','Incomplete evidence','The learner chooses an action, examines its consequences and defends the decision.'],
+  scene:['Prostorová geometrie','Student otočí kvádr, porovná dvě stěny a zapíše, co díky změně pohledu ověřil.','Spatial geometry','The learner rotates a cuboid, compares two faces and records what the new view reveals.'],
+  micro:['Krátké procvičení','Student projde vysvětlení, odpoví na otázku a vybere kartičku k opakování.','Short practice','The learner reads a short explanation, answers one question and chooses a card to revisit.'],
+  test:['Ověření porozumění','Student vyplní zveřejněné otázky. Vyučující uvidí výsledek pokusu.','Checking understanding','The student answers the published questions. The teacher can review the result.']
+};
+const nativeRoute={practice:'practice',case:'case-studio',exam:'case-studio',audit:'case-studio'};
+function privateSource(source){
+  if(!source || typeof source!=='object')return null;
+  const id=source.fileId||source.id,name=source.fileName||source.name,storagePath=source.storagePath||source.fullPath;
+  if(![id,name,storagePath].every(x=>typeof x==='string'&&x.length>0))return null;
+  return {id,name,storagePath,url:'',uploadedAt:new Date().toISOString()};
+}
 
 export class CreationWizard extends Localized(BaseView) {
-    static get properties() {
-        return {
-            step: { state: true, type: Number },
-            selectedType: { state: true, type: String },
-
-            // Expedition State (Architect)
-            _isUploading: { state: true },
-            _isAnalyzing: { state: true },
-            _statusMessage: { state: true },
-            _knowledgeBaseId: { state: true },
-            _graphData: { state: true },
-            _selectedNode: { state: true },
-            _expeditionTopic: { state: true },
-            _expeditionDuration: { state: true },
-            _expeditionComplexity: { state: true },
-
-            // Standard State
-            _standardTitle: { state: true },
-            _standardTopic: { state: true },
-
-            _isSaving: { state: true }
-        };
-    }
-
-    constructor() {
-        super();
-        this.step = 1;
-        this.selectedType = null; // 'standard' | 'expedition'
-
-        this._isUploading = false;
-        this._isAnalyzing = false;
-        this._statusMessage = '';
-        this._knowledgeBaseId = null;
-        this._graphData = null;
-        this._selectedNode = null;
-
-        this._expeditionTopic = '';
-        this._expeditionDuration = '45';
-        this._expeditionComplexity = 'medium';
-
-        this._standardTitle = '';
-        this._standardTopic = '';
-
-        this._isSaving = false;
-        this.dataService = new ProfessorDataService();
-    }
-
-    createRenderRoot() { return this; }
-
-    // --- Actions ---
-
-    _selectType(type) {
-        this.selectedType = type;
-        this.step = 2;
-    }
-
-    _handleBack() {
-        if (this.step > 1) {
-            this.step--;
-            if (this.step === 1) {
-                this.selectedType = null;
-            }
-        }
-    }
-
-    async _handleNext() {
-        if (this.step === 2) {
-            this.step = 3;
-        }
-    }
-
-    async _handleCreate() {
-        if (this._isSaving || !this._canProceedToStep3()) return;
-        this._isSaving = true;
-
-        try {
-            let lessonData = {};
-
-            if (this.selectedType === 'standard') {
-                lessonData = {
-                    title: this._standardTitle || this.t('common.nameless_class'),
-                    topic: this._standardTopic,
-                    type: 'standard', // or 'text' / 'presentation' as default
-                    contentType: 'text', // Defaulting to text for standard
-                    isPublished: false,
-                    assignedToGroups: [],
-                    status: 'draft'
-                };
-            } else if (this.selectedType === 'expedition') {
-                lessonData = {
-                    title: this._expeditionTopic || this.t('wizard.type.expedition.title'),
-                    topic: this._expeditionTopic,
-                    type: 'EXPEDITION',
-                    contentType: 'project', // Project view is likely used for Expedition
-                    knowledgeBaseId: this._knowledgeBaseId,
-                    graphData: this._graphData,
-                    duration: this._expeditionDuration,
-                    complexity: this._expeditionComplexity,
-                    isPublished: false,
-                    assignedToGroups: [],
-                    status: 'draft',
-                    isExpedition: true
-                };
-            }
-
-            const result = await this.dataService.createLesson(lessonData);
-
-            if (result) {
-                this.dispatchEvent(new CustomEvent('toast-message', {
-                    detail: { message: this.t('wizard.step_3.success'), type: 'success' },
-                    bubbles: true,
-                    composed: true
-                }));
-
-                // Continue with the persisted record, including its owner and document ID.
-                this.dispatchEvent(new CustomEvent('navigate', {
-                    detail: { ...result, view: this.selectedType === 'expedition' ? 'project-editor' : 'editor' },
-                    bubbles: true,
-                    composed: true
-                }));
-            }
-        } catch (error) {
-            console.error("Creation Error:", error);
-            this.dispatchEvent(new CustomEvent('toast-message', {
-                detail: { message: this.t('common.save_failed'), type: 'error' },
-                bubbles: true,
-                composed: true
-            }));
-        } finally {
-            this._isSaving = false;
-        }
-    }
-
-    // --- Architect Logic Reuse ---
-
+  static properties={kind:{state:true},title:{state:true},topic:{state:true},source:{state:true},file:{state:true},busy:{state:true},problem:{state:true},_isUploading:{state:true},_isAnalyzing:{state:true},_knowledgeBaseId:{state:true},_graphData:{state:true},_expeditionTopic:{state:true}};
+  constructor(){super();this.kind='lesson';this.title='';this.topic='';this.problem='';this.dataService=new ProfessorDataService();}
+  get en(){return translationService.currentLanguage==='en';}
+  w(cs,en){return this.en?en:cs;}
+  connectedCallback(){
+    super.connectedCallback();
+    const intent=takeAuthoringIntent(firebaseInit.auth.currentUser?.uid);
+    if(intent){this.kind=intent.kind||'lesson';this.title=intent.topic;this.file=intent.file;this.source=privateSource(intent.source);this._expeditionTopic=intent.topic;}
+  }
+  async create(){
+    if(this.busy||!this.title.trim())return;
+    const uid=firebaseInit.auth.currentUser?.uid;if(!uid)return;
+    const same=()=>this.isConnected && firebaseInit.auth.currentUser?.uid===uid;
+    this.busy=true;this.problem='';
+    try{
+      if(this.file){
+        const source=await uploadSingleFile(this.file,uid);
+        if(!same())return;
+        this.source=privateSource(source);
+        if(!this.source)throw Error(this.w('Podklad se nepodařilo připojit.','Could not attach the source.'));
+        this.file=null;
+      }
+      const kind=this.kind,title=this.title.trim(),topic=this.topic.trim(),route=nativeRoute[kind];
+      if(route){
+        stageAuthoringIntent(uid,{kind,topic:title,source:this.source?{fileId:this.source.id,fileName:this.source.name,storagePath:this.source.storagePath}:null},route);
+        this.dispatchEvent(new CustomEvent('navigate',{detail:{view:route},bubbles:true,composed:true}));return;
+      }
+      const learningDesign=newDesign(kind,title,this.en?'en':'cs');
+      if(topic)learningDesign.assignment=topic;
+      const isProject=kind==='project';
+      const data={title,topic,learningDesign,files:this.source?[this.source]:[],type:isProject?'project':'standard',
+        contentType:isProject?'project':kind==='test'?'test':'text',isPublished:false,assignedToGroups:[],status:'draft'};
+      if(isProject&&this._graphData)Object.assign(data,{graphData:this._graphData,knowledgeBaseId:this._knowledgeBaseId,isExpedition:true});
+      const result=await this.dataService.createLesson(data);
+      if(!same())return;
+      if(!result)throw Error(this.w('Koncept se nepodařilo uložit.','Could not save this draft.'));
+      if(kind==='test')stageAuthoringIntent(uid,{kind},'lesson-editor/'+result.id);
+      this.dispatchEvent(new CustomEvent('navigate',{detail:{...result,view:isProject?'project-editor':'editor'},bubbles:true,composed:true}));
+    }catch(error){if(same())this.problem=error?.message||this.w('Vytvoření se nezdařilo.','Creation failed.');}
+    finally{if(same())this.busy=false;}
+  }
     async _handleFileUpload(e) {
         const file = e.target.files[0];
         if (!file) return;
@@ -323,209 +249,49 @@ export class CreationWizard extends Localized(BaseView) {
         }
     }
 
-    // --- Renderers ---
-
-    render() {
-        const lesson = this.selectedType === 'expedition'
-            ? {title:this._expeditionTopic}
-            : {title:this._standardTitle, topic:this._standardTopic};
-        const guide = lessonWizardGuide(this.selectedType, lesson);
-        return html`
-            <div class="min-h-full bg-slate-50 px-4 py-6 sm:px-8">
-                <div class="w-full space-y-5">
-                    <h1 class="text-2xl font-bold text-slate-900">${this.t('wizard.title')}</h1>
-                    <ante-module-guide .guide=${guide} .step=${['format','details','create'][this.step - 1]} audience="teacher"></ante-module-guide>
-                    <!-- Content -->
-                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 ">
-                        ${this._renderStep()}
-                    </div>
-
-                    <!-- Footer / Navigation -->
-                    ${this.step > 1 ? html`
-                        <div class="mt-6 flex justify-between">
-                            <button @click="${this._handleBack}" ?disabled=${this._isSaving} class="px-6 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-medium transition-colors">
-                                ${this.t('wizard.action.back')}
-                            </button>
-
-                            ${this.step === 2 ? html`
-                                <button @click="${this._handleNext}"
-                                    ?disabled=${!this._canProceedToStep3()}
-                                    class="px-6 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 font-medium transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                                    ${this.t('wizard.action.next')}
-                                </button>
-                            ` : ''}
-
-                            ${this.step === 3 ? html`
-                                <button @click="${this._handleCreate}"
-                                    ?disabled=${this._isSaving}
-                                    class="px-6 py-2 rounded-xl bg-green-600 text-white hover:bg-green-700 font-medium transition-colors shadow-sm flex items-center gap-2">
-                                    ${this._isSaving ? html`<div class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>` : ''}
-                                    ${this.t('wizard.action.create')}
-                                </button>
-                            ` : ''}
-                        </div>
-                    ` : ''}
-                </div>
-            </div>
-        `;
-    }
-
-    _renderStep() {
-        switch(this.step) {
-            case 1: return this._renderStep1();
-            case 2: return this.selectedType === 'expedition' ? this._renderStep2Expedition() : this._renderStep2Standard();
-            case 3: return this._renderStep3();
-            default: return nothing;
-        }
-    }
-
-    _renderStep1() {
-        return html`
-            <div class="flex flex-col items-center">
-                <h2 class="text-xl font-bold text-slate-800 mb-6">${this.t('wizard.step_1.subtitle')}</h2>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
-
-                    <button type="button" @click=${() => this._selectType('standard')}
-                        class="rounded-xl border border-slate-300 p-6 text-left hover:border-indigo-600 focus-visible:outline-indigo-600">
-                        <span class="block text-xl font-bold text-slate-900">${this.t('wizard.type.standard.title')}</span>
-                        <span class="mt-2 block text-slate-600">Studijní text, prezentace nebo kvíz. Student pracuje s materiály v jedné lekci.</span>
-                    </button>
-                    <button type="button" @click=${() => this._selectType('expedition')}
-                        class="rounded-xl border border-slate-300 p-6 text-left hover:border-indigo-600 focus-visible:outline-indigo-600">
-                        <span class="block text-xl font-bold text-slate-900">${this.t('wizard.type.expedition.title')}</span>
-                        <span class="mt-2 block text-slate-600">Projekt s úkoly a milníky. V editoru projektu připravíte práci pro tým.</span>
-                    </button>
-
-                </div>
-            </div>
-        `;
-    }
-
-    _renderStep2Standard() {
-        return html`
-            <div class="w-full flex flex-col gap-6">
-                <div>
-                    <label for="module-title" class="block text-sm font-medium text-slate-700 mb-1">Název lekce</label>
-                    <input
-                        id="module-title" type="text" required
-                        .value="${this._standardTitle}"
-                        @input="${e => this._standardTitle = e.target.value}"
-                        placeholder="${this.t('editor.lessonTitlePlaceholder')}"
-                        class="w-full px-4 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
-                    >
-                </div>
-                <div>
-                    <label for="module-topic" class="block text-sm font-medium text-slate-700 mb-1">Popis na kartě studenta</label>
-                    <textarea id="module-topic" rows="5"
-                        .value=${this._standardTopic}
-                        @input=${e => this._standardTopic = e.target.value}
-                        placeholder="Co bude student zkoumat, číst nebo procvičovat?"
-                        class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500"
-                    ></textarea>
-                </div>
-            </div>
-        `;
-    }
-
-    _renderStep2Expedition() {
-        const localPreview = typeof __ANTE_LOCAL_PREVIEW__ !== 'undefined' && __ANTE_LOCAL_PREVIEW__;
-        return html`
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 h-full">
-                <!-- Left: Inputs -->
-                <div class="flex flex-col gap-6">
-                    <!-- Scaffolding -->
-                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-100">
-                        <h4 class="font-bold text-slate-700 mb-4 text-sm uppercase tracking-wider">${this.t('wizard.project_settings')}</h4>
-                        <div class="grid grid-cols-2 gap-4">
-                            <div>
-                                <label for="expedition-duration" class="block text-xs font-medium text-slate-500 mb-1">${this.t('wizard.duration_minutes')}</label>
-                                <input id="expedition-duration" type="number" .value="${this._expeditionDuration}" @input="${e => this._expeditionDuration = e.target.value}" class="w-full p-2 rounded-lg border border-slate-200 text-sm">
-                            </div>
-                            <div>
-                                <label for="expedition-complexity" class="block text-xs font-medium text-slate-500 mb-1">${this.t('project_editor.complexity')}</label>
-                                <select id="expedition-complexity" .value="${this._expeditionComplexity}" @change="${e => this._expeditionComplexity = e.target.value}" class="w-full p-2 rounded-lg border border-slate-200 text-sm">
-                                    <option value="low">${this.t('wizard.low')}</option>
-                                    <option value="medium">${this.t('wizard.medium')}</option>
-                                    <option value="high">${this.t('wizard.high')}</option>
-                                </select>
-                            </div>
-                            <div class="col-span-2">
-                                <label for="expedition-topic" class="block text-xs font-medium text-slate-500 mb-1">${this.t('editor.topic')}</label>
-                                <input id="expedition-topic" type="text" .value="${this._expeditionTopic}" @input="${e => this._expeditionTopic = e.target.value}" class="w-full p-2 rounded-lg border border-slate-200 text-sm">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Upload -->
-                     <div class="bg-white rounded-xl border-2 border-dashed border-indigo-100 p-6 flex flex-col items-center justify-center text-center hover:bg-indigo-50 transition-colors relative group">
-                        <input
-                            type="file" aria-label="Podklady k projektu ve formátu PDF"
-                            accept="application/pdf"
-                            class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                            @change=${this._handleFileUpload}
-                            ?disabled=${localPreview || this._isUploading || this._isAnalyzing}
-                        >
-                        <div class="text-3xl mb-2 text-indigo-400">📤</div>
-                        <p class="text-sm font-medium text-slate-600">${this.t('architect.upload_drop_text')}</p>
-                        ${this._isUploading ? html`<p class="text-xs text-indigo-600 mt-2 animate-pulse">${this._statusMessage}</p>` : ''}
-                    </div>
-
-                     ${localPreview ? html`<p class="text-sm text-slate-600">V této ukázce je cloudová analýza vypnutá. Projekt můžete založit ručně zadáním tématu.</p>` : nothing}
-                     <button
-                        @click=${this._generateMap}
-                        ?disabled=${localPreview || !this._knowledgeBaseId || this._isAnalyzing}
-                        class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
-                        ${this._isAnalyzing ? html`
-                            <div class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                            <span>${this.t('architect.analyzing')}</span>
-                        ` : html`
-                            <span>🧠</span>
-                            <span>${this.t('architect.generate_map')}</span>
-                        `}
-                    </button>
-                </div>
-
-                <!-- Right: Graph Preview -->
-                <div class="bg-slate-50 rounded-xl border border-slate-200 relative min-h-[300px] flex items-center justify-center overflow-hidden">
-                     ${this._graphData ? html`
-                        <div id="competency-map-wizard" class="absolute inset-0 w-full h-full"></div>
-                     ` : html`
-                        <div class="text-center text-slate-400 p-4">
-                            <div class="text-4xl mb-2 opacity-20">🗺️</div>
-                            <p class="text-sm">${this.t('architect.map_placeholder')}</p>
-                        </div>
-                     `}
-                </div>
-            </div>
-        `;
-    }
-
-    _renderStep3() {
-        return html`
-            <div class="flex flex-col items-center text-center max-w-lg mx-auto">
-                <h3 class="text-xl font-bold text-slate-800 mb-2">${this.t('wizard.step_3.title')}</h3>
-                <p class="text-slate-500 mb-8">
-                    ${this.selectedType === 'standard'
-                        ? this.t('wizard.review_standard', { title: this._standardTitle })
-                        : this.t('wizard.review_expedition', { title: this._expeditionTopic })
-                    }
-                </p>
-
-                <div class="bg-blue-50 text-blue-800 p-4 rounded-xl text-sm w-full">
-                    ${this.selectedType === 'standard' ? this.t('wizard.review_draft') : 'Po vytvoření doplňte v editoru projektu zadání a milníky.'}
-                </div>
-            </div>
-        `;
-    }
-
-    _canProceedToStep3() {
-        if (this.selectedType === 'standard') {
-            return this._standardTitle && this._standardTitle.trim().length > 0;
-        } else {
-            // For expedition, maybe require at least a topic or a graph?
-            // Let's require topic at least. Graph is optional (can be generated later).
-            return this._expeditionTopic && this._expeditionTopic.trim().length > 0;
-        }
-    }
+  render(){
+    const sample=examples[this.kind],title=this.title.trim(),locale=this.en?'en':'cs';
+    const local=typeof __ANTE_LOCAL_PREVIEW__!=='undefined'&&__ANTE_LOCAL_PREVIEW__;
+    return html`<section class="ante-author-studio" aria-labelledby="author-title">
+      <header><h1 id="author-title">${this.w('Připravit novou výuku','Prepare a new activity')}</h1></header>
+      <div class="author-layout"><form @submit=${e=>{e.preventDefault();this.create();}} aria-busy=${String(!!this.busy)}>
+        <label>${this.w('Druh výuky','Activity type')}<select .value=${this.kind} ?disabled=${this.busy} @change=${e=>{this.kind=e.target.value;this.problem='';}}>${Object.entries(activityKinds).map(([id,n])=>html`<option value=${id}>${label(n,locale)}</option>`)}</select></label>
+        <label>${this.w('Název přípravy','Activity title')}<input required maxlength="200" .value=${this.title} ?disabled=${this.busy} @input=${e=>this.title=e.target.value}></label>
+        ${!nativeRoute[this.kind]?html`<label>${this.w('Zadání pro studenta','Student brief')}<textarea maxlength="4000" rows="4" .value=${this.topic} @input=${e=>this.topic=e.target.value}></textarea></label>`:nothing}
+        <details ?open=${!!(this.file||this.source)}><summary>${this.w('Podklad k přípravě','Source material')}</summary>
+          ${this.file||this.source?html`<div class="author-file">${this.file?.name||this.source.name}<button type="button" class="quiet" ?disabled=${this.busy} @click=${()=>{this.file=null;this.source=null;}}>${this.w('Odebrat','Remove')}</button></div>`:nothing}
+          <label>${this.w('Připojit PDF','Attach a PDF')}<input type="file" accept="application/pdf,.pdf" ?disabled=${this.busy} @change=${e=>{const f=e.target.files?.[0];if(f){this.file=f;this.source=null;}e.target.value='';}}></label></details>
+        ${this.kind==='project'?html`<details><summary>${this.w('Odvodit osnovu ze sylabu','Build an outline from a syllabus')}</summary>
+          ${local?html`<p>${this.w('Cloudová analýza sylabu je v této ukázce vypnutá. Osnovu projektu můžete upravit v editoru.','Cloud syllabus analysis is off in this preview. You can edit the project plan manually.')}</p>`:
+            html`<label>${this.w('Sylabus ve formátu PDF','Syllabus PDF')}<input type="file" accept="application/pdf" @change=${this._handleFileUpload} ?disabled=${this.busy||this._isUploading||this._isAnalyzing}></label>
+            <button type="button" @click=${this._generateMap} ?disabled=${!this._knowledgeBaseId||this._isAnalyzing||this._isUploading}>${this.w('Analyzovat sylabus','Analyse syllabus')}</button>
+            ${this._graphData?html`<div id="competency-map-wizard" style="height:16rem"></div>`:nothing}`}</details>`:nothing}
+        ${this.problem?html`<p role="alert">${this.problem}</p>`:nothing}
+        <button class="author-action" type="submit" ?disabled=${this.busy||!title||this._isUploading||this._isAnalyzing}>${this.busy?this.w('Ukládání…','Saving…'):this.w('Otevřít editor','Open editor')}</button>
+      </form><aside aria-label=${this.w('Modelová ukázka výsledku','Worked example')}>
+        <div class="author-example-type">${label(activityKinds[this.kind],locale)}</div>
+        <h2>${this.en?sample[2]:sample[0]}</h2><p>${this.en?sample[3]:sample[1]}</p>
+        ${title?html`<section aria-label=${this.w('Náhled z vaší práce','Your current draft')}><span>${this.w('Vaše příprava','Your activity')}</span><h3>${title}</h3>${this.topic&&!nativeRoute[this.kind]?html`<p>${this.topic}</p>`:nothing}</section>`:nothing}
+      </aside></div>
+      <style>
+        .ante-author-studio{padding:clamp(1.2rem,4vw,4rem);width:100%;margin:0 auto;color:var(--studio-ink,#282628)}
+        .ante-author-studio h1{font-size:clamp(2rem,4vw,3.8rem);line-height:1.04;letter-spacing:-.055em;font-weight:650;margin:0 0 2rem}
+        .author-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.8fr);gap:clamp(2rem,6vw,6rem);align-items:start}
+        .author-layout form{display:grid;gap:1.15rem;min-width:0}.author-layout label{display:grid;gap:.45rem;font-weight:600}
+        .author-layout input,.author-layout textarea,.author-layout select{width:100%;border:1px solid #bfb6b5;border-radius:4px;padding:.7rem .8rem;font:inherit;background:var(--studio-paper,#fffdf9);color:inherit}
+        .author-layout textarea{min-height:8rem;resize:vertical}.author-layout summary{cursor:pointer;font-weight:600}.author-layout details[open]>*:not(summary){margin-top:.7rem}
+        .author-layout aside{border-top:4px solid #7b354a;background:#ece5df;color:#2c2527;padding:clamp(1.25rem,3vw,2.4rem)}
+        .author-layout aside h2,.author-layout aside h3{letter-spacing:-.035em;line-height:1.12;font-weight:650;margin:.5rem 0 .85rem}
+        .author-layout aside h2{font-size:clamp(1.6rem,2.8vw,2.7rem)}.author-layout aside h3{font-size:1.35rem}
+        .author-layout aside section{margin-top:1.8rem;padding-top:1rem;border-top:1px solid #c9b9b9}
+        .author-layout aside span,.author-example-type{font-size:.875rem;font-weight:650;color:#742d43}
+        .author-layout .author-action{border:0;border-radius:4px;justify-self:start;min-height:48px;color:white;background:#7c334c;padding:.65rem 1.4rem;font-weight:600}
+        .author-layout .author-action:disabled{opacity:.55}.author-file{display:flex;align-items:center;gap:1rem;overflow-wrap:anywhere}
+        .author-file .quiet{text-decoration:underline}.author-layout :focus-visible{outline:3px solid #ac586e;outline-offset:3px}
+        [data-theme=dark] .ante-author-studio{color:#f5ece9}[data-theme=dark] .author-layout input,[data-theme=dark] .author-layout select,[data-theme=dark] .author-layout textarea{background:#272526;border-color:#63575a}
+        [data-theme=dark] .author-layout aside{background:#362c30;color:#f5edef}[data-theme=dark] .author-layout aside span,[data-theme=dark] .author-example-type{color:#f3b2c7}
+        @media(max-width:760px){.author-layout{grid-template-columns:1fr;gap:1.4rem}.ante-author-studio{padding:1.25rem .9rem}.ante-author-studio h1{margin-bottom:1.4rem}}
+      </style></section>`;
+  }
 }
-customElements.define('creation-wizard', CreationWizard);
+customElements.define('creation-wizard',CreationWizard);

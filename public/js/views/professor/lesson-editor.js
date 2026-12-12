@@ -1,3 +1,7 @@
+import {writeLessonFields,readAssessmentKey} from '../../services/lesson-assessment-keys.js';
+import {restoreAssessment} from '../../shared/assessment-document.mjs';
+import '../../components/teaching-composition.js';
+import {designFor, publicBlocks, takeAuthoringIntent} from '../../shared/teaching-composition.mjs';
 import '../../components/module-guide.js';
 import {lessonEditorGuide, materialAction, materialTypes, hasMaterial} from '../../shared/journeys/lessons.mjs';
 import { html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
@@ -148,6 +152,8 @@ export class LessonEditor extends BaseView {
           pending: {}, writing: {}, timer: null, task: null, creating: null
       };
       this._editSession.editor = this;
+      this._editSession.keys ||= {};
+      this._editSession.expected ||= Object.fromEntries(['quiz','test'].map(kind=>[kind,this.lesson[kind+'KeyRevision']||null]));
       this.isSaving = !!this._editSession.task;
       if (id && !this.isSaving && Object.keys(this._editSession.pending).length) {
           this._saveFailed = true;
@@ -193,6 +199,8 @@ export class LessonEditor extends BaseView {
 
             if (!isSameLesson) {
                 this._wizardMode = false;
+                const intent=takeAuthoringIntent(auth.currentUser?.uid,'lesson-editor/'+newLesson.id);
+                if(intent?.kind==='test')this._openTool('test');
             }
         } else {
             const isForceReset = newLesson && newLesson._forceReset;
@@ -318,15 +326,16 @@ export class LessonEditor extends BaseView {
               session.writing = session.pending;
               session.pending = {};
               try {
-                  await updateDoc(doc(db, 'lessons', session.id), {
-                      ...session.writing, updatedAt: new Date().toISOString()
-                  });
+                  const privateKeys=await writeLessonFields(doc(db,'lessons',session.id),{
+                      ...session.writing,updatedAt:new Date().toISOString()
+                  },session.uid,{expected:session.expected});
+                  this._rememberAssessmentKeys(session,privateKeys);
               } catch (error) {
                   if (auth.currentUser?.uid === session.uid) {
                       session.pending = { ...session.writing, ...session.pending };
                       if (session.editor?._isActive(session)) {
                           session.editor._saveFailed = true;
-                          showToast(translationService.t('common.error'), true);
+                          showToast(error?.message||translationService.t('common.error'), true);
                       }
                   }
                   throw error;
@@ -459,7 +468,8 @@ export class LessonEditor extends BaseView {
       this.isSaving = true;
       session.creating = (async () => {
           try {
-              await setDoc(newRef, data);
+              const privateKeys=await writeLessonFields(newRef,data,session.uid,{create:true});
+              this._rememberAssessmentKeys(session,privateKeys);
               const active = this._isActive(session);
               session.id = newRef.id;
               session.key = JSON.stringify([session.uid, session.id]);
@@ -484,6 +494,42 @@ export class LessonEditor extends BaseView {
           }
       })();
       return session.creating;
+  }
+
+  _rememberAssessmentKeys(session,keys) {
+      const revisions={};
+      for(const [kind,key] of Object.entries(keys)){
+          session.keys[kind]=key;
+          session.expected[kind]=key.revision;
+          revisions[kind+'KeyRevision']=key.revision;
+      }
+      if(Object.keys(revisions).length && this._isActive(session)){
+          this.lesson={...this.lesson,...revisions};
+          if(session.id)this._notifyParent({id:session.id,...revisions});
+      }
+  }
+
+  async _openTool(kind) {
+      if(!['quiz','test'].includes(kind)) {this._activeTool=kind;return;}
+      const session=this._sessionForLesson();
+      if(!session)return;
+      const revision=this.lesson[kind+'KeyRevision']||session.expected[kind];
+      if(revision){
+          try{
+              const cached=session.keys[kind];
+              const key=cached?.revision===revision?cached:await readAssessmentKey(session.id,kind);
+              if(!this._isActive(session))return;
+              const latest=this.lesson[kind+'KeyRevision']||session.expected[kind];
+              if(latest!==revision || key?.revision!==revision)throw Error();
+              const raw=this.lesson[kind]??this.lesson[kind+'Data'];
+              this.lesson={...this.lesson,[kind]:restoreAssessment(raw,key,revision)};
+              this._rememberAssessmentKeys(session,{[kind]:key});
+          }catch{
+              if(this._isActive(session))showToast('Soukromý klíč se nepodařilo načíst. Otevřete aktuální verzi otázek.',true);
+              return;
+          }
+      }
+      this._activeTool=kind;
   }
 
   _handleBackToHub() {
@@ -1172,13 +1218,26 @@ export class LessonEditor extends BaseView {
       }
       return html`
       <div class="h-full flex flex-col bg-slate-50/50 relative" data-tour="editor-layout">
+        <style>
+          .ante-lesson-guidance summary{cursor:pointer;font-weight:600;color:inherit;padding:.45rem 0}.ante-lesson-guidance[open] summary{margin-bottom:.55rem}
+          .ante-material-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));border-top:1px solid var(--studio-line,#c9bfbe)}
+          .ante-material-tools button{border:0;border-bottom:1px solid var(--studio-line,#c9bfbe);display:flex;align-items:start;gap:.45rem;justify-content:space-between;text-align:left;background:transparent;color:inherit;padding:.65rem .65rem .65rem 0;min-height:44px;font-size:.94rem}
+          .ante-material-tools button span{font-size:.77rem;line-height:1.6;color:var(--studio-muted,#655b5d)}.ante-material-tools button:focus-visible{outline:2px solid #883751;outline-offset:2px}
+          [data-theme=dark] .ante-material-tools button span{color:#cdbdc2}
+        </style>
         ${this._renderHeader()}
 
         <div class="flex-1 overflow-hidden relative">
           <div class="absolute inset-0 overflow-y-auto custom-scrollbar">
             <div class="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+              <teaching-composer .design=${designFor(this.lesson)} .scope=${this.lesson.id} .lesson=${this.lesson}
+                .locale=${translationService.currentLanguage} @design-change=${e=>{
+                   const design=e.detail.design;
+                   this._applyPatch({learningDesign:design,...(design.subject!==undefined?{subject:design.subject}:{})});
+                }}></teaching-composer>
+              <details class="ante-lesson-guidance"><summary>${translationService.currentLanguage==='en'?'Teaching steps':'Postup přípravy a zveřejnění'}</summary>
               <ante-module-guide .guide=${lessonEditorGuide(this.lesson, this._availableClasses)}
-                  .step=${this._editorStep()} audience="teacher"></ante-module-guide>
+                  .step=${this._editorStep()} audience="teacher"></ante-module-guide></details>
 
               <section class="rounded-xl border border-slate-200 bg-white p-5 flex flex-wrap items-center justify-between gap-4">
                 <div><h3 class="text-xl font-bold text-slate-800">${methodText('title')}</h3><p class="mt-1 text-slate-600">${methodText('intro')}</p></div>
@@ -1193,11 +1252,11 @@ export class LessonEditor extends BaseView {
               <div class="space-y-4">
                   <div class="flex items-center justify-between">
                      <h3 class="font-bold text-slate-800 text-xl flex items-center gap-2">
-                        ✨ ${translationService.t('professor.editor.lesson_content')}
+                        ${translationService.currentLanguage==='en'?'Teaching materials':'Výukové materiály'}
                      </h3>
                   </div>
 
-                  <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                  <div class="ante-material-tools">
                       ${this._renderContentCard('text', translationService.t('content_types.text'), this._hasMeaningfulContent('text'))}
                       ${this._renderContentCard('presentation', translationService.t('content_types.presentation'), this._hasMeaningfulContent('presentation'))}
                       ${this._renderContentCard('quiz', translationService.t('content_types.quiz'), this._hasMeaningfulContent('quiz'))}
@@ -1222,23 +1281,16 @@ export class LessonEditor extends BaseView {
 
   _editorStep() {
       if (this.lesson.isPublished && this._selectedClassIds?.length) return 'publish';
-      if (!materialTypes.some(type => this._hasMeaningfulContent(type)) && !this.lesson.methodScenario) return 'content';
+      if (!publicBlocks(this.lesson.learningDesign).length && !materialTypes.some(type => this._hasMeaningfulContent(type)) && !this.lesson.methodScenario) return 'content';
       if (!this._selectedClassIds?.length) return 'assign';
       return 'publish';
   }
 
   _renderContentCard(type, label, hasContent) {
       return html`
-          <button type="button" @click=${() => { this._activeTool = type; }}
-              class="group w-full rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-indigo-500 focus-visible:outline-indigo-600">
-              <span class="flex items-start justify-between gap-2">
-                  <strong class="text-base text-slate-900">${label}</strong>
-                  <span aria-hidden="true" class="text-indigo-700">↗</span>
-              </span>
-              <span class="mt-2 block text-sm leading-relaxed text-slate-600">${materialAction(type)}</span>
-              <span class="mt-4 block text-xs font-semibold text-indigo-700">
-                  ${type === 'whiteboard' ? 'Otevřít tabuli' : hasContent ? 'Upravit obsah' : 'Vytvořit obsah'}
-              </span>
+          <button type="button" @click=${() => this._openTool(type)} title=${materialAction(type)}>
+              <strong>${label}</strong>
+              <span>${type === 'whiteboard' ? 'Otevřít tabuli' : hasContent ? 'Upravit obsah' : 'Vytvořit obsah'}</span>
           </button>`;
   }
 

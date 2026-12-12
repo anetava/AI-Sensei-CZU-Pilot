@@ -20,10 +20,34 @@ import '../components/module-guide.js';
 import { photoJourney, photoPhase } from '../shared/journeys/practice.mjs';
 import { preparePhoto, saveReflection, saveResponse } from './store.js';
 
-const input = 'block w-full rounded-xl border border-slate-300 p-3 text-slate-900 bg-white';
-const button = 'rounded-xl border border-indigo-300 px-4 py-2 font-semibold text-indigo-800 bg-white';
-const primary = 'rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white';
-const card = 'space-y-4 rounded-2xl bg-white border border-slate-200 p-5';
+const input = 'workshop-input block w-full';
+const button = 'workshop-button';
+const primary = 'workshop-button workshop-primary';
+const card = 'workshop-table space-y-4';
+const workshopStyle=html`<style>
+  .workshop-table{padding-block:1rem;color:var(--studio-ink,inherit)}
+  .workshop-table label,.workshop-table legend{font-weight:650}
+  .workshop-input{border:1px solid var(--gr-field,var(--studio-rule,#aaa));border-radius:.3rem;
+    background:var(--gr-paper,var(--studio-panel,Canvas));color:inherit;font:inherit;font-weight:400;padding:.7rem;max-width:100%}
+  textarea.workshop-input{min-height:11rem;resize:vertical;font-size:1rem;line-height:1.55}
+  @media(max-width:600px){textarea.workshop-input{min-height:10rem}}
+  .workshop-button{min-height:2.75rem;background:var(--gr-paper,Canvas);color:var(--gr-accent,var(--studio-purple,#88374b));
+    padding:.55rem .95rem;font-weight:650;border:1px solid var(--studio-rule,#aaa);border-radius:.3rem}
+  .workshop-primary{background:var(--academy-action,var(--gr-primary,#85364c));color:var(--gr-on-primary,white);border-color:transparent}
+  .workshop-button:disabled{opacity:.55}
+  .workshop-capture{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}
+  .workshop-proof{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));align-items:start;gap:1.3rem}
+  .workshop-proof img{width:100%;max-height:30rem;object-fit:contain;background:var(--studio-paper,Canvas)}
+  .workshop-proof h3{margin:.5rem 0;font:500 clamp(1.7rem,3vw,2.4rem)/1.1 Georgia,serif}
+  .workshop-proof p{white-space:pre-wrap;overflow-wrap:anywhere}
+  photo-exercise form.workshop-markup{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start;gap:1.25rem}
+  .workshop-markup>div{min-width:0;display:grid;gap:.75rem}
+  form.workshop-review{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:.5rem}
+  .workshop-review label{grid-column:1/-1}
+  textarea.workshop-input:focus,photo-exercise button:focus-visible,.workshop-table :is(input,textarea,button,select):focus-visible{outline:3px solid var(--gr-ring,var(--studio-purple,#88374b));outline-offset:2px}
+  @media(max-width:750px){photo-exercise form.workshop-markup{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:440px){form.workshop-review{grid-template-columns:1fr}}
+</style>`;
 class PhotoPanel extends Localized(LitElement) {
     createRenderRoot() {
         return this;
@@ -35,6 +59,47 @@ class PhotoPanel extends Localized(LitElement) {
         const audience = this.teacher ? 'teacher' : 'student';
         const { guide, step } = photoJourney(audience, phase, Boolean(this.task?.preparationQuestion), response);
         return html`<ante-module-guide .guide=${guide} .step=${step} audience=${audience}></ante-module-guide>`;
+    }
+    picture(zone, editable, alt = this.task?.alt) {
+        const l = this.l;
+        return html`<div style="position:relative;width:fit-content;max-width:100%;margin:auto">
+                <img
+                    src=${'data:image/jpeg;base64,' + this.jpeg}
+                    alt=${alt}
+                    style="display:block;width:auto;max-width:100%;max-height:30rem"
+                />
+                <div
+                    role="group"
+                    aria-label=${l.pick}
+                    style="position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr)"
+                >
+                    ${l.zones.map((name, i) =>
+                        editable
+                            ? html`<button
+                                  type="button"
+                                  aria-label=${name}
+                                  aria-pressed=${zone === i}
+                                  style="border:1px solid rgba(255,255,255,.55);background:transparent"
+                                  @click=${() => {
+                                      this.zone = i;
+                                  }}
+                              >
+                                  ${zone === i ? this.marker() : nothing}
+                              </button>`
+                            : html`<span aria-hidden="true" style="display:grid;place-items:center"
+                                  >${zone === i ? this.marker() : nothing}</span
+                              >`,
+                    )}
+                </div>
+            </div>
+            <p>${editable ? l.pick : ''} ${zone >= 0 ? l.zones[zone] : ''}</p>`;
+    }
+    marker() {
+        return html`<span
+            aria-hidden="true"
+            style="display:inline-grid;place-items:center;border:3px solid white;background:var(--studio-purple,#87394d);color:white;border-radius:50%;width:2rem;height:2rem"
+            >●</span
+        >`;
     }
     errorMessage(e) {
         if (e.message === 'readiness') return this.l.needReadiness;
@@ -55,6 +120,7 @@ class PhotoWorkshop extends PhotoPanel {
         busy: { state: true },
         message: { state: true },
         failed: { state: true },
+        intent: {attribute:false}, previewDraft:{state:true}, zone:{state:true}, trialAnswer:{state:true},
     };
     get tasksRef() {
         return collection(db, 'groups', this.groupId, 'workshopHosts', this.host, 'photos');
@@ -67,6 +133,7 @@ class PhotoWorkshop extends PhotoPanel {
         this.tasks = null;
         this.selected = '';
         this.creating = false;
+        this.initialTitle='';this.sourceName='';this.previewDraft=null;this.trialAnswer=null;this.zone=-1;
         this.preparationEnabled = false;
         this.jpeg = '';
         this.busy = false;
@@ -88,6 +155,14 @@ class PhotoWorkshop extends PhotoPanel {
                 }
             },
         );
+    }
+    updated(){
+        if(this.intent && this.teacher && this.groupId && auth.currentUser?.uid===this.intent.uid){
+            this.initialTitle=String(this.intent.topic||'').trim().slice(0,140);
+            this.sourceName=this.intent.source?.fileName||this.intent.file?.name||'';
+            this.creating=true;
+            this.dispatchEvent(new CustomEvent('practice-intent-used',{bubbles:true,composed:true}));
+        }
     }
     disconnectedCallback() {
         this.stop?.();
@@ -111,7 +186,7 @@ class PhotoWorkshop extends PhotoPanel {
             const jpeg = await preparePhoto(file);
             if (this.scope !== scope || this.imageRequest !== token) return;
             if (sample) {
-                form.elements.title.value = this.l.sampleTitle;
+                if(!this.initialTitle)form.elements.title.value = this.l.sampleTitle;
                 form.elements.prompt.value = this.l.samplePrompt;
                 form.elements.alt.value = this.l.sampleAlt;
                 if (!form.elements.preparationText.value) form.elements.preparationText.value = this.l.samplePreparation;
@@ -154,6 +229,7 @@ class PhotoWorkshop extends PhotoPanel {
             if (this.scope === scope) {
                 this.selected = ref.id;
                 this.creating = false;
+                this.previewDraft=null;this.initialTitle='';this.sourceName='';
                 this.jpeg = '';
                 this.message = '';
                 form.reset();
@@ -166,7 +242,10 @@ class PhotoWorkshop extends PhotoPanel {
     }
     newTask() {
         const l = this.l;
+        const proof=this.previewDraft;
         return html`<form class="space-y-3" @submit=${this.publish}>
+          <div class="space-y-3" ?hidden=${!!proof}>
+            ${this.sourceName?html`<p><strong>${l.reference}</strong> · ${this.sourceName}</p>`:nothing}
             <label
                 >${l.ownPhoto}<input
                     class=${input}
@@ -174,14 +253,15 @@ class PhotoWorkshop extends PhotoPanel {
                     accept="image/jpeg,image/png,image/webp"
                     @change=${(e) => this.choosePhoto(e)}
             /></label>
-            <button
+            <div class="workshop-capture"><label class=${button}>${l.camera}<input type="file" class="sr-only" accept="image/*" capture="environment"
+              @change=${e=>this.choosePhoto(e)}></label><button
                 type="button"
                 class=${button}
                 ?disabled=${this.busy}
                 @click=${(e) => this.choosePhoto(e, true)}
             >
                 ${l.sample}
-            </button>
+            </button></div>
             ${this.jpeg
                 ? html`<img
                       alt=""
@@ -189,7 +269,7 @@ class PhotoWorkshop extends PhotoPanel {
                       src=${'data:image/jpeg;base64,' + this.jpeg}
                   />`
                 : nothing}
-            <label class="block">${l.title}<input class=${input} name="title" required maxlength="140" /></label>
+            <label class="block">${l.title}<input class=${input} name="title" .value=${this.initialTitle||''} required maxlength="140" /></label>
             <label class="block">${l.alt}<textarea class=${input} name="alt" required maxlength="400"></textarea></label>
             <label class="block"
                 >${l.prompt}<textarea class=${input} name="prompt" required maxlength="1600"></textarea>
@@ -197,15 +277,38 @@ class PhotoWorkshop extends PhotoPanel {
             <label class="block"><input type="checkbox" .checked=${this.preparationEnabled}
                 @change=${e => { this.preparationEnabled = e.target.checked; }} /> ${l.includePreparation}</label>
             <fieldset ?disabled=${!this.preparationEnabled} ?hidden=${!this.preparationEnabled} class="space-y-3">
-                <legend class="font-semibold">${l.preparation}</legend>
+                <legend class="font-semibold">${l.safety}</legend><p>${l.safetyHint}</p>
                 <label class="block">${l.preparationText}<textarea class=${input} name="preparationText" rows="3" maxlength="1600" required></textarea></label>
                 <label class="block">${l.preparationQuestion}<textarea class=${input} name="preparationQuestion" rows="2" maxlength="400" required></textarea></label>
             </fieldset>
+            <button type="button" class=${button} ?disabled=${!this.jpeg} @click=${e=>{
+                const form=e.currentTarget.form;
+                if(!form.reportValidity())return;
+                this.zone=-1;this.trialAnswer=null;this.previewDraft=Object.fromEntries(new FormData(form));
+            }}>${l.proof}</button></div>
+            ${proof?html`<section class="workshop-proof" aria-label=${l.proof}>
+              <figure>${this.picture(this.zone,!this.trialAnswer,proof.alt)}</figure>
+              <div><p>${l.proof}</p><h3>${proof.title}</h3><p>${proof.prompt}</p>
+                ${this.preparationEnabled?html`<h4>${l.safety}</h4><p>${proof.preparationText}</p><p><strong>${proof.preparationQuestion}</strong></p>`:nothing}
+                ${this.trialAnswer?html`<section class="space-y-2"><h4>${l.tryResult}</h4>
+                   <p><strong>${l.observation}</strong><br>${this.trialAnswer.observation}</p>
+                   <p><strong>${l.action}</strong><br>${this.trialAnswer.action}</p></section>`:
+                  html`<label class="block">${l.observation}<textarea class=${input} name="trialObservation"></textarea></label>
+                    <label class="block">${l.action}<textarea class=${input} name="trialAction"></textarea></label>
+                    <button type="button" class=${button} @click=${e=>{
+                      const fields=new FormData(e.currentTarget.form);
+                      const observation=fields.get('trialObservation').trim(),action=fields.get('trialAction').trim();
+                      if(this.zone<0 || !observation || !action){this.message=l.required;return;}
+                      this.message='';this.trialAnswer={observation,action};
+                    }}>${l.trySubmit}</button>`}
+                <button type="button" class=${button} @click=${()=>{this.previewDraft=null;this.message='';}}>${l.edit}</button>
+              </div></section>`:nothing}
             <div class="flex flex-wrap gap-3">
                 <button class=${primary} ?disabled=${this.busy || !this.jpeg}>${l.publish}</button>
                 <button type="button" class=${button} ?disabled=${this.busy} @click=${() => {
                     this.imageRequest++;
                     this.creating = false;
+                    this.previewDraft=null;this.initialTitle='';this.sourceName='';
                     this.jpeg = '';
                     this.message = '';
                 }}>${this.t('common.cancel')}</button>
@@ -216,7 +319,7 @@ class PhotoWorkshop extends PhotoPanel {
         const l = this.l,
             task = this.tasks?.find((t) => t.id === this.selected);
         if (!this.groupId || !this.host) return nothing;
-        return html`<section class=${card}>
+        return html`${workshopStyle}<section class=${card}>
             <h2 class="text-xl font-bold">${l.heading}</h2>
             ${this.tasks !== null && !this.failed && (this.creating || !task)
                 ? this.renderJourney(this.creating ? this.jpeg ? 'ready' : 'compose' : 'empty') : nothing}
@@ -243,6 +346,7 @@ class PhotoWorkshop extends PhotoPanel {
                                       .value=${this.creating ? '' : this.selected}
                                       @change=${(e) => {
                                           this.selected = e.target.value;
+                                          this.initialTitle='';this.sourceName='';this.previewDraft=null;
                                           this.imageRequest++;
                                           this.busy = false;
                                           this.creating = false;
@@ -522,47 +626,6 @@ class PhotoExercise extends PhotoPanel {
             }),
         );
     }
-    picture(zone, editable) {
-        const l = this.l;
-        return html`<div style="position:relative;width:fit-content;max-width:100%;margin:auto">
-                <img
-                    src=${'data:image/jpeg;base64,' + this.jpeg}
-                    alt=${this.task.alt}
-                    style="display:block;width:auto;max-width:100%;max-height:30rem"
-                />
-                <div
-                    role="group"
-                    aria-label=${l.pick}
-                    style="position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr)"
-                >
-                    ${l.zones.map((name, i) =>
-                        editable
-                            ? html`<button
-                                  type="button"
-                                  aria-label=${name}
-                                  aria-pressed=${zone === i}
-                                  style="border:1px solid rgba(255,255,255,.55);background:transparent"
-                                  @click=${() => {
-                                      this.zone = i;
-                                  }}
-                              >
-                                  ${zone === i ? this.marker() : nothing}
-                              </button>`
-                            : html`<span aria-hidden="true" style="display:grid;place-items:center"
-                                  >${zone === i ? this.marker() : nothing}</span
-                              >`,
-                    )}
-                </div>
-            </div>
-            <p>${editable ? l.pick : ''} ${zone >= 0 ? l.zones[zone] : ''}</p>`;
-    }
-    marker() {
-        return html`<span
-            aria-hidden="true"
-            style="display:inline-grid;place-items:center;border:3px solid white;background:#4338ca;color:white;border-radius:50%;width:2rem;height:2rem"
-            >●</span
-        >`;
-    }
     record(row, summarized = false) {
         const l = this.l;
         return html`<h4 class="font-bold">${l.attempt} ${row.attempt} · ${l[row.state]}</h4>
@@ -587,7 +650,7 @@ class PhotoExercise extends PhotoPanel {
         const submitted = row && (this.teacher || row.id === auth.currentUser?.uid) ? row : null;
         const guide = this.renderJourney(photoPhase(this.task, submitted), submitted);
         const showResultPhoto = submitted && !editable;
-        return html`<article class="space-y-4" style="scroll-margin-top:1rem">
+        return html`${workshopStyle}<article class="space-y-4" style="scroll-margin-top:1rem">
             <h3 class="text-2xl font-bold">${this.task.title}</h3>
             ${showResultPhoto ? html`<section data-workshop-result style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:1rem;align-items:start">
                 <figure class="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-3">
@@ -633,11 +696,11 @@ class PhotoExercise extends PhotoPanel {
                   </details>`
                 : nothing}
             ${editable
-                ? html`<form class="space-y-3" @submit=${(e) => this.save(e, true)}>
+                ? html`<form class="workshop-markup" @submit=${(e) => this.save(e, true)}>
+                      <div>${this.picture(this.zone, true)}</div><div>
                       ${this.task.preparationQuestion ? html`<label class="block">${l.readiness}
                           <textarea class=${input} name="readiness" required maxlength="1600" rows="3"
                               .value=${this.draft.readiness || ''}></textarea></label>` : nothing}
-                      ${this.picture(this.zone, true)}
                       <label class="block"
                           >${l.observation}<textarea
                               class=${input}
@@ -665,6 +728,7 @@ class PhotoExercise extends PhotoPanel {
                           ${l.save}
                       </button>
                       <button class=${primary} ?disabled=${this.busy}>${l.send}</button>
+                      </div>
                   </form>`
                 : nothing}
             ${!this.teacher && row?.feedback && ['revise', 'accepted'].includes(row.state) ? this.reflectionForm(row) : nothing}
@@ -673,7 +737,7 @@ class PhotoExercise extends PhotoPanel {
                       [row],
                       (r) => r.id + ':' + r.attempt,
                       (r) =>
-                          html`<form @submit=${(e) => this.review(e, r)} class="space-y-3">
+                          html`<form @submit=${(e) => this.review(e, r)} class="workshop-review">
                               <label class="block"
                                   >${l.feedback}<textarea
                                       class=${input}

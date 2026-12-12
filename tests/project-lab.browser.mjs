@@ -36,6 +36,7 @@ test(
         await teacher.getByRole('button', { name: /Zakázka v dílně/ }).click();
         const title = 'Zakázka & dílna – společná obhajoba';
         await teacher.getByLabel('Název projektu').fill(title);
+        await teacher.getByRole('button',{name:'Zveřejnit',exact:true}).click();
         await teacher.getByLabel('Třída', { exact: true }).selectOption('ukazkova-trida');
         await teacher.getByRole('button', { name: 'Schválit a zveřejnit ve třídě' }).click();
         await expect(teacher.getByText('Třída již má k projektu přístup.')).toBeVisible();
@@ -58,6 +59,7 @@ test(
         await expect(defence.getByText('Rozpracovaná obhajoba byla uložena.')).toBeVisible();
         await defence.getByRole('button', { name: 'Odevzdat obhajobu učiteli' }).click();
         await expect(defence.getByText('Čeká na posouzení')).toBeVisible();
+        await teacher.getByRole('button',{name:'Hodnocení a reflexe',exact:true}).click();
         const assessment = teacher.locator('project-evidence');
         await assessment.locator('summary').click();
         for (const key of ['evidence', 'decision', 'defence'])

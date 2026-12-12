@@ -61,12 +61,13 @@ test('guidance follows actual classroom work, including a hand-written project w
     await editor.getByRole('button',{name:'Sestavit vlastní projekt bez AI'}).click();
     await editor.getByLabel('Název projektu').fill('Plán místního šetření');
     await expect(step(editor)).toHaveText('Připravit práci');
-    await editor.getByRole('button',{name:'Náhled a zveřejnění'}).click();
+    await editor.getByRole('button',{name:'Pohled studenta'}).click();
     await expect(step(editor)).toHaveText('Zveřejnit ve třídě');
     const preview=editor.getByRole('article',{name:'Náhled zadání pro studenta'});
     await preview.getByRole('combobox').selectOption({label:'Oponent'});
     await expect(preview).toContainText('Pojmenujte údaj, který je třeba ověřit.');
     await expect(sample(editor)).toContainText('Oponent');
+    await editor.getByRole('button',{name:'Zveřejnit',exact:true}).click();
     await editor.getByLabel('Třída',{exact:true}).selectOption('ukazkova-trida');
     await editor.getByRole('button',{name:'Schválit a zveřejnit ve třídě'}).click();
     await expect(editor).toContainText('Třída již má k projektu přístup.');
@@ -87,6 +88,7 @@ test('guidance follows actual classroom work, including a hand-written project w
     await expect(teacher).toHaveURL(/#project-editor\/.+/);
     await teacher.reload();
     await expect(editor.getByLabel('Název projektu')).toHaveValue('Rozpracovaná obhajoba');
+    await editor.getByRole('button',{name:'Zveřejnit',exact:true}).click();
     await editor.getByLabel('Třída',{exact:true}).selectOption('ukazkova-trida');
     await editor.getByRole('button',{name:'Schválit a zveřejnit ve třídě'}).click();
     await expect(editor.getByRole('alert')).toContainText('Doplňte zadání');
@@ -98,6 +100,7 @@ test('guidance follows actual classroom work, including a hand-written project w
     await teacher.goto(origin+'/#project-editor');
     await editor.getByRole('button',{name:/Zakázka v dílně/}).click();
     await editor.getByLabel('Název projektu').fill('Schválená dodávka');
+    await editor.getByRole('button',{name:'Zveřejnit',exact:true}).click();
     await editor.getByLabel('Třída',{exact:true}).selectOption('ukazkova-trida');
     await editor.getByRole('button',{name:'Schválit a zveřejnit ve třídě'}).click();
     await expect(step(editor)).toHaveText('Posoudit obhajoby');

@@ -86,7 +86,12 @@ test('the card author edits in Czech, explicitly publishes, isolates teacher gui
   await expect(page.getByText('NÁVRH POUZE PRO HODNOTITELE',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Náhled pro žáka'}).click();
   await expect(page.getByText('NÁVRH POUZE PRO HODNOTITELE',{exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'Editor',exact:true}).click();
+  await page.getByRole('button',{name:'Projít kartu jako student'}).click();
+  const trial=page.getByRole('region',{name:'Průchod kartou před zveřejněním'});
+  await trial.getByLabel('Můj prvotní návrh').fill('Nejprve porovnám původní jednotky.');
+  await expect(trial).not.toContainText('NÁVRH POUZE');
+  await trial.getByRole('button',{name:'Zpět na zadání'}).click();
+  await page.getByRole('button',{name:'Pohled učitele · Editor',exact:true}).click();
   await page.getByText('Podklady a návrh varianty',{exact:true}).click();
   await page.getByLabel('Název a původ podkladu').fill('Výukový protokol');
   await page.getByLabel('Vybraný úryvek odborného podkladu').fill('Specifický školou schválený modelový protokol.');

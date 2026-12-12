@@ -6,7 +6,7 @@ export function validAttemptId(id: unknown): id is string {
 }
 
 // Interpret the same three published shapes the original editor and lesson viewer accept.
-export function scoreAssessment(lesson: Record<string, any>, kind: AssessmentKind, supplied: unknown) {
+export function scoreAssessment(lesson: Record<string, any>, kind: AssessmentKind, supplied: unknown, key?: {revision?:unknown,indices?:unknown}) {
     let content = lesson[kind] || lesson[kind + 'Data'];
     const invalid = () => new Error('Zadání nebo odpovědi se změnily. Znovu otevřete lekci.');
     if (typeof content === 'string') {
@@ -14,13 +14,17 @@ export function scoreAssessment(lesson: Record<string, any>, kind: AssessmentKin
     }
     const questions = Array.isArray(content) ? content : content?.questions;
     if (!Array.isArray(questions) || !questions.length || !Array.isArray(supplied) || questions.length !== supplied.length) throw invalid();
+    const revision=lesson[kind+'KeyRevision'];
+    const indices=key?.indices;
+    if(revision && (key?.revision!==revision || !Array.isArray(indices) || indices.length!==questions.length))throw invalid();
     let correct = 0;
     const answers: Answer[] = questions.map((item, index) => {
         const choice = supplied[index];
-        if (typeof item?.question_text !== 'string' || !Array.isArray(item.options) || !Number.isInteger(item.correct_option_index) ||
-            typeof item.options[item.correct_option_index] !== 'string' || choice?.question !== item.question_text ||
+        const answerIndex=revision && Array.isArray(indices)?indices[index]:item?.correct_option_index;
+        if (typeof item?.question_text !== 'string' || !Array.isArray(item.options) || !Number.isInteger(answerIndex) ||
+            typeof item.options[answerIndex] !== 'string' || choice?.question !== item.question_text ||
             typeof choice.answer !== 'string' || !item.options.includes(choice.answer)) throw invalid();
-        if (choice.answer === item.options[item.correct_option_index]) correct++;
+        if (choice.answer === item.options[answerIndex]) correct++;
         return {question:item.question_text, answer:choice.answer};
     });
     const title = typeof content.title === 'string' && content.title ? content.title : (kind === 'quiz' ? 'Kvíz' : 'Test');

@@ -1,11 +1,12 @@
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { auditStageOptions, auditPolicyOptions, needsInitial } from './audit-model.mjs';
+import { auditStageOptions, auditPolicyOptions, needsInitial, validateAuditDraft } from './audit-model.mjs';
 import { createCaseSet, alignTeacherKey, caseKinds, teacherFields, limits, resizeSet, reducesSet, caseVariant, publicationProblems, sourceURL, localPicture } from './author-model.mjs';
 import { downloadCaseSet } from './export.mjs';
 import { readCaseSource } from './source-reader.mjs';
 import { teacherCaseGuide } from '../shared/journeys/cases.mjs';
 import '../components/module-guide.js';
 import '../xr/workplace.js';
+import './audit-workspace.js';
 
 const safeLines = value => String(value ?? '').split(/\r?\n/);
 const joinLines = value => Array.isArray(value)?value.join('\n'):String(value ?? '');
@@ -35,23 +36,25 @@ const formFields=[
 export class CaseSetAuthor extends LitElement {
   static properties={
     set:{attribute:false},key:{attribute:false},recordId:{type:String},privateKeys:{type:Boolean},cloud:{type:Boolean},busy:{type:Boolean},
-    university:{type:Boolean},destination:{type:String},destinationPicker:{attribute:false},courseSettings:{attribute:false},
+    university:{type:Boolean},destination:{type:String},destinationPicker:{attribute:false},courseSettings:{attribute:false},sourceIntent:{attribute:false},
     _card:{state:true},_case:{state:true},_view:{state:true},_feedback:{state:true},_issues:{state:true},
     _reviewed:{state:true},_pendingSize:{state:true},_replacePrompt:{state:true},_exporting:{state:true},
     _sourceTitle:{state:true},_excerpt:{state:true},_consent:{state:true},_reading:{state:true},
+    _tryCard:{state:true},_trial:{state:true},_trialResult:{state:true},
   };
   constructor() {
     super();
     this.set=createCaseSet();this.key=null;this.privateKeys=false;this.cloud=false;this.busy=false;
     this._card=0;this._case=0;this._view='edit';this._feedback='';this._issues=[];this._reviewed=false;
     this._sourceTitle='';this._excerpt='';this._consent=false;this._scope=0;
+    this._resetTrial();
   }
   createRenderRoot(){return this;}
   willUpdate(changed) {
     if(!this.privateKeys && (changed.has('key')||changed.has('privateKeys'))){this.key=null;if(this._view==='teacher')this._view='edit';}
     if (changed.has('recordId') || (changed.has('set') && this.set!==this._lastSent && !this.recordId)) {
       this._scope++;this._sourceTitle='';this._excerpt='';this._consent=false;this._reading=false;
-      if (changed.has('recordId')) {this._card=0;this._case=0;this._view='edit';}
+      if (changed.has('recordId')) {this._card=0;this._case=0;this._view='edit';this._resetTrial();}
     }
     if(!this.set?.cards?.length)return;
     const ci=limitIndex(this._card,this.set.cards.length);
@@ -61,11 +64,18 @@ export class CaseSetAuthor extends LitElement {
   disconnectedCallback(){
     this._scope++;this._sourceTitle='';this._excerpt='';this._consent=false;this._reading=false;super.disconnectedCallback();
   }
+  updated(changed){
+    if(changed.has('sourceIntent')&&this.sourceIntent){
+      this._sourceTitle=this.sourceIntent.name||'';
+      if(this.sourceIntent.file)this._file(this.sourceIntent.file);
+    }
+  }
   _emit(name,set=this.set,key=this.key) {
     this.dispatchEvent(new CustomEvent(name,{detail:{set,key:this.privateKeys?key:null},bubbles:true,composed:true}));
   }
   _change(set,key=this.key) {
     if(this.busy)return;
+    this._resetTrial();
     this._lastSent=set;this.set=set;this.key=this.privateKeys?key:null;
     this._reviewed=false;this._feedback='';this._issues=[];this._pendingSize=null;this._replacePrompt=false;
     this._emit('case-author-change');
@@ -91,7 +101,34 @@ export class CaseSetAuthor extends LitElement {
     this._replaceCase({...this._row(),reviewed:false},key);
   }
   _select(card,index) {
+    this._resetTrial();
     this._card=card;this._case=index;this._replacePrompt=false;this._pendingSize=null;this._feedback='';this._issues=[];this._consent=false;
+  }
+  _resetTrial() {
+    this._tryCard=false;
+    this._trial={draft:{answers:{}},initial:{},models:{},xr:{}};
+    this._trialResult='';
+  }
+  _trialWork(card) {
+    const trial=this._trial;
+    const record=(name,key,value)=>{
+      this._trial={...this._trial,[name]:{...this._trial[name],[key]:value}};
+      this._trialResult='';
+    };
+    return html`<section class="case-trial" aria-label="Průchod kartou před zveřejněním">
+      <header><span>Pohled studenta</span><strong>${card.title}</strong>
+        <p>Odpovědi v tomto náhledu zůstávají u vás. Můžete vyzkoušet všechny dostupné etapy.</p></header>
+      <case-audit-workspace .configuration=${this.set} .cases=${card.cases} .draft=${trial.draft}
+        .activityKey=${'preview/'+this._card} .lockedInitial=${trial.initial} .frozenModels=${trial.models} .xrRecords=${trial.xr}
+        @case-draft-change=${e=>{this._trial={...this._trial,draft:e.detail};this._trialResult='';}}
+        @case-freeze=${e=>{const {kind,caseKey,value}=e.detail;record(kind==='initial'?'initial':'models',caseKey,value);}}
+        @case-xr-save=${e=>record('xr',e.detail.caseKey,{result:e.detail.result})}></case-audit-workspace>
+      <div class="growth-actions">${action('Vyzkoušet odevzdání',()=>{
+        const issues=validateAuditDraft(trial.draft,this.set,card.cases,{initial:trial.initial,models:trial.models,xr:trial.xr});
+        this._trialResult=issues.length?'Doplňte požadované části.':'Karta je připravená k odevzdání. Zkušební průchod je dokončen.';
+        if(issues.length)this.querySelector('case-audit-workspace')?.showCheck();
+      },true)}${action('Zpět na zadání',()=>{this._tryCard=false;})}</div>
+      ${this._trialResult?html`<p role="status">${this._trialResult}</p>`:nothing}</section>`;
   }
   _shape(form) {
     const sizes=['cards','cases','questions'].map(key=>Number(form.elements.namedItem(key).value));
@@ -211,7 +248,7 @@ export class CaseSetAuthor extends LitElement {
     this._replaceCase({...row,story,sources,reviewed:false,expertReviewed:false});
   }
   _sources(row) {
-    return html`<details class="growth-section"><summary>Podklady a návrh varianty</summary><div class="growth-form case-author-detail">
+    return html`<details class="growth-section" ?open=${Boolean(this.sourceIntent?.name)}><summary>Podklady a návrh varianty</summary><div class="growth-form case-author-detail">
       <label>Otevřít podklad pro žáky ze zařízení<input type="file" accept=".txt,.md,.pdf,.docx,.pptx" ?disabled=${this._reading} @change=${e=>{const input=e.target;this._file(input.files?.[0]);input.value='';}}></label>
       <p class="growth-meta">Můžete vybrat soubor do 8 MiB nebo vložit odbornou pasáž. Vkládejte pouze materiál, který smíte použít ve výuce.</p>
       ${single('Název a původ podkladu',this._sourceTitle,v=>{this._sourceTitle=v;this._consent=false;})}
@@ -277,11 +314,13 @@ export class CaseSetAuthor extends LitElement {
     </section>
     ${this._sources(row)}`;
   }
-  _preview(card,teacher) {
-    return html`<section class="growth-section growth-form" aria-label=${teacher?'Učitelský náhled':'Žákovský náhled'}>
-      <h3>${card.title}</h3>
+  _preview(card,teacher,selectedCase=false) {
+    const rows=selectedCase?[[this._case,card.cases[this._case]]]:card.cases.map((row,i)=>[i,row]);
+    return html`<section class="case-proof" aria-label=${teacher?'Učitelský náhled':'Žákovský náhled'}>
+      <header><p>${teacher?'Učitelský výtisk':'Zadání pro studenta'} · ${this.set.format==='oral'?'Ústní obhajoba':'Písemná práce'}</p><h3>${card.title || 'Nová karta'}</h3>
+        ${this.set.subject || this.set.duration?html`<p>${[this.set.subject,this.set.duration?this.set.duration+' min':''].filter(Boolean).join(' · ')}</p>`:nothing}</header>
       ${this.set.allowedSources?html`<p>${this.set.allowedSources}</p>`:nothing}
-      ${card.cases.map((row,i)=>html`<article class="growth-record"><h4>${i+1}. ${row.title || 'Nepojmenovaný případ'}</h4>
+      ${rows.map(([i,row])=>html`<article class="case-proof-story"><h4>${i+1}. ${row.title || 'Nepojmenovaný případ'}</h4>
         <p class="case-preserve">${row.story}</p>
         ${localPicture(row.media)?html`<figure><img src=${row.media} alt=${row.mediaAlt || ''}>
           ${row.mediaCaption?html`<figcaption>${row.mediaCaption}</figcaption>`:nothing}</figure>`:
@@ -301,7 +340,7 @@ export class CaseSetAuthor extends LitElement {
     if(!row)return html`<p role="alert">V této kartě chybí zadání.</p>`;
     const guide=teacherCaseGuide({university:this.university,page:'edit',set:this.set,card,item:row,destination:this.destination});
     return html`<style>
-      case-set-author{display:block;min-inline-size:0}case-set-author .growth-section{min-width:0}
+      case-set-author{display:block;min-inline-size:0;container:case-author / inline-size}case-set-author .growth-section{min-width:0}
       case-set-author .case-author-detail{padding-top:1rem}
       case-set-author .case-author-short textarea{min-block-size:5.5rem}
       case-set-author .case-author-long textarea{min-block-size:12rem}
@@ -313,6 +352,21 @@ export class CaseSetAuthor extends LitElement {
       case-set-author img{max-inline-size:min(100%,44rem);block-size:auto}
       case-set-author :is(dd,dt){margin:0}case-set-author dt{font-weight:700;margin-block-start:.75rem}
       case-set-author fieldset[disabled]{opacity:.85}
+      case-set-author .case-desk{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:clamp(1rem,2.4vw,2.4rem);align-items:start}
+      case-set-author .case-desk>div{display:grid;gap:1rem;min-width:0}
+      case-set-author .case-desk>aside{position:sticky;top:.8rem;min-width:0}
+      case-set-author .case-proof{border:1px solid var(--gr-line);border-block-start:5px solid var(--gr-accent);padding:clamp(1.05rem,3vw,2.3rem);background:var(--gr-paper);color:var(--gr-ink);overflow-wrap:anywhere}
+      case-set-author .case-proof header{border-bottom:1px solid var(--gr-line);padding-bottom:1rem}
+      case-set-author .case-proof header p,case-set-author .case-trial header span{font-size:.875rem;color:var(--gr-accent);font-weight:650}
+      case-set-author .case-proof header h3{margin:.5rem 0;font:500 clamp(1.7rem,3.3vw,3rem)/1.07 Georgia,serif;letter-spacing:-.025em}
+      case-set-author .case-proof-story{margin:1rem 0 .4rem;line-height:1.55}
+      case-set-author .case-proof-story h4{font-size:1.13rem;line-height:1.3}
+      case-set-author .case-proof-story + .case-proof-story{border-top:1px solid var(--gr-line);padding-top:1rem}
+      case-set-author .case-proof img{max-width:100%;max-height:23rem;object-fit:contain}
+      case-set-author .case-trial{display:grid;gap:1rem;min-width:0}
+      case-set-author .case-trial>header{display:grid;gap:.3rem}
+      case-set-author .case-trial>header strong{font:500 clamp(1.6rem,4vw,2.5rem)/1.1 Georgia,serif}
+      @container case-author (max-width:76rem){case-set-author .case-desk{grid-template-columns:minmax(0,1fr)}case-set-author .case-desk>aside{display:none}}
     </style>
     <div class="growth-workspace">
       <ante-module-guide .guide=${guide} .step=${this._view==='edit'&&!this._reviewed?'author':'release'} audience="teacher" compact></ante-module-guide>
@@ -323,9 +377,12 @@ export class CaseSetAuthor extends LitElement {
             ${choices('Karta',String(ci),this.set.cards.map((c,i)=>[String(i),(i+1)+' · '+(c.title || 'Bez názvu')]),id=>this._select(Number(id),0))}
             ${this._view==='edit'?choices('Případ na kartě',String(this._case),card.cases.map((r,i)=>[String(i),(i+1)+' · '+(r.title || 'Nový případ')]),id=>this._select(ci,Number(id))):nothing}
           </div>
-          <nav class="growth-tabs" aria-label="Pohled na sadu">${[['edit','Editor'],['student','Náhled pro žáka'],...(this.privateKeys?[['teacher','Náhled s klíčem']]:[])].map(([id,label])=>html`<button type="button" aria-pressed=${this._view===id} aria-current=${this._view===id?'page':nothing} @click=${()=>{this._view=id;this._issues=[];}}>${label}</button>`)}</nav>
+          <nav class="growth-tabs" aria-label="Pohled na sadu">${[['edit','Pohled učitele','Pohled učitele · Editor'],['student','Pohled studenta','Pohled studenta · Náhled pro žáka'],...(this.privateKeys?[['teacher','Klíč k hodnocení','Náhled s klíčem']]:[])].map(([id,label,name])=>html`<button type="button" aria-label=${name} aria-pressed=${this._view===id} aria-current=${this._view===id?'page':nothing} @click=${()=>{this._view=id;this._issues=[];}}>${label}</button>`)}</nav>
         </section>
-        ${this._view==='edit'?html`${this.courseSettings}${this._settings()}${this._structure(card,row)}${this._editor(card,row)}`:this._preview(card,this._view==='teacher')}
+        ${this._view==='edit'?html`<div class="case-desk"><div>${this.courseSettings}${this._settings()}${this._structure(card,row)}${this._editor(card,row)}</div>
+          <aside>${this._preview(card,false,true)}</aside></div>`:this._view==='teacher'?this._preview(card,true):
+          this._tryCard?this._trialWork(card):html`${this._preview(card,false)}
+          <div class="growth-actions">${action('Projít kartu jako student',()=>{this._tryCard=true;},true)}</div>`}
       </fieldset>
       <details class="growth-section"><summary>Stáhnout karty</summary><div class="growth-form case-author-detail">
         ${[['student','Zadání pro žáky'],...(this.privateKeys?[['teacher','Zadání a soukromý klíč pro učitele']]:[])].map(([audience,label])=>html`<fieldset><legend>${label}</legend>

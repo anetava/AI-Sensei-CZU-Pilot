@@ -269,7 +269,7 @@ export async function buildOriginalPreview(destination, {emulator = false} = {})
       path.join(temp, 'vendor/licenses.txt'),
       licenses.join('\n\n'),
     );
-    for (const file of ['styles.css', 'studio.css', 'growth.css', 'theme.mjs', 'workshop-joint.jpg', 'ante-classroom.webp', 'case-kitchen-portions.webp']) {
+    for (const file of ['styles.css', 'studio.css', 'growth.css', 'academy.css', 'theme.mjs', 'workshop-joint.jpg', 'ante-classroom.webp', 'case-kitchen-portions.webp']) {
       await copyFile(path.join(publicDir, file), path.join(temp, file));
     }
     const examples = path.join(temp,'ukazky');

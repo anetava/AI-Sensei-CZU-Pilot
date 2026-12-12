@@ -1,6 +1,8 @@
 import '../../photo-workshop/archive.js';
 import '../../photo-workshop/workshop.js';
-import { focusPracticeSection, liveGuide, photoJourney } from '../../shared/journeys/practice.mjs';
+import { liveGuide, photoJourney } from '../../shared/journeys/practice.mjs';
+import {workshopNavigation} from '../../photo-workshop/workspace-navigation.js';
+import {takeAuthoringIntent} from '../../shared/teaching-composition.mjs';
 import {practicalResult} from '../../photo-workshop/legacy-photo.js';
 import {repeat} from 'https://cdn.jsdelivr.net/npm/lit-html@3.3.3/directives/repeat.js';
 import { LitElement, html } from "https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js";
@@ -13,6 +15,7 @@ import { Localized } from '../../utils/localization-mixin.js';
 export class PracticeView extends Localized(LitElement) {
     static properties = {
         groups: { type: Array },
+        panel: {state:true}, photoIntent: {state:true},
         groupsLoading: { state: true },
         groupsFailed: { state: true },
         selectedGroupId: { type: String },
@@ -30,6 +33,7 @@ export class PracticeView extends Localized(LitElement) {
     constructor() {
         super();
         this.dataService = new ProfessorDataService();
+        this.panel='photo';
         this.groups = [];
         this.groupsLoading = true;
         this.groupsFailed = false;
@@ -48,6 +52,7 @@ export class PracticeView extends Localized(LitElement) {
 
     async firstUpdated() {
         this.hasSpeechSupport = 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window;
+        this.photoIntent=takeAuthoringIntent(this.dataService.auth.currentUser?.uid,'practice');
         await this._fetchGroups();
     }
 
@@ -67,7 +72,12 @@ export class PracticeView extends Localized(LitElement) {
             const groups = await getDocs(query(collection(db, 'groups'), where('ownerId', '==', actor)));
             if (!this.isConnected || this.dataService.auth.currentUser?.uid !== actor) return;
             this.groups = groups.docs.map(row => ({ ...row.data(), id: row.id }));
-            if (this.groups.length === 1) this._selectGroup(this.groups[0].id);
+            const [,area,encoded]=location.hash.slice(1).split('/');
+            let groupId='';
+            try {groupId=decodeURIComponent(encoded||'');} catch {groupId='';}
+            const requested=this.groups.find(g=>g.id===groupId);
+            if(requested && ['photo','live','archive'].includes(area))this.panel=area;
+            if(requested || this.groups.length===1)this._selectGroup((requested||this.groups[0]).id);
         } catch {
             if (this.isConnected) this.groupsFailed = true;
         } finally {
@@ -252,17 +262,14 @@ export class PracticeView extends Localized(LitElement) {
                 </div>
 
                 ${this.selectedGroupId ? html`
-                    <nav class="flex flex-wrap gap-3" aria-label="Činnosti odborného výcviku">
-                        ${[['photo', 'Rozbor snímku učitele'], ['live', 'Žák fotografuje vlastní práci'], ['archive', 'Archiv výcviku']].map(([id, label]) => html`
-                            <button type="button" class="rounded-xl border bg-white px-4 py-2 font-semibold text-indigo-800"
-                                @click=${() => focusPracticeSection(this, id)}>${label}</button>`)}
-                    </nav>
-                    <section tabindex="-1" data-practice-section="photo"><photo-workshop .groupId=${this.selectedGroupId} .host=${this.dataService.auth.currentUser?.uid} .teacher=${true}></photo-workshop></section>
-                    <section tabindex="-1" data-practice-section="live" class="space-y-4">
+                    ${workshopNavigation('teacher',this.panel,id=>{this.panel=id;},this._currentLang)}
+                    <section tabindex="-1" data-practice-section="photo" ?hidden=${this.panel!=='photo'}><photo-workshop .groupId=${this.selectedGroupId} .host=${this.dataService.auth.currentUser?.uid} .teacher=${true}
+                      .intent=${this.photoIntent} @practice-intent-used=${()=>{this.photoIntent=null;}}></photo-workshop></section>
+                    <section tabindex="-1" data-practice-section="live" class="space-y-4" ?hidden=${this.panel!=='live'}>
                         <ante-module-guide .guide=${liveGuide} .step=${liveStep} audience="teacher"></ante-module-guide>
                         ${this._renderSessionControl()}
                     </section>
-                    <section tabindex="-1" data-practice-section="archive">
+                    <section tabindex="-1" data-practice-section="archive" ?hidden=${this.panel!=='archive'}>
                         <training-archive .groupId=${this.selectedGroupId} .teacher=${true} .students=${this.students} .review=${s=>this._renderReview(s)}></training-archive>
                     </section>` : html`
                     <ante-module-guide .guide=${initial.guide} .step=${initial.step} audience="teacher"></ante-module-guide>

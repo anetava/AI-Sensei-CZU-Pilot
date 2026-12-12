@@ -39,9 +39,35 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function learnerProfile(uid) {
+      let profile = /databases/$(database)/documents/users/$(uid);
+      return exists(profile) ? get(profile).data : {};
+    }
+    function teachesInSchool(org, student) {
+      let teacher = get(/databases/$(database)/documents/institutions/$(org)/members/$(request.auth.uid)).data;
+      let learner = get(/databases/$(database)/documents/institutions/$(org)/members/$(student)).data;
+      return teacher.role == 'teacher' && learner.role == 'student'
+        && teacher.get('classIds', []).hasAny(learner.get('classIds', []));
+    }
+    function supervisesLearner(student) {
+      let learner = learnerProfile(student);
+      let teacher = learnerProfile(request.auth.uid);
+      let org = learner.get('institutionId', '');
+      let teachingOrg = teacher.get('institutionId', '');
+      let otherSchools = learner.get('institutionIds', []);
+      // Historical accounts have no school registry. Keep that audience separate
+      // from school accounts, whose membership and class lists are server-managed.
+      return (org == '' && otherSchools == [] && teachingOrg == '' && teacher.get('institutionIds', []) == [])
+        || (org != '' && teachesInSchool(org, student))
+        || (org == '' && teachingOrg != '' && teachingOrg in otherSchools && teachesInSchool(teachingOrg, student));
+    }
+    function canWorkWithLearner(student) {
+      return isOwner(student) || (isProfessor() && supervisesLearner(student));
+    }
+
     // Kolekcia pre študentov (zjednotená)
     match /students/{studentId} {
-      allow read: if isProfessor() || isOwner(studentId);
+      allow read: if canWorkWithLearner(studentId);
       allow create: if isOwner(studentId) &&
         !request.resource.data.keys().hasAny(['telegramLinkToken', 'telegramChatId']);
       allow update: if isOwner(studentId) &&
@@ -207,6 +233,32 @@ service cloud.firestore {
         && keepsScenarioOwner();
       allow delete: if isOwner(resource.data.ownerId);
 
+      // Published questions and teacher-owned answer keys have separate audiences.
+      match /assessmentKeys/{keyKind} {
+        function ownsKey(lesson) {
+          return isProfessor() && keyKind in ['quiz','test'] && isOwner(lesson.ownerId)
+            && isOwner(resource.data.ownerId);
+        }
+        function matchesLessonAfter() {
+          let lesson = getAfter(/databases/$(database)/documents/lessons/$(lessonId)).data;
+          let key = request.resource.data;
+          return isProfessor() && keyKind in ['quiz','test'] && isOwner(lesson.ownerId)
+            && key.keys().hasOnly(['ownerId','revision','indices']) && isOwner(key.ownerId) && key.indices is list
+            && key.revision is string && key.revision.size() > 0
+            && key.revision == lesson.get(keyKind + 'KeyRevision','');
+        }
+        function canReadKey() {
+          let lesson = get(/databases/$(database)/documents/lessons/$(lessonId)).data;
+          return (isProfessor() && keyKind in ['quiz','test'] && isOwner(lesson.ownerId) && resource == null)
+            || (ownsKey(lesson) && resource.data.revision == lesson.get(keyKind + 'KeyRevision',''));
+        }
+        allow get: if canReadKey();
+        allow delete: if ownsKey(get(/databases/$(database)/documents/lessons/$(lessonId)).data);
+        allow create: if matchesLessonAfter();
+        allow update: if matchesLessonAfter()
+          && (request.resource.data.revision != resource.data.revision || request.resource.data == resource.data);
+      }
+
       match /features/whiteboard {
         function lesson() { return get(/databases/$(database)/documents/lessons/$(lessonId)).data; }
         allow get: if (isProfessor() && isOwner(lesson().ownerId) && (resource == null || resource.data.get('ownerId',lesson().ownerId) == lesson().ownerId))
@@ -249,6 +301,35 @@ service cloud.firestore {
         allow list: if teacher();
         allow get: if teacher() || enrolled();
         allow create: if enrolled() && validSubmission(request.resource.data);
+      }
+
+      // Each explicit team handoff belongs to exactly one class and milestone.
+      // Individual defences, private checklists and grades stay in their existing collections.
+      match /projectTeams/{classId}/milestones/{stageId}/handoffs/{authorId} {
+        function project() { return get(/databases/$(database)/documents/lessons/$(lessonId)).data; }
+        function team() { return get(/databases/$(database)/documents/groups/$(classId)).data; }
+        function available() {
+          let p = project();
+          return p.get('isPublished', false) == true && p.get('assignedToGroups', []).hasAny([classId])
+            && p.get('projectData', {}).get('role_tasks', {}).keys().hasAny([stageId])
+            && team().ownerId == p.ownerId;
+        }
+        function member() {
+          return isStudentRole() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.memberOfGroups.hasAny([classId])
+            && (team().get('studentIds', []).hasAny([request.auth.uid]) || team().get('students', []).hasAny([request.auth.uid]));
+        }
+        function writer() { return isOwner(authorId) && member() && available(); }
+        function validEntry(d) {
+          return d.keys().hasOnly(['roleId','text','version','updatedAt']) && d.roleId is string
+            && d.roleId == get(/databases/$(database)/documents/students/$(authorId)/progress/$(lessonId)).data.selectedRole
+            && project().projectData.role_tasks[stageId].keys().hasAny([d.roleId])
+            && d.text is string && d.text.size() > 0 && d.text.size() <= 1200
+            && d.updatedAt == request.time && d.version is int;
+        }
+        allow get, list: if request.auth != null && available() && (member() || (isProfessor() && isOwner(project().ownerId)));
+        allow create: if writer() && validEntry(request.resource.data) && request.resource.data.version == 1;
+        allow update: if writer() && validEntry(request.resource.data) && request.resource.data.version == resource.data.version + 1;
+        allow delete: if isOwner(authorId) && isStudentRole();
       }
 
       match /projectEvidence/{studentId} {
@@ -520,8 +601,23 @@ service cloud.firestore {
     }
 
     // Konverzácie
-    match /conversations/{studentId}/{document=**} {
-      allow read, write: if isProfessor() || isOwner(studentId);
+    match /conversations/{studentId} {
+      function historical() {
+        return !learnerProfile(studentId).keys().hasAny(['institutionId','institutionIds']);
+      }
+      allow read: if canWorkWithLearner(studentId);
+      allow create, update, delete: if canWorkWithLearner(studentId) && historical();
+      allow update: if isProfessor() && supervisesLearner(studentId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['professorHasUnread'])
+        && request.resource.data.professorHasUnread == false;
+      match /messages/{message} {
+        allow read: if canWorkWithLearner(studentId);
+        allow create: if isOwner(studentId) && request.resource.data.sender in ['student','ai'];
+        // Teacher messages are delivered by the authorized callable.
+        // Authenticated historical accounts retain their existing editing rights.
+        allow create, update, delete: if isProfessor() && supervisesLearner(studentId) && historical();
+        allow update, delete: if isOwner(studentId) && historical();
+      }
     }
     
     // Timeline (každý profesor vlastní svoje eventy)
@@ -553,13 +649,14 @@ service cloud.firestore {
         return data.type == 'portfolio' && docId == portfolioId(data.studentId);
       }
       allow create: if request.resource.data.studentId is string
-        && (isOwner(request.resource.data.studentId) || isProfessor())
+        && canWorkWithLearner(request.resource.data.studentId)
         && (!reservedPortfolioId() || validReservedPortfolio(request.resource.data));
-      // A learner may read the absence of their own canonical record before creating it in a transaction.
-      allow get: if isSignedIn() && docId == portfolioId(request.auth.uid)
+      // Creation is transactional. Reading a missing canonical path never reveals
+      // a record; the create and every subsequent read still check the learner.
+      allow get: if isSignedIn() && (docId == portfolioId(request.auth.uid) || (isProfessor() && reservedPortfolioId()))
         && !exists(/databases/$(database)/documents/pedagogical_practice/$(docId));
-      allow read: if isProfessor() || isOwner(resource.data.studentId);
-      allow update: if (isProfessor() || isOwner(resource.data.studentId))
+      allow read: if canWorkWithLearner(resource.data.studentId);
+      allow update: if canWorkWithLearner(resource.data.studentId)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['studentId'])
         && (!reservedPortfolioId() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['type']));
       allow delete: if isOwner(resource.data.studentId);

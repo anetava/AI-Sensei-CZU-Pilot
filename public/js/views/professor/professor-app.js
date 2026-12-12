@@ -1,4 +1,6 @@
 import '../../components/module-guide.js';
+import '../../components/module-workbench.js';
+import {studioIcon} from '../../components/studio-icon.js';
 import {supportJourneys} from '../../shared/journeys/support.mjs';
 import {adminGuides} from '../../shared/journeys/school-settings.mjs';
 import {isPlatformAdmin} from '../../utils/legacy-access.mjs';
@@ -35,7 +37,7 @@ import './project-editor.js';
 import './creation-wizard.js';
 
 // Guide Bot
-import '../../components/guide-bot.js';
+
 import './navigation.js'; 
 
 import './professor-dashboard-view.js';
@@ -165,7 +167,6 @@ export class ProfessorApp extends Localized(LitElement) {
                 }
                 if (!visible) { window.location.replace('#'+fallback); return; }
                 this._currentData = view === 'class-detail' ? {groupId:id} : {id,tab:extra || 'overview'};
-                this._updateBotContext(view);
             } catch {
                 if (sameScreen()) { showToast(this.t('studio.data_error'),true); window.location.replace('#'+fallback); }
             }
@@ -195,7 +196,6 @@ export class ProfessorApp extends Localized(LitElement) {
                 this._currentData = lesson;
             }
             this._currentView = view;
-            this._updateBotContext(view);
             return;
         }
 
@@ -206,16 +206,13 @@ export class ProfessorApp extends Localized(LitElement) {
                 this._currentData = null;
             }
             this._currentView = view;
-            this._updateBotContext(view);
         } else {
             this._currentView = 'dashboard';
-            this._updateBotContext('dashboard');
         }
     }
 
     async _fetchLessons() {
         this._lessonsData = await this.dataService.fetchLessons();
-        this._updateBotContext(this._currentView);
     }
 
     _handleNavigation(e) {
@@ -239,7 +236,6 @@ export class ProfessorApp extends Localized(LitElement) {
             this._currentData = null;
         }
         
-        this._updateBotContext(view);
 
         window.location.hash = ['editor', 'project-editor'].includes(view) && this._currentData?.id ? `${view}/${encodeURIComponent(this._currentData.id)}` : view;
     }
@@ -271,28 +267,10 @@ export class ProfessorApp extends Localized(LitElement) {
         }
     }
 
-    _updateBotContext(view) {
-        // FIX: Bezpečný prístup k botovi (Light DOM)
-        try {
-            const bot = this.querySelector('#guide-bot');
-            
-            // Overíme, či bot existuje A či má metódu updateContext
-            if (bot && typeof bot.updateContext === 'function') {
-                const lessonsCount = this._lessonsData ? this._lessonsData.length : 0;
-                bot.updateContext(view, { 
-                    lessons: lessonsCount,
-                    role: 'professor'
-                });
-            }
-        } catch (e) {
-            console.warn("Bot context update failed silently:", e);
-        }
-    }
-
     render() {
         return html`
             <div data-tour="app-start" class="flex h-screen bg-slate-50 overflow-hidden">
-                <div class="w-64 flex-shrink-0 bg-white border-r border-slate-200 hidden md:block z-20">
+                <div class="cabinet-rail-slot flex-shrink-0 hidden md:block z-20">
                     <professor-navigation .currentView=${this._currentView}></professor-navigation>
                 </div>
 
@@ -304,7 +282,7 @@ export class ProfessorApp extends Localized(LitElement) {
                             ${this.t('teacher_tools.close_menu')}
                         </button>
                         <div class="flex-1 overflow-hidden">
-                            <professor-navigation .currentView=${this._currentView}></professor-navigation>
+                            <professor-navigation .currentView=${this._currentView} @click=${e=>{if(e.target.closest('a[href]'))this._closeMenu();}}></professor-navigation>
                         </div>
                     </div>` : nothing}
                 </dialog>
@@ -312,7 +290,9 @@ export class ProfessorApp extends Localized(LitElement) {
                 <div class="flex-1 flex flex-col h-full overflow-hidden relative">
                     
                     <professor-header 
-                        .user="${firebaseInit.auth.currentUser}"
+                        .record=${this._currentData}
+                        .lessons=${this._lessonsData}
+                        @studio-lesson-created=${() => this._fetchLessons()}
                         .menuOpen=${this._sidebarVisible}
                         .currentView=${this._currentView}
                         @open-teacher-menu=${this._openMenu}
@@ -320,14 +300,14 @@ export class ProfessorApp extends Localized(LitElement) {
                     </professor-header>
 
                     <main data-workspace=${this._currentView} class="flex-1 overflow-y-auto p-6 md:p-8 relative">
-                        <div class="max-w-7xl mx-auto h-full">
+                        <div class="cabinet-content">
                             ${['students','media'].includes(this._currentView) ? html`<ante-module-guide .guide=${supportJourneys[this._currentView]} .step=${{students:'find',media:'upload'}[this._currentView]} compact></ante-module-guide>` : nothing}
                             ${Object.hasOwn(adminGuides,this._currentView) && isPlatformAdmin(firebaseInit.auth.currentUser) ? html`<ante-module-guide .guide=${adminGuides[this._currentView]} .step=${adminGuides[this._currentView].steps[0].id} compact></ante-module-guide>` : nothing}
                             ${this._renderCurrentView()}
                         </div>
                     </main>
                     
-                    <guide-bot id="guide-bot"></guide-bot>
+
                 </div>
             </div>
         `;
@@ -337,7 +317,23 @@ export class ProfessorApp extends Localized(LitElement) {
         if (['student-profile','class-detail'].includes(this._currentView) && !this._currentData) return html`<p role="status">${this.t('common.loading')}</p>`;
         switch (this._currentView) {
             case 'dashboard':
-                return html`<professor-dashboard-view class="h-full flex flex-col"></professor-dashboard-view>`;
+            case 'teaching':
+                return html`<professor-dashboard-view .screen=${this._currentView}></professor-dashboard-view>`;
+            case 'learners':
+                return html`<div class="cabinet-hub"><nav class="desk-section-tabs" aria-label=${this.t('cabinet.learners')}>
+                    ${[['learners','roster'],['classes','groups'],['feedback','feedback'],['analytics','results'],['interactions','consult']].map(([route,label])=>html`<a href=${'#'+route} aria-current=${route==='learners'?'page':nothing}>${this.t('cabinet.'+label)}</a>`)}
+                    </nav><professor-students-view></professor-students-view></div>`;
+            case 'resources':
+                return html`<section class="cabinet-hub"><header class="desk-page-title"><h1>${this.t('cabinet.resources')}</h1></header>
+                    <div class="desk-resource-layout"><div><div class="desk-section-title"><h2>${this.t('cabinet.myFiles')}</h2><a href="#library">${this.t('cabinet.libraryRecord')}</a></div>
+                       <professor-media-view embedded></professor-media-view></div><div><h2>${this.t('cabinet.examples')}</h2><div class="desk-example">
+                       <img src="/workshop-joint.jpg" width="1200" height="800" alt=""><div><p class="desk-kicker">${this.t('cabinet.cardLabel')}</p><h3><a href="/ukazky/fotografie-vysledek.png" target="_blank" rel="noopener">${this.t('cabinet.photoSample')}</a></h3><p>${this.t('cabinet.exampleHint')}</p></div></div>
+                       <ul class="desk-list"><li><a class="desk-record" href="/ukazky/portfolio-z-praxe.pdf" target="_blank" rel="noopener">${studioIcon('portfolio')}${this.t('cabinet.portfolioPdf')} · PDF</a></li>
+                       <li><a class="desk-record" href="#examples">${studioIcon('layers')}${this.t('cabinet.activityExamples')}</a></li></ul></div></div></section>`;
+            case 'examples':
+                return html`<div class="cabinet-hub"><ante-module-workbench></ante-module-workbench></div>`;
+            case 'notifications':
+                return html`<teacher-growth .lessons=${this._lessonsData} section="notifications"></teacher-growth>`;
             case 'class-detail':
                 return html`<professor-class-detail-view .classData="${this._currentData}"></professor-class-detail-view>`;
             case 'classes':

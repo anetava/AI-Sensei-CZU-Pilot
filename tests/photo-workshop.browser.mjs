@@ -46,6 +46,14 @@ test(
         const photo = resolve('public/workshop-joint.jpg');
         await workshop.getByLabel('Vybrat vlastní fotografii').setInputFiles(photo);
         await workshop.getByLabel('Název úlohy').fill('Přejímka výrobku');
+        await workshop.getByRole('button',{name:'Pohled studenta'}).click();
+        const trial=workshop.getByRole('region',{name:'Pohled studenta'});
+        await trial.getByRole('button',{name:'Uprostřed',exact:true}).click();
+        await trial.getByLabel('Co na tomto místě pozorujete?').fill('Ukázková mezera.');
+        await trial.getByLabel('Jaký další krok navrhujete a proč?').fill('Porovnám ji s výkresem.');
+        await trial.getByRole('button',{name:'Vyzkoušet odpověď'}).click();
+        await expect(trial.getByRole('heading',{name:'Zkušební odpověď v náhledu'})).toBeVisible();
+        await trial.getByRole('button',{name:'Zpět k zadání'}).click();
         await workshop.getByRole('button', { name: 'Zadat třídě' }).click();
         const model = workshop.locator('photo-exercise');
         await expect(model.getByText('Zatím nikdo neodevzdal odpověď.')).toBeVisible();
@@ -123,6 +131,8 @@ test(
         await model.getByText('Znovu otevřít zadání').click();
         await expect(student.locator('photo-workshop option:checked')).toContainText('Otevřené');
 
+        await teacher.getByRole('button',{name:'Žák fotografuje vlastní práci'}).click();
+        await student.getByRole('button',{name:'Fotografie mé práce'}).click();
         await teacher.getByPlaceholder(/Zadejte úkol/).fill('Odevzdejte vlastní fotografii spoje.');
         await teacher.getByText('Zahájit výcvik', { exact: true }).click();
         await expect(student.getByText('Odevzdejte vlastní fotografii spoje.', { exact: true })).toBeVisible();
@@ -144,9 +154,12 @@ test(
         await expect(student.getByText('Hodnocení učitele', { exact: true })).toBeVisible();
         await expect(student.getByText('Spoj je zdokumentovaný. Příště doplňte měřítko.')).toBeVisible();
         await student.setViewportSize({ width: 375, height: 800 });
+        await student.getByRole('button',{name:'Rozbor snímku učitele'}).click();
         await expect.poll(async () => (await work.locator('img').boundingBox()).width).toBeGreaterThan(180);
         assert.ok((await work.locator('img').boundingBox()).width <= 375);
         await teacher.getByRole('button', { name: /Ukončit výcvik/ }).click();
+        await teacher.getByRole('button',{name:'Archiv výcviku',exact:true}).click();
+        await student.getByRole('button',{name:'Moje odevzdané práce'}).click();
         const archived = teacher.locator('training-archive'),
             mine = student.locator('training-archive');
         await archived.getByText('Archiv ukončených výcviků').click();

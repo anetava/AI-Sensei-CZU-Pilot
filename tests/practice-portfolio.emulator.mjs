@@ -62,6 +62,38 @@ test('repeated and concurrent opens of a student portfolio share one document an
     assert.ok((await getDocFromServer(record)).data().updatedAt.isEqual(first.updatedAt));
 });
 
+test('a school practice portfolio follows its owner and the current teaching assignment', async t => {
+    const [student, teacher, colleague, external, legacy] = await Promise.all([
+        actor(t, 'student'), actor(t, 'professor'), actor(t, 'professor'), actor(t, 'professor'), actor(t, 'professor')
+    ]);
+    const hosted = initializeAdmin({ projectId }, randomUUID());
+    t.after(() => deleteAdmin(hosted));
+    const db = adminFirestore(hosted);
+    const school = 'school-' + randomUUID();
+    const otherSchool = 'school-' + randomUUID();
+    const batch = db.batch();
+    for (const [person, org, role, room] of [
+        [student, school, 'student', 'seminar'], [teacher, school, 'teacher', 'seminar'],
+        [colleague, school, 'teacher', 'dilna'], [external, otherSchool, 'teacher', 'seminar']
+    ]) {
+        batch.set(db.doc('users/' + person.uid), { institutionId: org });
+        batch.set(db.doc('institutions/' + org + '/members/' + person.uid), { role, classIds: [room] });
+    }
+    await batch.commit();
+    const id = await teacher.service.generatePortfolio(student.uid);
+    await student.service.updatePortfolio(id, { selfReflection: 'Změřil jsem odchylku a doložil ji výkresem.' });
+    assert.match((await teacher.service.getPortfolio(student.uid)).selfReflection, /výkresem/);
+    const denied = failure => failure.code === 'permission-denied';
+    for (const reader of [colleague, external, legacy]) {
+        await assert.rejects(getDocFromServer(doc(reader.records, id)), denied);
+        await assert.rejects(reader.service.getPortfolio(student.uid), denied);
+        await assert.rejects(reader.service.updatePortfolio(id, { selfReflection: 'Cizí změna' }), denied);
+    }
+    await db.doc('institutions/' + school + '/members/' + teacher.uid).update({ classIds: [] });
+    await assert.rejects(teacher.service.getPortfolio(student.uid), denied);
+    assert.match((await student.service.getPortfolio(student.uid)).selfReflection, /výkresem/);
+});
+
 test('legacy portfolios preserve authored content and independently edited reflection and SWOT fields', async t => {
     const student = await actor(t, 'student');
     const teacher = await actor(t, 'professor');

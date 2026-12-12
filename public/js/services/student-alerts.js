@@ -52,6 +52,7 @@ export async function studentAlerts(uid) {
             const id = await receiptId(groupId, task.id, kind, own.get('attempt') || 0, stamp);
             return {
                 id, kind, stamp, title: String(task.get('title') || 'Fotografické zadání'),
+                feedback: typeof own.get('feedback') === 'string' ? own.get('feedback').trim() : '',
                 canReflect: own.exists() && !!own.get('feedback') && !own.get('reflection')?.trim(),
                 hasPreparation: !!task.get('preparationQuestion') && !!task.get('preparationText'),
                 group: String(room.get('title') || room.get('name') || 'Moje třída'),

@@ -22,8 +22,12 @@ export async function saveAssessment(db: Firestore, request: CallableRequest, ki
             if (!Array.isArray(answers) || !sameAnswers(answers,previous.get('answers'))) throw new HttpsError('already-exists','Tento pokus již byl odevzdán.');
             return {success:true,correct:previous.get('correct'),totalQuestions:previous.get('totalQuestions'),score:previous.get('score')};
         }
+        const revision=lesson.get(kind+'KeyRevision');
+        if(revision && request.data?.assessmentRevision!==revision)throw new HttpsError('failed-precondition','Otázky se změnily. Znovu otevřete aktivitu.');
+        const key=revision?(await tx.get(lessonRef.collection('assessmentKeys').doc(kind))).data():undefined;
+        if(revision && key?.ownerId!==lesson.get('ownerId'))throw new HttpsError('failed-precondition','Klíč k hodnocení není k dispozici.');
         let result;
-        try { result = scoreAssessment(lesson.data()!,kind,answers); }
+        try { result = scoreAssessment(lesson.data()!,kind,answers,key); }
         catch { throw new HttpsError('invalid-argument','Zadání nebo odpovědi se změnily. Znovu otevřete lekci.'); }
         const groups = lesson.get('assignedToGroups').filter((id: string) => memberships.includes(id));
         tx.create(resultRef,{...result, lessonId, studentId:actor.uid, ...(groups.length === 1 ? {classId:groups[0]} : {}), submittedAt:FieldValue.serverTimestamp()});

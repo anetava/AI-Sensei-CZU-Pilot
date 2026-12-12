@@ -6,7 +6,7 @@ import '../../components/module-guide.js';
 import { leadershipJourneys } from '../../shared/journeys/professional.mjs';
 import './university-frameworks.js';
 
-const sections = { support: 'Metodická podpora', plans: 'Plány kvality', pairs: 'Mentorské dvojice', offers: 'Partnerské stáže', learning: 'Výuka a odborný výcvik', frameworks:'Kompetenční rámce' };
+const sections = { decisions:'K rozhodnutí', learning:'Výuka a odborný výcvik', plans:'Plány kvality', support:'Metodická podpora', pairs:'Mentorské dvojice', offers:'Partnerské stáže', frameworks:'Kompetenční rámce' };
 const planStates = { planned: 'Naplánováno', active: 'Probíhá', reviewed: 'Vyhodnoceno' };
 const offerStates = { proposed: 'Čeká na posouzení', approved: 'Schváleno pro učitele', declined: 'Neschváleno' };
 const criteria = {
@@ -75,7 +75,7 @@ class GrowthLeadership extends LitElement {
 
     constructor() {
         super();
-        this._tab = 'support';
+        this._tab = 'decisions';
         this._context = null;
         this._reset();
     }
@@ -89,6 +89,7 @@ class GrowthLeadership extends LitElement {
         this._saving = '';
         this._message = {};
         this._draft = null;
+        this._offerFocus = '';
         this._kind = 'induction';
         this._mentee = '';
         this._mentor = '';
@@ -119,6 +120,10 @@ class GrowthLeadership extends LitElement {
 
     async _load(tab) {
         if (tab === 'frameworks') return;
+        if (tab === 'decisions') {
+            await Promise.all(['plans','offers','support'].map(section => this._load(section)));
+            return;
+        }
         const scope = this._context;
         if (!this._current(scope)) return;
         const ticket = this._reads[tab] = (this._reads[tab] || 0) + 1;
@@ -152,6 +157,7 @@ class GrowthLeadership extends LitElement {
 
     _select(tab) {
         this._tab = tab;
+        this._offerFocus = '';
         this._confirmEnd = null;
         if (!this._busy[tab]) this._load(tab);
     }
@@ -231,6 +237,36 @@ class GrowthLeadership extends LitElement {
         if (this._draft || this._saving) return;
         this._draft = { ...newPlan(), title: 'Metodická podpora · ' + supportTopics[topic] };
         this._select('plans');
+    }
+
+    _decisions() {
+        const plans = (this._pages.plans || []).filter(row => row.status !== 'reviewed')
+            .sort((a,b) => (a.due || '9999').localeCompare(b.due || '9999') || collator.compare(a.title,b.title));
+        const offers = (this._pages.offers || []).filter(row => row.status === 'proposed');
+        const topics = this._pages.support?.topics || [];
+        const row = (title,context,action,run,blocked=false) => html`<li><div><strong>${title}</strong><p>${context}</p></div>
+            <button type="button" class="growth-secondary" @click=${run} ?disabled=${!!this._saving || blocked}>${action}</button></li>`;
+        const section = (key,title,view,empty) => html`<section><h3>${title}</h3>
+            ${this._errors[key] ? html`<p role="alert">${this._errors[key]} <button type="button" class="growth-secondary" @click=${()=>this._load(key)}>Načíst znovu</button></p>`
+                : this._busy[key] ? html`<p role="status">Načítám školní evidenci…</p>` : view.length ? html`<ul>${view}</ul>` : html`<p>${empty}</p>`}</section>`;
+        return html`<section class="school-agenda" aria-label="Rozhodnutí vedení"><style>
+            .school-agenda{border-top:2px solid var(--studio-ink,#282628);margin-block:1.5rem;padding-top:1rem}
+            .school-agenda h2{font-size:clamp(1.65rem,3.8vw,3rem);line-height:1.1;letter-spacing:-.045em;font-weight:650;margin:0 0 1.65rem}
+            .school-agenda section{display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,3fr);gap:1rem;border-top:1px solid var(--studio-rule,#d5cfcc);padding:1rem 0 1.3rem}
+            .school-agenda section h3{margin:0;color:var(--studio-deep,#782d43);font-size:1.02rem}.school-agenda p{color:var(--studio-muted,#605b59);margin:.2rem 0}
+            .school-agenda ul{padding:0;margin:0;list-style:none}.school-agenda li{display:flex;align-items:start;gap:1rem;justify-content:space-between;padding:0 0 .65rem}
+            .school-agenda li+li{padding-top:.6rem;border-top:1px solid var(--studio-rule,#d5cfcc)}.school-agenda button{flex:none}
+            @media(max-width:650px){.school-agenda section{grid-template-columns:1fr;gap:.45rem}.school-agenda li{flex-wrap:wrap}}
+            </style><h2>Co potřebuje rozhodnutí školy</h2>
+            ${section('offers','Partnerská pracoviště',offers.slice(0,3).map(offer=>row(offer.title,
+                offer.date?dateLabel(offer.date)+' · Nabídka čeká na schválení.':'Nabídka čeká na schválení.',
+                'Posoudit nabídku',()=>{this._select('offers');this._offerFocus=offer.id;})), 'Aktuálně žádná nabídka nečeká na posouzení.')}
+            ${section('plans','Kontroly plánů',plans.slice(0,3).map(plan=>row(plan.title,dateLabel(plan.due)+' · '+planStates[plan.status],
+                'Otevřít plán',()=>{this._select('plans');this._draft ||= {...plan};},this._draft && this._draft.id!==plan.id)), 'Škola nemá otevřený rozvojový plán.')}
+            ${section('support','Žádosti o podporu',topics.slice(0,2).map(topic=>row(supportTopics[topic.topic],
+                'O podporu v tomto tématu požádalo '+topic.count+' učitelů.','Připravit opatření',()=>this._startSupportPlan(topic.topic),!!this._draft)),
+                'Zatím žádné téma nedosáhlo hranice pro zveřejnění.')}
+        </section>`;
     }
 
     _planForm() {
@@ -336,9 +372,11 @@ class GrowthLeadership extends LitElement {
     }
 
     _offers(rows) {
+        const visible=this._offerFocus ? rows.filter(row=>row.id===this._offerFocus) : rows;
         return html`<section class="growth-section"><h2>Nabídky partnerských pracovišť</h2>
             <p>Posuďte přínos nabídky pro výuku. Schválené nabídky se zpřístupní pedagogům této školy.</p>
-            ${rows.length ? html`<ul class="growth-list">${rows.map(row => html`<li><h3>${row.title}</h3>
+            ${this._offerFocus ? html`<button type="button" class="growth-secondary" @click=${()=>{this._offerFocus='';this.requestUpdate();}}>Zobrazit všechny nabídky</button>` : nothing}
+            ${visible.length ? html`<ul class="growth-list">${visible.map(row => html`<li><h3>${row.title}</h3>
                 <p class="growth-meta">${offerStates[row.status] || 'Neznámý stav'} · ${dateLabel(row.date)}</p><p>${row.body}</p>
                 <div class="growth-actions">${['approved','declined'].filter(s => s !== row.status).map(s =>
                     html`<button class=${s === 'approved' ? 'growth-primary' : 'growth-secondary'} ?disabled=${!!this._saving}
@@ -365,9 +403,12 @@ class GrowthLeadership extends LitElement {
         const tab = this._tab, data = this._pages[tab], status = this._message[tab];
         return html`<div class="growth-workspace">
             <header><p class="growth-meta">${this.school.name}</p><h1 class="growth-title">Vedení školy</h1></header>
-            <nav class="growth-tabs" aria-label="Oblasti vedení školy">${Object.entries(sections).map(([id,label]) =>
+            <label class="school-area-choice">Oblast práce<select .value=${tab} @change=${e=>this._select(e.target.value)}>
+                ${Object.entries(sections).map(([id,label])=>html`<option value=${id} ?selected=${id===tab}>${label}</option>`)}</select></label>
+            <nav class="growth-tabs school-areas" aria-label="Oblasti vedení školy">${Object.entries(sections).map(([id,label]) =>
                 html`<button type="button" aria-current=${id === tab ? 'page' : nothing} @click=${() => this._select(id)}>${label}</button>`)}</nav>
             ${this._guide(tab,data)}
+            ${tab==='decisions' ? this._decisions() : nothing}
             ${tab === 'support' ? html`<form class="growth-form growth-section" @submit=${this._lookUp}><label>Dotaz nad školní evidencí
                 <input type="search" maxlength="250" required placeholder="Jakou metodickou podporu učitelé žádají?"
                     .value=${this._question} @input=${e => { this._question = e.target.value; this._answerType = ''; }}></label>

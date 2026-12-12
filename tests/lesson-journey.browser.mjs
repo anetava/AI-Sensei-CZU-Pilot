@@ -24,13 +24,12 @@ test('a standard module becomes an assigned lesson with a real student preview a
     await teacher.goto(origin + '/?previewRole=professor#wizard');
     const wizard = teacher.locator('creation-wizard');
     await expect(wizard.getByLabel('Modelová ukázka výsledku')).toBeVisible();
-    await wizard.getByRole('button', {name:/Standardní modul/}).click();
+    await wizard.getByLabel('Druh výuky').selectOption('lesson');
     const title = 'Rozbor školního měření';
-    await wizard.getByLabel('Název lekce').fill(title);
-    await wizard.getByLabel('Popis na kartě studenta').fill('Porovnejte tři naměřené objemy.');
+    await wizard.getByLabel('Název přípravy').fill(title);
+    await wizard.getByLabel('Zadání pro studenta').fill('Porovnejte tři naměřené objemy.');
     await expect(wizard.getByLabel('Náhled z vaší práce')).toContainText(title);
-    await wizard.getByRole('button', {name:'Další'}).click();
-    await wizard.getByRole('button', {name:'Vytvořit',exact:true}).click();
+    await wizard.getByRole('button', {name:'Otevřít editor',exact:true}).click();
     await expect(teacher).toHaveURL(/#editor\/[\w-]+$/);
     const id = new URL(teacher.url()).hash.split('/')[1];
     const editor = teacher.locator('lesson-editor');
@@ -73,6 +72,12 @@ test('a standard module becomes an assigned lesson with a real student preview a
     await expect(open).toHaveCount(0);
     await editor.getByRole('button',{name:/Koncept · zveřejnit/}).click();
     await open.click();
+    const assessment=await teacher.evaluate(({key,id})=>{
+        const docs=JSON.parse(localStorage.getItem(key));
+        return {public:docs['lessons/'+id],key:docs['lessons/'+id+'/assessmentKeys/quiz']};
+    },{key,id});
+    await expect(assessment.public.quiz.questions[0]).not.toHaveProperty('correct_option_index');
+    await expect(assessment.key).toMatchObject({indices:[0],revision:assessment.public.quizKeyRevision,ownerId:'preview-ucitel'});
     const lesson = student.locator('student-lesson-detail');
     await expect(lesson.getByRole('heading',{name:'Výsledek měření'})).toBeVisible();
     await expect(lesson.getByLabel('Průběh studia')).toContainText('0 z 2');
@@ -84,6 +89,12 @@ test('a standard module becomes an assigned lesson with a real student preview a
     await lesson.getByRole('radio',{name:'30 ml'}).check();
     await lesson.getByRole('button',{name:'Odevzdat kvíz'}).click();
     await expect(lesson.getByLabel('Průběh studia')).toContainText('2 z 2');
+    await expect(lesson.getByLabel('Výsledek hodnocení')).toContainText('1 / 1');
+    await expect(lesson).not.toContainText('Správná odpověď:');
+    await teacher.reload();
+    await editor.getByRole('button',{name:/^Kvíz/}).click();
+    await expect(editor.getByPlaceholder('Znění otázky')).toHaveValue('Který objem je největší?');
+    await editor.getByRole('button',{name:'Zpět k přehledu lekce'}).click();
     await student.goto(origin + '/?previewRole=student#student/lesson/' + id);
     await expect(lesson.getByRole('button',{name:'Splněno'})).toBeDisabled();
 

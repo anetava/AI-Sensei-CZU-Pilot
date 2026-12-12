@@ -1,6 +1,7 @@
+import {watchRosterDocuments} from '../../services/learner-roster.js';
 // public/js/views/professor/professor-students-view.js
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { collection, query, where, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as firebaseInit from '../../firebase-init.js';
 import { showToast } from '../../utils/utils.js';
 import { Localized } from '../../utils/localization-mixin.js';
@@ -18,7 +19,6 @@ export class ProfessorStudentsView extends Localized(LitElement) {
         this._isLoading = true;
         this._searchTerm = '';
         this._unsubscribeListeners = [];
-        this._studentData = new Map();
     }
 
     createRenderRoot() { return this; }
@@ -33,41 +33,15 @@ export class ProfessorStudentsView extends Localized(LitElement) {
         this._unsubscribeListeners.forEach(item => item.unsub());
     }
 
-    _createBatchedStudentListeners(groupIds) {
-        this._unsubscribeByIds('students'); // Clear previous student listeners
-        this._studentData.clear();
-
-        if (groupIds.length === 0) {
-            this._students = [];
+    _watchStudents(ids) {
+        this._unsubscribeByIds('students');
+        this._students = [];
+        this._isLoading = Boolean(ids.length);
+        const unsub = watchRosterDocuments(firebaseInit.db, 'students', ids, rows => {
+            this._students = rows;
             this._isLoading = false;
-            this.requestUpdate();
-            return;
-        }
-
-        const BATCH_SIZE = 30;
-        for (let i = 0; i < groupIds.length; i += BATCH_SIZE) {
-            const batch = groupIds.slice(i, i + BATCH_SIZE);
-            const studentsQuery = query(
-                collection(firebaseInit.db, 'students'),
-                where("memberOfGroups", "array-contains-any", batch)
-            );
-
-            const unsub = onSnapshot(studentsQuery, (snapshot) => {
-                snapshot.docChanges().forEach((change) => {
-                    if (change.type === "removed") {
-                        this._studentData.delete(change.doc.id);
-                    } else {
-                        this._studentData.set(change.doc.id, { id: change.doc.id, ...change.doc.data() });
-                    }
-                });
-                this._students = Array.from(this._studentData.values());
-                this._isLoading = false;
-            }, (error) => {
-                console.error("Error fetching students batch:", error);
-                showToast(this.t('students_view.fetch_batch_error'), true);
-            });
-            this._unsubscribeListeners.push({ id: 'students', unsub });
-        }
+        }, () => showToast(this.t('students_view.fetch_batch_error'), true));
+        this._unsubscribeListeners.push({id:'students', unsub});
     }
 
     _unsubscribeByIds(id) {
@@ -90,8 +64,21 @@ export class ProfessorStudentsView extends Localized(LitElement) {
         const groupsQuery = query(collection(firebaseInit.db, 'groups'), where("ownerId", "==", currentUser.uid));
 
         const unsubGroups = onSnapshot(groupsQuery, (groupsSnapshot) => {
-            const groupIds = groupsSnapshot.docs.map(doc => doc.id);
-            this._createBatchedStudentListeners(groupIds);
+            this._unsubscribeByIds('legacy-roster');
+            const groups = groupsSnapshot.docs;
+            const registered = groups.flatMap(group => group.get('studentIds') || group.get('students') || []);
+            const oldRooms = groups.filter(group => !Array.isArray(group.get('studentIds')) && !Array.isArray(group.get('students')));
+            const priorMembers = new Map();
+            const render = () => this._watchStudents([...new Set([...registered, ...[...priorMembers.values()].flat()])]);
+            render();
+            for (const room of oldRooms) {
+                const members = query(collection(firebaseInit.db, 'users'), where('memberOfGroups','array-contains',room.id));
+                const unsubscribe = onSnapshot(members, found => {
+                    priorMembers.set(room.id, found.docs.map(member => member.id));
+                    render();
+                }, () => showToast(this.t('students_view.fetch_batch_error'), true));
+                this._unsubscribeListeners.push({id:'legacy-roster', unsub:unsubscribe});
+            }
         }, (error) => {
             console.error("Error fetching professor's groups:", error);
             showToast(this.t('students_view.fetch_groups_error'), true);
@@ -125,51 +112,18 @@ export class ProfessorStudentsView extends Localized(LitElement) {
     renderStudentCard(student) {
         const initials = (student.name || '?').split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
 
-        // Use consistent color hashing logic if desired, or random.
-        // Here I'll use a dynamic gradient similar to classes for modern feel.
-        const colors = [
-            'from-blue-500 to-indigo-600',
-            'from-purple-500 to-pink-600',
-            'from-emerald-500 to-teal-600',
-            'from-orange-500 to-red-600',
-            'from-cyan-500 to-blue-600',
-            'from-rose-500 to-orange-500'
-        ];
-        // Simple hash from string
-        const hash = (student.id || '').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-        const bgGradient = colors[hash % colors.length];
-
-        return html`
-            <div class="group relative bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-all duration-300 p-5 flex items-center space-x-4 cursor-pointer"
-                 @click=${() => this._navigateToProfile(student.id)}>
-
-                <!-- Avatar -->
-                <div class="flex-shrink-0 w-16 h-16 rounded-full bg-gradient-to-br ${bgGradient} flex items-center justify-center text-white font-bold text-xl shadow-md ring-4 ring-slate-50">
-                    ${initials}
-                </div>
-
-                <!-- Info -->
-                <div class="flex-grow min-w-0">
-                     <h3><button type="button" class="text-lg font-bold text-left text-slate-900 truncate group-hover:text-indigo-600 transition-colors" title="${student.name || this.t('students_view.name_missing')}">
-                        ${student.name || this.t('students_view.name_missing')}
-                    </button></h3>
-                     <p class="text-sm text-slate-500 truncate mt-0.5" title="${student.email}">${student.email}</p>
-
-                     <div class="flex items-center mt-2 space-x-2">
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${student.telegramChatId ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-500'}">
-                            ${student.telegramChatId ? this.t('students_view.telegram_connected') : this.t('students_view.telegram_disconnected')}
-                        </span>
-                     </div>
-                </div>
-
-                <!-- Actions: Chat Button -->
-                <button class="flex-shrink-0 p-3 rounded-full bg-slate-50 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors border border-transparent hover:border-indigo-100"
-                        title="${this.t('students_view.chat_tooltip')}"
-                        @click=${(e) => { e.stopPropagation(); this._navigateToProfile(student.id, 'chat'); }}>
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
-                </button>
+        const name = student.name || this.t('students_view.name_missing');
+        return html`<li class="roster-row">
+            <span class="roster-initials" aria-hidden="true">${initials}</span>
+            <div class="roster-identity">
+                <button type="button" class="roster-name" @click=${() => this._navigateToProfile(student.id)}>${name}</button>
+                <span>${student.email}</span>
             </div>
-        `;
+            ${student.telegramChatId ? html`<small class="roster-connection">${this.t('students_view.telegram_connected')}</small>` : ''}
+            <button type="button" class="roster-message" title=${this.t('students_view.chat_tooltip')}
+                aria-label=${this.t('students_view.chat_tooltip')+' · '+name} @click=${() => this._navigateToProfile(student.id,'chat')}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 5h18v12H9l-5 4v-4H3z M7 9h10m-10 4h6"/></svg>
+            </button></li>`;
     }
 
     render() {
@@ -198,9 +152,9 @@ export class ProfessorStudentsView extends Localized(LitElement) {
              `;
         } else {
             content = html`
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <ul class="roster-list">
                     ${filteredStudents.map(student => this.renderStudentCard(student))}
-                </div>`;
+                </ul>`;
         }
 
         return html`
@@ -221,7 +175,7 @@ export class ProfessorStudentsView extends Localized(LitElement) {
                                 <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                                     <svg class="h-5 w-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                                 </div>
-                                <input type="search"
+                                <input type="search" aria-label="${this.t('students_view.search_placeholder')}"
                                        placeholder="${this.t('students_view.search_placeholder')}"
                                        .value=${this._searchTerm}
                                        @input=${this._handleSearchInput}

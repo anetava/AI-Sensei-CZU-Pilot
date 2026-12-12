@@ -1,3 +1,4 @@
+import {prepareAssessmentWrite} from '../shared/assessment-document.mjs';
 import {overviewMetrics} from './analytics-overview.mjs';
 import { collection, getDocs, query, orderBy, where, doc, updateDoc, addDoc, serverTimestamp, limit, writeBatch, runTransaction, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db, auth } from '../firebase-init.js';
@@ -158,8 +159,12 @@ export class ProfessorDataService {
             const newDocRef = doc(collection(this.db, 'lessons'));
             finalData.id = newDocRef.id; // Consistent with LessonEditor
 
-            await setDoc(newDocRef, finalData);
-            return finalData;
+            const {patch,keys}=prepareAssessmentWrite(finalData);
+            const batch=writeBatch(this.db);
+            batch.set(newDocRef,patch);
+            for(const [kind,key] of Object.entries(keys))batch.set(doc(newDocRef,'assessmentKeys',kind),{...key,ownerId:finalData.ownerId});
+            await batch.commit();
+            return {...finalData,...patch};
         } catch (error) {
             console.error("Error creating lesson:", error);
             showToast("Chyba při vytváření lekce.", "error");
@@ -186,7 +191,9 @@ export class ProfessorDataService {
                     ...commonData,
                     id: newDocRef.id
                 };
-                batch.set(newDocRef, finalData);
+                const {patch,keys}=prepareAssessmentWrite(finalData);
+                batch.set(newDocRef,patch);
+                for(const [kind,key] of Object.entries(keys))batch.set(doc(newDocRef,'assessmentKeys',kind),{...key,ownerId:finalData.ownerId});
             });
 
             await batch.commit();

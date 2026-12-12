@@ -9,6 +9,8 @@ import { functions, db, auth } from '../../firebase-init.js';
 import { getCollectionPath } from '../../utils/utils.js';
 import Chart from 'https://cdn.jsdelivr.net/npm/chart.js/auto/+esm';
 
+const scoreBands=['90–100%', '80–<90%', '70–<80%', '60–<70%', '<60%'];
+
 export class ProfessorAnalyticsView extends Localized(LitElement) {
     static properties = {
         _analyticsData: { state: true, type: Object },
@@ -18,6 +20,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
         // Research Engine State
         _classes: { state: true, type: Array },
         _selectedClassId: { state: true, type: String },
+        _selectedTopic: { state: true },
         _classReport: { state: true, type: Object },
         _reportError: { state: true },
         _actionMessage: { state:true },
@@ -92,6 +95,7 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
 
     _selectClass(classId) {
         this._selectedClassId = classId;
+        this._selectedTopic=0;
         this._reportError = false;
         this._actionMessage = '';
         this._classReport = null;
@@ -118,10 +122,10 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
     }
 
     updated(changedProperties) {
-        if (!this._isLoading && this._analyticsData) {
+        if (!this._isLoading && this._analyticsData && ['_analyticsData','_isLoading','_currentLang'].some(key=>changedProperties.has(key))) {
             this._renderCharts();
         }
-        if (this._classReport) {
+        if (this._classReport && ['_classReport','_isLoading','_currentLang'].some(key=>changedProperties.has(key))) {
             this._renderClassCharts();
         }
     }
@@ -146,9 +150,9 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                     datasets: [{
                         label: this.t('research.submission_events'),
                         data: this._analyticsData.charts.activity,
-                        backgroundColor: '#6366f1',
-                        borderRadius: 4,
-                        hoverBackgroundColor: '#4f46e5'
+                        backgroundColor: '#925067',
+                        borderRadius: 2,
+                        hoverBackgroundColor: '#68283e'
                     }]
                 },
                 options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } } } }
@@ -162,12 +166,12 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
             this._gradesChart = new Chart(ctxGrades, {
                 type: 'bar',
                 data: {
-                    labels: ['90–100%', '80–<90%', '70–<80%', '60–<70%', '<60%'],
+                    labels: scoreBands,
                     datasets: [{
                         label: this.t('research.student_count'),
                         data: this._analyticsData.charts.grades,
-                        backgroundColor: ['#22c55e', '#84cc16', '#eab308', '#f97316', '#ef4444'],
-                        borderRadius: 4
+                        backgroundColor: ['#354b48','#617873','#ac9b86','#b97870','#873c50'],
+                        borderRadius: 2
                     }]
                 },
                 options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } } } }
@@ -194,8 +198,8 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                     datasets: [{
                         label: this.t('research.failure_rate'),
                         data: values,
-                        backgroundColor: values.map(v => v > 50 ? '#ef4444' : '#eab308'),
-                        borderRadius: 4
+                        backgroundColor: values.map(v => v > 50 ? '#90445a' : '#9a8486'),
+                        borderRadius: 2
                     }]
                 },
                 options: {
@@ -253,146 +257,79 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
         }
     }
 
-    _renderMetricCard(title, value, detail) {
-        return html`<div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-            <h3 class="text-sm font-bold text-slate-600">${title}</h3>
-            <div class="text-3xl font-extrabold text-slate-900 mt-2">${value}</div>
-            ${detail ? html`<p class="text-xs text-slate-600 mt-2">${detail}</p>` : nothing}
-        </div>`;
+
+    _observation(topic) {
+        const lang=this._currentLang || 'cs',pct=new Intl.NumberFormat(lang,{maximumFractionDigits:1}).format(topic.failureRate)+' %';
+        if(lang==='en')return `${pct} of ${topic.attempts} scored attempts were below 50%.`;
+        if(lang==='pt-br')return `${pct} de ${topic.attempts} tentativas avaliadas ficaram abaixo de 50%.`;
+        return `Podíl výsledků pod 50 % činí ${pct}. Počet hodnocených pokusů: ${topic.attempts}.`;
     }
-
     render() {
-        if (this._isLoading) {
-            return html`<div class="flex justify-center items-center h-full"><div class="spinner w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div></div>`;
-        }
-
-        if (this._error) return html`<div class="text-center p-10 text-red-500">${this._error}</div>`;
-
-        const metrics = this._analyticsData;
-        const percent = n => n === null ? this.t('research.no_measurement') : new Intl.NumberFormat(this._currentLang,{maximumFractionDigits:1,style:'percent'}).format(n/100);
-
-        return html`
-            <div class="h-full flex flex-col bg-slate-50 overflow-hidden">
-                <header class="bg-white p-6 md:px-8 md:py-6 border-b border-slate-200 flex-shrink-0">
-                    <div class="max-w-7xl mx-auto w-full flex justify-between items-end">
-                        <div>
-                            <h1 class="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">${this.t('research.overview')}</h1>
-                            <p class="text-slate-500 mt-1 font-medium text-sm">${this.t('research.overview_desc')}</p>
-                        </div>
-                        <button aria-label="${this.t('common.reload')}" @click="${() => this._fetchData()}" class="p-2 text-slate-400 hover:text-indigo-600 bg-slate-50 rounded-lg">🔄</button>
-                    </div>
-                </header>
-
-                <div class="flex-grow overflow-y-auto p-6 md:p-8">
-                    <div class="max-w-7xl mx-auto space-y-10">
-
-                        <ante-module-guide .guide=${supportJourneys.analytics}
-                            .step=${this._classReport ? 'review' : this._selectedClassId ? 'generate' : 'select'} audience="teacher"></ante-module-guide>
-                        <!-- GLOBAL METRICS -->
-                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                            ${this._renderMetricCard(this.t('research.roster'),metrics.students)}
-                            ${this._renderMetricCard(this.t('research.weekly_active'),percent(metrics.engagement),this.t('research.share_of_roster',{count:metrics.active,total:metrics.students}))}
-                            ${this._renderMetricCard(this.t('research.observed_score'),percent(metrics.average),this.t('research.valid_scores',{count:metrics.scored,total:metrics.submissions}))}
-                            ${this._renderMetricCard(this.t('research.weekly_attempts'),metrics.recent,metrics.missingDates?this.t('research.date_exclusions',{count:metrics.missingDates}):'')}
-                        </div>
-
-                        <!-- GLOBAL CHARTS -->
-                        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 h-80">
-                            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 lg:col-span-2 flex flex-col">
-                                <h3 class="text-lg font-bold text-slate-800 mb-4">${this.t('research.global_activity')}</h3>
-                                <div class="flex-grow relative w-full h-full min-h-0"><canvas id="activityChart"></canvas></div>
-                            </div>
-                            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col">
-                                <h3 class="text-lg font-bold text-slate-800 mb-4">${this.t('research.percent_bands')}</h3>
-                                ${metrics.scored ? html`<div class="flex-grow relative w-full h-full min-h-0"><canvas id="gradesChart"></canvas></div>` : html`<p class="text-slate-600">${this.t('research.no_measurement')}</p>`}
-                            </div>
-                        </div>
-
-                        <!-- RESEARCH ENGINE SECTION -->
-                        <div class="bg-slate-900 rounded-3xl p-8 text-white shadow-xl relative overflow-hidden">
-                            <div class="absolute top-0 right-0 w-64 h-64 bg-indigo-600 rounded-full blur-3xl -mr-16 -mt-16 opacity-20 pointer-events-none"></div>
-
-                            <div class="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-8 border-b border-slate-700 pb-8">
-                                <div>
-                                    <h2 class="text-2xl font-bold flex items-center gap-3">
-                                        <span class="text-3xl">🔬</span> ${this.t('research.engine_title')}
-                                    </h2>
-                                    <p class="text-slate-400 mt-2">${this.t('research.engine_desc')}</p>
-                                </div>
-                                <div class="flex items-center gap-3 bg-slate-800 p-2 rounded-xl">
-                                    <span class="text-sm font-bold text-slate-400 px-2">${this.t('research.select_class_label')}</span>
-                                    <select
-                                        class="bg-slate-700 text-white border-none rounded-lg py-2 px-4 focus:ring-2 focus:ring-indigo-500 outline-none font-bold"
-                                        @change="${(e) => this._selectClass(e.target.value)}">
-                                        <option value="" disabled ?selected="${!this._selectedClassId}">${this.t('research.select_class_placeholder')}</option>
-                                        ${this._classes.map(c => html`
-                                            <option value="${c.id}" ?selected="${this._selectedClassId === c.id}">${c.name}</option>
-                                        `)}
-                                    </select>
-                                </div>
-                            </div>
-
-                            ${this._selectedClassId ? html`
-                                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                                    <!-- Controls -->
-                                    <div class="space-y-4">
-                                        <div class="bg-slate-800/50 p-6 rounded-2xl border border-slate-700">
-                                            <h3 class="font-bold text-lg mb-4">${this.t('research.actions')}</h3>
-                                            <button @click="${this._handleGenerateReport}" ?disabled="${this._generatingReport}"
-                                                class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 rounded-xl font-bold transition-all mb-3 flex justify-center items-center gap-2">
-                                                ${this._generatingReport ? html`<div class="spinner w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>` : '📊'}
-                                                ${this.t('research.generate_report')}
-                                            </button>
-                                            <div class="grid grid-cols-2 gap-3">
-                                                <button @click="${() => this._handleExport('json')}" ?disabled="${this._exporting}"
-                                                    class="py-3 bg-slate-700 hover:bg-slate-600 rounded-xl font-bold transition-all flex justify-center items-center gap-2">
-                                                    ${this.t('research.export_json')}
-                                                </button>
-                                                <button @click="${() => this._handleExport('csv')}" ?disabled="${this._exporting}"
-                                                    class="py-3 bg-slate-700 hover:bg-slate-600 rounded-xl font-bold transition-all flex justify-center items-center gap-2">
-                                                    ${this.t('research.export_csv')}
-                                                </button>
-                                            </div>
-                                            <p class="mt-4 text-xs text-slate-300">${this.t('research.summary_export')}</p>
-                                            <p role="status" class="mt-2 text-sm text-white">${this._actionMessage}</p>
-                                            ${this._classReport ? html`
-                                                <div class="mt-4 text-xs text-slate-500 text-center">
-                                                    ${this.t('research.last_generated')} ${this._classReport.generatedAt?.toDate ? this._classReport.generatedAt.toDate().toLocaleString(this._currentLang) : '—'}
-                                                </div>
-                                            ` : nothing}
-                                        </div>
-
-                                        <!-- Simple Metrics -->
-                                        ${this._classReport ? html`
-                                            <div class="bg-slate-800/50 p-6 rounded-2xl border border-slate-700">
-                                                <h3 class="font-bold text-slate-400 text-xs uppercase mb-4">${this.t('research.class_resilience')}</h3>
-                                                <p class="text-2xl font-bold">${this._classReport.metrics.behavioral.crisisCount ? this._classReport.metrics.behavioral.avgCrisisResolutionSeconds + ' s' : this.t('research.no_measurement')}</p>
-                                                <p class="text-sm text-slate-300">${this.t('research.measured_cases',{count:this._classReport.metrics.behavioral.crisisCount})}</p>
-                                            </div>
-                                        ` : nothing}
-                                    </div>
-
-                                    <!-- Charts -->
-                                    <div class="lg:col-span-2 bg-slate-800/50 p-6 rounded-2xl border border-slate-700 flex flex-col">
-                                        <h3 class="font-bold text-lg mb-2">${this.t('research.below_half')}</h3>
-                                        ${this._classReport?.metrics.cognitive.knowledgeHeatmap.length
-                                            ? html`<div class="flex-grow relative h-64"><canvas id="knowledgeChart"></canvas></div>`
-                                            : html`<div class="flex-grow flex items-center justify-center text-slate-500 italic">${this._reportError ? this.t('research.report_access') : this._classReport ? this.t('research.no_measurement') : this.t('research.report_empty')}</div>`
-                                        }
-                                    </div>
-                                </div>
-                            ` : html`
-                                <div class="text-center py-12 text-slate-500">
-                                    <div class="text-4xl mb-4 opacity-50">👈</div>
-                                    <p>${this.t('research.select_class_prompt')}</p>
-                                </div>
-                            `}
-                        </div>
-
-                    </div>
+        if(this._isLoading)return html`<p role="status" class="p-6">${this.t('common.loading')}</p>`;
+        if(this._error)return html`<section class="p-6"><p role="alert">${this._error}</p><button @click=${()=>this._fetchData()}>${this.t('common.reload')}</button></section>`;
+        const metrics=this._analyticsData, report=this._classReport;
+        const percent=n=>n==null?this.t('research.no_measurement'):new Intl.NumberFormat(this._currentLang,{maximumFractionDigits:1,style:'percent'}).format(n/100);
+        const cs={topic:'Detail lekce',next:'Další krok ve výuce',check:'Ověřte porozumění krátkou úlohou a porovnejte další pokus.',few:'Zatím máte k dispozici jediný pokus. Pro rozhodnutí o další výuce si vyžádejte další doklad.',positive:'U této lekce nebyl žádný z hodnocených pokusů pod polovinou bodů. Další ověření lze zaměřit na přenos do nové situace.',open:'Otevřít vybranou třídu',summary:'Výsledky ve vašich třídách',data:'Hodnoty grafu',visual:'Graf podle lekce'};
+        const en={topic:'Lesson detail',next:'Next teaching step',check:'Check understanding with a short task and compare the next attempt.',few:'A single attempt is available. Gather more evidence before making a teaching decision.',positive:'No scored attempts for this lesson fell below half marks. Consider checking transfer to a new situation.',open:'Open selected class',summary:'Results across your classes',data:'Chart values',visual:'Chart by lesson'};
+        const pt={topic:'Detalhe da aula',next:'Próximo passo no ensino',check:'Verifique a compreensão com uma tarefa curta e compare a próxima tentativa.',few:'Há apenas uma tentativa. Reúna mais evidências antes de decidir.',positive:'Nenhuma tentativa avaliada ficou abaixo da metade dos pontos. Verifique a aplicação em uma nova situação.',open:'Abrir a turma selecionada',summary:'Resultados das suas turmas',data:'Dados do gráfico',visual:'Gráfico por aula'};
+        const w=this._currentLang==='en'?en:this._currentLang==='pt-br'?pt:cs;
+        const topics=(report?.metrics?.cognitive?.knowledgeHeatmap || []).filter(t=>typeof t.topic==='string' && Number.isFinite(t.failureRate) && t.attempts>0);
+        const choice=topics[this._selectedTopic] || topics[0];
+        const facts=[
+            [this.t('research.roster'),metrics.students],
+            [this.t('research.weekly_active'),percent(metrics.engagement),this.t('research.share_of_roster',{count:metrics.active,total:metrics.students})],
+            [this.t('research.observed_score'),percent(metrics.average),this.t('research.valid_scores',{count:metrics.scored,total:metrics.submissions})],
+            [this.t('research.weekly_attempts'),metrics.recent,metrics.missingDates?this.t('research.date_exclusions',{count:metrics.missingDates}):'']
+        ];
+        return html`<section class="analysis-page"><style>
+            .analysis-page{--edge:var(--studio-rule,#d6cfca);--muted:var(--studio-muted,#605b59);--link:var(--studio-deep,#792d42);--paper:var(--studio-paper,#fffdf9);color:var(--studio-ink,#272629);width:100%;margin:auto;padding:clamp(1rem,3vw,2.4rem);line-height:1.55}
+            .analysis-page h1,.analysis-page h2,.analysis-page h3,.analysis-page p{margin:0}.analysis-page h1{font-size:clamp(2rem,4vw,3.8rem);line-height:1.05;font-weight:650;letter-spacing:-.05em}.analysis-page h2{font-size:clamp(1.35rem,2.35vw,1.95rem);font-weight:650;line-height:1.18;letter-spacing:-.035em}.analysis-page h3{font-size:1.05rem;font-weight:650}
+            .analysis-page header,.analysis-page .controls{display:flex;align-items:end;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+            .analysis-page header{padding-bottom:1.3rem}.analysis-page header>div>p,.analysis-page .muted,.analysis-page small{color:var(--muted)}
+            .analysis-page .anal-section{padding:1.4rem 0;border-top:1px solid var(--edge)}.analysis-page section+section{margin-top:.75rem}
+            .analysis-page .controls{margin:.8rem 0 1.15rem;justify-content:start;align-items:end}
+            .analysis-page label{display:grid;font-size:.92rem;font-weight:620;gap:.22rem}
+            .analysis-page :is(button,select){border:1px solid var(--edge);background:var(--paper);color:inherit;min-height:2.7rem;border-radius:.28rem;font:inherit;padding:.45rem .8rem}
+            .analysis-page :is(a,button,select,summary):focus-visible{outline:3px solid var(--link);outline-offset:3px}.analysis-page .primary{background:var(--link);color:var(--paper);border-color:var(--link)}
+            .analysis-page .chart-frame{position:relative;height:clamp(12rem,27vw,17rem);min-width:0}.analysis-page .split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(1rem,3vw,3.4rem)}
+            .analysis-page .guidance{padding:1.15rem;border-inline-start:3px solid var(--link);background:var(--studio-lilac,#f3e8e7);align-self:start;display:grid;gap:.65rem}
+            .analysis-page a,.analysis-page summary{color:var(--link);text-decoration:underline;text-underline-offset:.18em;font-weight:650;cursor:pointer}
+            .analysis-page .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:1rem 0 1.4rem;border-block:1px solid var(--edge)}
+            .analysis-page .facts>div{padding:.75rem .9rem .75rem 0;min-width:0}.analysis-page dt{font-size:.9rem}.analysis-page dd{font-weight:630;line-height:1.3;font-size:clamp(1.45rem,2.65vw,2rem);margin:.35rem 0;font-variant-numeric:tabular-nums}
+            .analysis-page .export{display:flex;gap:.45rem;flex-wrap:wrap;padding:.55rem 0}.analysis-page .details{margin-top:.65rem}
+            @media(max-width:720px){.analysis-page .split{grid-template-columns:1fr}.analysis-page .facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+            </style>
+            <header><div><h1>${this.t('research.overview')}</h1><p>${this.t('research.overview_desc')}</p></div><button @click=${()=>this._fetchData()}>${this.t('common.reload')}</button></header>
+            <section class="anal-section"><h2>${this.t('research.engine_title')}</h2>
+                <div class="controls"><label>${this.t('research.select_class_label')}
+                  <select @change=${e=>this._selectClass(e.target.value)}><option value="" disabled ?selected=${!this._selectedClassId}>${this.t('research.select_class_placeholder')}</option>
+                  ${this._classes.map(c=>html`<option value=${c.id} ?selected=${this._selectedClassId===c.id}>${c.name || c.title}</option>`)}</select></label>
+                  ${this._selectedClassId?html`<button class="primary" @click=${this._handleGenerateReport} ?disabled=${this._generatingReport}>${this.t('research.generate_report')}</button>`:nothing}
                 </div>
-            </div>
-        `;
+                ${!this._selectedClassId?html`<p class="muted">${this.t('research.select_class_prompt')}</p>`:html`
+                  ${this._reportError?html`<p role="alert">${this.t('research.report_access')}</p>`:nothing}
+                  ${choice?html`<div class="split"><div><h3>${this.t('research.below_half')}</h3><div class="chart-frame"><canvas role="img" aria-label=${w.visual} id="knowledgeChart"></canvas></div></div>
+                    <aside class="guidance"><label>${w.topic}<select @change=${e=>{this._selectedTopic=Number(e.target.value);}} .value=${String(topics.indexOf(choice))}>
+                        ${topics.map((item,i)=>html`<option value=${i} ?selected=${item===choice}>${item.topic}</option>`)}</select></label>
+                      <p>${this._observation(choice)}</p><h3>${w.next}</h3><p>${choice.attempts<2?w.few:choice.failureRate>0?w.check:w.positive}</p>
+                      <a href=${'#class-detail/'+encodeURIComponent(this._selectedClassId)}>${w.open}</a></aside></div>` :
+                      html`<p class="muted">${report?this.t('research.no_measurement'):this.t('research.report_empty')}</p>`}
+                  ${report?.metrics?.behavioral?html`<details class="details"><summary>${this.t('research.class_resilience')}</summary><p>${report.metrics.behavioral.crisisCount ? report.metrics.behavioral.avgCrisisResolutionSeconds+' s' : this.t('research.no_measurement')}</p></details>
+                    <small>${this.t('research.measured_cases',{count:report.metrics.behavioral.crisisCount})}</small>`:nothing}
+                  <div class="export"><button @click=${()=>this._handleExport('csv')} ?disabled=${this._exporting}>${this.t('research.export_csv')}</button>
+                    <button @click=${()=>this._handleExport('json')} ?disabled=${this._exporting}>${this.t('research.export_json')}</button></div><small>${this.t('research.summary_export')}</small>
+                  ${report?.generatedAt?.toDate ? html`<p><small>${this.t('research.last_generated')} ${report.generatedAt.toDate().toLocaleString(this._currentLang)}</small></p>`:nothing}`}
+                  <p role="status">${this._actionMessage}</p></section>
+            <section class="anal-section"><h2>${w.summary}</h2><dl class="facts">${facts.map(([name,value,detail])=>html`<div><dt>${name}</dt><dd>${value}</dd>${detail?html`<small>${detail}</small>`:nothing}</div>`)}</dl>
+               <div class="split"><div><h3>${this.t('research.global_activity')}</h3><div class="chart-frame"><canvas id="activityChart" role="img" aria-label=${this.t('research.global_activity')}></canvas></div>
+               <details><summary>${w.data}</summary><ol>${(metrics.charts?.activity || []).map((value,index,all)=>{
+                    const date=new Date();date.setDate(date.getDate()-(all.length-1-index));
+                    return html`<li>${date.toLocaleDateString(this._currentLang)} · ${value}</li>`;
+               })}</ol></details></div><div><h3>${this.t('research.percent_bands')}</h3>
+               ${metrics.scored ? html`<div class="chart-frame"><canvas id="gradesChart" role="img" aria-label=${this.t('research.percent_bands')}></canvas></div>
+               <details><summary>${w.data}</summary><ul>${(metrics.charts?.grades || []).map((value,i)=>html`<li>${scoreBands[i]} · ${value}</li>`)}</ul></details>`:html`<p>${this.t('research.no_measurement')}</p>`}</div></div>
+            </section><details class="details"><summary>${this._currentLang==='en'?'How to use this report':this._currentLang==='pt-br'?'Como usar este relatório':'Jak číst výsledky'}</summary><ante-module-guide .guide=${supportJourneys.analytics} .step=${report?'review':this._selectedClassId?'generate':'select'} audience="teacher"></ante-module-guide></details>
+        </section>`;
     }
 }
 

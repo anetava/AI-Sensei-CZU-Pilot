@@ -22,6 +22,7 @@ import { generateClassReport } from "./analytics";
 import { exportAnonymizedData } from "./export-engine";
 import { readVisibleLesson, teacherLesson, publishedFor, resolveClassCrisis } from "./lesson-access";
 import { storageBucketName } from "./storage-project";
+import { supervision, writeTeacherReply } from "./learner-supervision";
 import {
     documentId, canReadLegacyLibrary, isPracticalPhoto,
     requireCaller, requireCourseFile, requireLegacyAdmin, requireProfessor
@@ -1511,48 +1512,19 @@ exports.sendMessageFromStudent = onCall({ region: DEPLOY_REGION }, async (reques
 });
 
 exports.sendMessageToStudent = onCall({ region: DEPLOY_REGION, secrets: ["TELEGRAM_BOT_TOKEN"] }, async (request: CallableRequest) => {
-    requireProfessor(request.auth);
-    const { studentId, text } = request.data;
-    documentId(studentId);
-    if (!text) {
-        throw new HttpsError("invalid-argument", "Chybí ID studenta nebo text zprávy.");
-    }
-    try {
-        const conversationRef = db.collection("conversations").doc(studentId);
-        
-        const batch = db.batch();
-
-        // 1. Add Message (Atomic)
-        const messageRef = conversationRef.collection("messages").doc();
-        batch.set(messageRef, {
-            sender: "professor",
-            text: text,
-            type: "professor",
-            lessonId: "general",
-            timestamp: FieldValue.serverTimestamp(),
-        });
-
-        // 2. Update Metadata (Atomic)
-        // Use set with merge: true to ensure conversation doc exists
-        batch.set(conversationRef, {
-            lastMessage: text,
-            lastMessageTimestamp: FieldValue.serverTimestamp(),
-            professorHasUnread: false,
-        }, { merge: true });
-
-        await batch.commit();
-
-        const studentDoc = await db.collection("students").doc(documentId(studentId)).get();
-        if (studentDoc.exists && studentDoc.data()?.telegramChatId) {
-            const chatId = studentDoc.data()?.telegramChatId;
-            const notificationText = `*Nová zpráva od profesora:*\n\n${text}`;
-            await sendTelegramMessage(chatId, notificationText);
+    const teacher = requireProfessor(request.auth);
+    const { studentId, text } = request.data || {};
+    const chatId = await writeTeacherReply(db, teacher.uid, studentId, text);
+    if (chatId) {
+        try {
+            await sendTelegramMessage(chatId, `*Nová zpráva od profesora:*\n\n${text}`);
+        } catch {
+            // The consultation was committed. A notification failure must not
+            // invite the sender to submit a second copy of the message.
+            logger.warn("Consultation saved; the optional delivery notification failed.");
         }
-        return { success: true };
-    } catch (error) {
-        logger.error("Error sending message to student:", error);
-        throw new HttpsError("internal", "Odeslání selhalo.");
     }
+    return { success: true };
 });
 
 // ... (Rest of file unchanged) ...
@@ -1633,10 +1605,11 @@ exports.getAiStudentSummary = onCall({
     timeoutSeconds: 300, // <-- ZMENENÉ (5 minút) - AI volanie môže byť pomalé
     memory: "2GiB"
 }, async (request: CallableRequest) => {
-    requireProfessor(request.auth);
+    const teacher = requireProfessor(request.auth);
     const { studentId } = request.data;
     documentId(studentId);
 
+    const audience = await db.runTransaction(tx => supervision(db, tx, teacher.uid, studentId));
     try {
         // 1. Získať dáta študenta
         const studentDoc = await db.collection("students").doc(documentId(studentId)).get();
@@ -1670,10 +1643,9 @@ exports.getAiStudentSummary = onCall({
         });
 
         // 4. Získať konverzácie (len otázky od študenta)
-        const messagesSnapshot = await db.collection(`conversations/${studentId}/messages`)
-            .where("sender", "==", "student") // Hľadáme pole 'sender'
-            .limit(15) // Odstránené orderBy, aby sme nepotrebovali index
-            .get();
+        const messages = db.collection(`conversations/${studentId}/messages`).where("sender", "==", "student");
+        const visibleMessages = audience === 'school' ? messages.where("type", "==", "professor") : messages;
+        const messagesSnapshot = await visibleMessages.limit(15).get();
 
         const studentQuestions = messagesSnapshot.docs.map((doc: QueryDocumentSnapshot) => doc.data().text);
 
@@ -1705,21 +1677,12 @@ ${promptContext}
         const summary = await GeminiAPI.generateTextFromPrompt(finalPrompt);
 
         // ===== NOVÝ KROK: Uloženie analýzy do profilu študenta =====
-        try {
-            const studentRef = db.collection("students").doc(documentId(studentId));
-            await studentRef.update({
-                aiSummary: {
-                    text: summary, // Vygenerovaný text
-                    generatedAt: FieldValue.serverTimestamp() // Dátum generovania
-                }
+        await db.runTransaction(async tx => {
+            await supervision(db, tx, teacher.uid, studentId);
+            tx.update(db.collection("students").doc(studentId), {
+                aiSummary: {text: summary, generatedAt: FieldValue.serverTimestamp()}
             });
-            logger.log(`AI Summary saved for student ${studentId}`);
-        } catch (saveError) {
-            logger.error(`Failed to save AI summary for student ${studentId}:`, saveError);
-            // Nezastavíme funkciu, vrátime súhrn aj tak, len sa neuloží
-        }
-        // ========================================================
-
+        });
         return { summary: summary }; // Vrátime vygenerovaný text
 
     } catch (error) {

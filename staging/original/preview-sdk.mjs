@@ -128,18 +128,38 @@ export const db = { path: '' },
   functions = {},
   storage = {},
   analytics = null;
+// Seed two editable sample preparations once. Existing coursework, including deletions, is never replayed.
+function addCabinetSamples(records) {
+  if (!records['groups/'+rooms] || records['groups/'+rooms].ownerId!==accounts.professor.uid) return;
+  const now=Timestamp.now(), date=now.toDate();
+  date.setHours(0,0,0,0);
+  const own={ownerId:accounts.professor.uid,createdAt:now,updatedAt:now,language:'cs',type:'lesson',materials:[]};
+  const samples={
+    'lessons/horizont-porce':{...own,title:'Kolik váží porce pro hosta?',topic:'Ověření hmotnosti porce',subject:'Technologie přípravy pokrmů',
+      status:'published',isPublished:true,assignedToGroups:[rooms],availableAt:Timestamp.fromDate(date),
+      text_content:'## Kontrola před výdejem\nPředepsaná hmotnost přílohy je 120 g. Prázdná miska váží 83 g. Miska s porcí váží 195 g.\n\nVypočítejte hmotnost přílohy a zapište, o kolik se liší od předpisu. Jak byste vážení zopakovali s využitím táry?',
+      quiz:{title:'Hmotnost přílohy',questions:[{question_text:'Jaká je čistá hmotnost přílohy?',options:['112 g','120 g','195 g'],correct_option_index:0}]}},
+    'lessons/horizont-servis-koncept':{...own,title:'Jak doporučit hostovi vhodné menu',topic:'Doporučení menu',subject:'Komunikace v hotelnictví',
+      status:'draft',isPublished:false,assignedToGroups:[],text_content:'## Rozhovor s hostem\nHost má rozpočet 350 Kč. Ve dvojici připravte dvě otázky, které vám pomohou doporučit vhodné menu. Po rozhovoru vysvětlete, na které odpovědi jste své doporučení založili.'}
+  };
+  for (const [path,lesson] of Object.entries(samples)) if (!Object.hasOwn(records,path)) records[path]=lesson;
+}
 export async function initializeFirebase() {
   await withDatabaseLock(() => {
     const records = loadDocuments();
     const edition=localStorage.getItem(courseEditionKey);
-    if(edition === '5') return;
+    if(edition === '6') return;
+    addCabinetSamples(records);
+    if(edition === '5'){
+      localStorage.setItem(databaseKey,serialize(records));localStorage.setItem(courseEditionKey,'6');return;
+    }
     for(const [path,row] of Object.entries(schoolLabDocuments())) if (!Object.hasOwn(records,path)) records[path]=row;
     for(const person of Object.values(careerAccounts)){
       const profile=records['users/'+person.uid];
       if(profile?.institutionId===schoolId && !records['institutions/'+schoolId+'/members/'+person.uid])delete profile.institutionId;
     }
     if(['3','4'].includes(edition)){
-      localStorage.setItem(databaseKey,serialize(records));localStorage.setItem(courseEditionKey,'5');return;
+      localStorage.setItem(databaseKey,serialize(records));localStorage.setItem(courseEditionKey,'6');return;
     }
     if(!['1','2'].includes(edition) && Object.hasOwn(records,'groups/'+rooms)){
       for(const [path,lesson] of Object.entries(sampleCourses(accounts.professor.uid,rooms,Timestamp.now())))
@@ -156,7 +176,7 @@ export async function initializeFirebase() {
       if(Array.isArray(group[key])) group[key]=[...new Set([...group[key],demoPeople.learner2.uid,demoPeople.learner3.uid])];
     }
     localStorage.setItem(databaseKey,serialize(records));
-    localStorage.setItem(courseEditionKey,'5');
+    localStorage.setItem(courseEditionKey,'6');
   });
 }
 export function onAuthStateChanged(_auth, callback) {
@@ -248,7 +268,15 @@ function documentSnapshot(ref, records) {
   };
 }
 function frameworkAccess(path,records,write=false) {
-  const [base,school,collection,,sub,...rest]=path.split('/');
+  const [base,school,collection,kind,sub,...rest]=path.split('/');
+  if(base==='lessons' && collection==='assessmentKeys'){
+    const owner=records['lessons/'+school]?.ownerId;
+    const key=records[path];
+    if(owner!==auth.currentUser?.uid||auth.currentUser?.role!=='professor'||!['quiz','test'].includes(kind)||sub
+      || (!write && key && (key.ownerId!==owner || key.revision!==records['lessons/'+school]?.[kind+'KeyRevision'])))
+      throw Object.assign(Error('Toto řešení je přístupné pouze autorovi.'),{code:'permission-denied'});
+    return;
+  }
   if (base!=='institutions' || !['academicFrameworks','academicFrameworkDrafts'].includes(collection)) return;
   const role=records['institutions/'+school+'/members/'+auth.currentUser?.uid]?.role;
   const allowedRead=collection==='academicFrameworkDrafts' ? role==='admin' && !sub :
@@ -488,7 +516,12 @@ async function savePreviewAssessment(kind, data) {
     if (previous) {
       if (!sameAnswers(data.answers,previous.answers)) throw new Error('Tento pokus již byl odevzdán.');
     } else {
-      graded = scoreAssessment(lesson,kind,data.answers);
+      const revision=lesson[kind+'KeyRevision'];
+      if(revision && data.assessmentRevision!==revision)throw Error('Otázky se změnily. Znovu otevřete aktivitu.');
+      // The local callable stands in for trusted server grading in the isolated demonstration.
+      const key=revision?loadDocuments()['lessons/'+data.lessonId+'/assessmentKeys/'+kind]:undefined;
+      if(revision && key?.ownerId!==lesson.ownerId)throw Error('Klíč k hodnocení není k dispozici.');
+      graded = scoreAssessment(lesson,kind,data.answers,key);
       tx.set(resultRef,{...graded,studentId:actor.uid,lessonId:data.lessonId,...(groups.length === 1 ? {classId:groups[0]} : {}),submittedAt:serverTimestamp()});
     }
     return {data:{success:true,correct:graded.correct,totalQuestions:graded.totalQuestions,score:graded.score}};
