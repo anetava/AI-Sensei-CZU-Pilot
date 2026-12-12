@@ -170,7 +170,7 @@ class PhotoWorkshop extends PhotoPanel {
                   />`
                 : nothing}
             <label class="block">${l.title}<input class=${input} name="title" required maxlength="140" /></label>
-            <label class="block">${l.alt}<input class=${input} name="alt" required maxlength="400" /></label>
+            <label class="block">${l.alt}<textarea class=${input} name="alt" required maxlength="400"></textarea></label>
             <label class="block"
                 >${l.prompt}<textarea class=${input} name="prompt" required maxlength="1600"></textarea>
             </label>

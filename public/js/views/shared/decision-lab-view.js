@@ -492,7 +492,7 @@ class DecisionLabView extends LitElement {
             >
             <label
               ><span class="label">${this.l('Obhajoba rozhodnutí', 'Justification')}</span
-              ><textarea
+              ><textarea part="writing-field"
                 required
                 maxlength="1500"
                 placeholder=${this.l(
@@ -512,7 +512,7 @@ class DecisionLabView extends LitElement {
                   'Co byste příště ověřili nebo udělali jinak?',
                   'What would you verify or do differently next time?',
                 )}</span
-              ><textarea
+              ><textarea part="writing-field"
                 required
                 maxlength="1500"
                 ?disabled=${this.saving}

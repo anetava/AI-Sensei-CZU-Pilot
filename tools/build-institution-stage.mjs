@@ -7,6 +7,7 @@ await mkdir(out, { recursive: true });
 const files = [
   ['institution-stage/index.html','index.html'], ['institution-stage/access.css','access.css'],
   ['public/institution/workspace.css','workspace.css'], ['public/institution/lesson.css','lesson.css'],
+  ['public/institution/writing.css','writing.css'],
   ['public/institution/podily.webm','podily.webm']
 ];
 const allowed = new Set(['login.js', ...files.map(([, name]) => name)]);

@@ -1,4 +1,4 @@
-# AI Sensei - User Manual (Professor)
+# ANTE Studio - User Manual (Professor)
 
 ## 1. How to create a Knowledge Graph
 1. Navigate to the **Architect** module via the main menu.

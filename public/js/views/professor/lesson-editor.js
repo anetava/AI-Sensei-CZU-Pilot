@@ -666,7 +666,7 @@ export class LessonEditor extends BaseView {
         contentType: 'image/png',
         customMetadata: {
             'ownerId': auth.currentUser.uid,
-            'generatedBy': 'AI_Sensei'
+            'generatedBy': 'ANTE Studio'
         }
     };
     await uploadString(storageRef, base64Data, 'base64', metadata);
@@ -1161,12 +1161,12 @@ export class LessonEditor extends BaseView {
                                 </datalist>
                              </div>
                              <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-2">${translationService.t('professor.editor.subtitle')}</label>
-                                <input type="text"
+                                <label for="lesson-topic" class="block text-sm font-bold text-slate-700 mb-2">${translationService.t('professor.editor.subtitle')}</label>
+                                <textarea rows="4" id="lesson-topic"
                                     .value="${this.lesson.topic || ''}"
                                     @input="${e => this._applyPatch({ topic: e.target.value })}"
                                     class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
-                                    placeholder="${translationService.t('professor.editor.subtitlePlaceholder')}">
+                                    placeholder="${translationService.t('professor.editor.subtitlePlaceholder')}"></textarea>
                              </div>
                         </div>
                     </div>

@@ -61,7 +61,7 @@ export class ProfessorNavigation extends Localized(LitElement) {
                         A
                     </div>
                     <span class="ml-3 font-bold text-slate-800 text-lg tracking-tight group-hover:text-indigo-600 transition-colors">
-                        AI Sensei
+                        ANTE Studio
                     </span>
                 </div>
 

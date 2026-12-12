@@ -141,21 +141,21 @@ class AgentStudioView extends LitElement {
         <label>${m.profiles}<select .value=${this.profileId} @change=${e=>this.selectProfile(e.target.value)}>
           <option value="">${m.fresh}</option>${this.profiles.map(v=>html`<option value=${v.id} .selected=${this.profileId===v.id}>${v.name}</option>`)}
         </select></label>
-        <label>${m.name}<input maxlength="80" placeholder=${m.nameHint} .value=${f.name} @input=${e=>this.change('name',e.target.value)}></label>
-        <label>${m.objective}<textarea maxlength="500" placeholder=${m.objectiveHint} .value=${f.objective} @input=${e=>this.change('objective',e.target.value)}></textarea></label>
+        <label>${m.name}<input part="short-field" maxlength="80" placeholder=${m.nameHint} .value=${f.name} @input=${e=>this.change('name',e.target.value)}></label>
+        <label>${m.objective}<textarea part="writing-field" maxlength="500" placeholder=${m.objectiveHint} .value=${f.objective} @input=${e=>this.change('objective',e.target.value)}></textarea></label>
         <label>${m.source}<select .value=${f.lessonId} @change=${e=>this.change('lessonId',e.target.value)}>
            <option value="">${m.choose}</option>${this.sources.map(l=>html`<option value=${l.id} .selected=${f.lessonId===l.id}>${l.title || l.topic || l.id}</option>`)}
         </select></label>
         ${!this.sources.length && !this.busy?html`<p class="hint">${m.nothingToRead} <a href="#library">${m.library}</a></p>`:nothing}
         ${this.selected?html`<details><summary>${m.excerpt}</summary><pre>${sourceText(this.selected)}</pre></details><p class="hint">${m.sourceNote}</p>`:nothing}
         <fieldset><legend>${m.tools}</legend><div class="options">${steps.map(id=>html`<label class="check"><input type="checkbox" ?disabled=${!f.tools.includes(id) && f.tools.length >= 3} .checked=${f.tools.includes(id)} @change=${e=>this.change('tools',e.target.checked?[...f.tools,id]:f.tools.filter(x=>x!==id))}>${c[id]}</label>`)}</div></fieldset>
-        <label>${m.instructions}<textarea maxlength="400" .value=${f.instructions} @input=${e=>this.change('instructions',e.target.value)}></textarea></label>
+        <label>${m.instructions}<textarea part="writing-field" maxlength="400" .value=${f.instructions} @input=${e=>this.change('instructions',e.target.value)}></textarea></label>
         <p class="hint">${this.available?m.online:m.offline}</p>
         <div class="actions"><button @click=${()=>this.act('save')}>${m.save}</button>
         <button class="primary" @click=${()=>this.act('template')}>${m.template}</button>
         <button ?disabled=${!this.available} @click=${()=>this.act('model')}>${m.model}</button></div></fieldset></section>
         ${p?html`<section><h2 id="review" tabindex="-1">${m.review}</h2><p class="hint">${p.mode==='model'?m.generated:m.templated} · ${m.sourceCheck}</p>
-            ${p.sections.map(s=>html`<div class="output"><label>${copy[p.language][s.id]}<textarea rows="4" maxlength="1500" ?disabled=${this.busy} .value=${s.text} @input=${e=>this.editOutput(s.id,e.target.value)}></textarea></label>
+            ${p.sections.map(s=>html`<div class="output"><label>${copy[p.language][s.id]}<textarea part="writing-field" rows="4" maxlength="1500" ?disabled=${this.busy} .value=${s.text} @input=${e=>this.editOutput(s.id,e.target.value)}></textarea></label>
             <details><summary>${m.evidence}</summary><blockquote>${s.quote}</blockquote></details></div>`)}
             <div class="actions"><button class="primary" ?disabled=${this.busy || !validSections(p.profile,p.sections,p.source)} @click=${()=>this.act('approve')}>${m.decision}</button>
             <button ?disabled=${this.busy} @click=${()=>{this.proposal=null;this.notice='';}}>${m.cancel}</button></div></section>`:nothing}

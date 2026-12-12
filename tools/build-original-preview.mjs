@@ -150,7 +150,7 @@ const policy = (localAdaptio) =>
     "form-action 'none'",
   ].join('; ');
 const banner =
-  '<aside id="preview-bar" aria-label="Testovací prostředí"><span><strong>Testovací ANTE Academy</strong><span id="preview-identity"></span> · <span id="preview-note">Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.</span></span><span id="preview-accounts" hidden><button type="button" data-role="professor">Vstoupit jako ukázkový učitel</button><button type="button" data-role="student">Vstoupit jako ukázkový student</button></span><span id="preview-links"><a id="preview-institution" href="/institution/?role=admin" target="_blank" rel="noopener noreferrer" hidden>Správa ukázkové školy</a> <a id="preview-second-role" target="_blank" rel="noopener noreferrer" hidden></a></span></aside>';
+  '<aside id="preview-bar" aria-label="Testovací prostředí"><span><strong>Testovací ANTE Studio</strong><span id="preview-identity"></span> · <span id="preview-note">Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.</span></span><span id="preview-accounts" hidden><button type="button" data-role="professor">Vstoupit jako ukázkový učitel</button><button type="button" data-role="student">Vstoupit jako ukázkový student</button></span><span id="preview-links"><a id="preview-institution" href="/institution/?role=admin" target="_blank" rel="noopener noreferrer" hidden>Správa ukázkové školy</a> <a id="preview-second-role" target="_blank" rel="noopener noreferrer" hidden></a></span></aside>';
 
 // Include only a separately prepared static demonstration. Never copy a checkout
 // or provider source into a preview, including its configuration and credentials.
@@ -179,6 +179,11 @@ async function copyAdaptioDemo(source, target) {
     errorOnExist: true,
     force: false,
   });
+  const entry = path.join(target, 'index.html');
+  const html = await readFile(entry, 'utf8');
+  const stylesheet = '<link rel="stylesheet" href="../institution/writing.css">';
+  const branded = html.replace(/ · ANTE Academy<\/title>/, ' · ANTE Studio</title>');
+  await writeFile(entry, branded.includes(stylesheet) ? branded : branded.replace('</head>', stylesheet + '</head>'));
 }
 
 export async function buildOriginalPreview(destination, { adaptioDist } = {}) {
@@ -199,13 +204,13 @@ export async function buildOriginalPreview(destination, { adaptioDist } = {}) {
     const institution = path.join(temp, 'institution');
     await mkdir(institution);
     // Only the browser-local demonstration. The authenticated Firebase entry point has its own build.
-    const demoFiles = ['index.html','workspace.mjs','workspace.css','data.mjs','lesson.mjs','lesson.css','podily.webm'];
+    const demoFiles = ['index.html','workspace.mjs','workspace.css','writing.css','data.mjs','lesson.mjs','lesson.css','podily.webm'];
     for (const file of demoFiles)
       await copyFile(path.join(publicDir, 'institution', file), path.join(institution, file));
     const demoIndex = path.join(institution, 'index.html');
     const demoHtml = (await readFile(demoIndex, 'utf8'))
       .replace('<div data-demo-root>', '<div data-demo-root="cabinet">')
-      .replace(/<title>[^<]*<\/title>/, '<title>Akademie Horizont · ANTE Academy</title>')
+      .replace(/<title>[^<]*<\/title>/, '<title>Akademie Horizont · ANTE Studio</title>')
       .replace('<head>',
       '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; media-src \'self\'; base-uri \'none\'; form-action \'none\'"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">');
     await writeFile(demoIndex, demoHtml);

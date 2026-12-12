@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { buildInstitutionPreview } from '../tools/build-institution-preview.mjs';
 
-const files = ['data.mjs', 'index.html', 'lesson.css', 'lesson.mjs', 'podily.webm', 'workspace.css', 'workspace.mjs'];
+const files = ['data.mjs', 'index.html', 'lesson.css', 'lesson.mjs', 'podily.webm', 'workspace.css', 'workspace.mjs', 'writing.css'];
 
 async function withBuild(t) {
     const dir = await mkdtemp(path.join(tmpdir(), 'ante-institution-test-'));

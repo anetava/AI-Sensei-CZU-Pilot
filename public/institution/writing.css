@@ -1,0 +1,45 @@
+/* Shared by the classroom, institution workspace and embedded teaching tools. */
+:root {
+  --ante-writing-height: 11rem;
+  --ante-writing-focus: #4f46b8;
+}
+
+:root textarea,
+::part(writing-field) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--ante-writing-height);
+  padding: .8rem 1rem;
+  font-size: 1rem;
+  line-height: 1.6;
+  resize: vertical;
+  scroll-padding-block: .8rem;
+}
+
+:root input:is(:not([type]), [type="text"], [type="email"], [type="password"], [type="url"], [type="search"], [type="tel"]),
+::part(short-field) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 3rem;
+  font-size: 1rem;
+}
+
+:root :is(input, textarea, [contenteditable="true"]):focus-visible,
+::part(writing-field):focus-visible,
+::part(short-field):focus-visible {
+  outline: 2px solid var(--ante-writing-focus);
+  outline-offset: 2px;
+}
+
+/* Leave room for the send control inside the compact message composer. */
+textarea#chat-input {
+  min-height: 5rem;
+  padding-inline-end: 7rem;
+}
+
+@media (max-width: 640px) {
+  :root { --ante-writing-height: 10rem; }
+}

@@ -1,4 +1,4 @@
-/* Teacher workspace inside the existing AI Sensei shell */
+/* Teacher workspace inside the existing ANTE Studio shell */
 .ante-studio {
   --studio-ink: #1d2340;
   --studio-muted: #505d70;
@@ -47,4 +47,25 @@ login-view .ante-language { align-self: flex-end; margin-bottom: 1rem; }
   .ante-actions { grid-template-columns: 1fr; gap: .5rem; }
   .ante-action { min-height: unset; padding: .85rem; }
   .ante-studio-controls { flex-wrap: wrap; }
+}
+
+.ante-login-identity {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+  width: 100%;
+  max-width: 32rem;
+  margin-bottom: 1.25rem;
+}
+.ante-login-identity strong { font-size: 1.25rem; color: #312e81; }
+login-view .ante-login-identity .ante-language { margin-bottom: 0; }
+
+@media (max-width: 640px) {
+  :root professor-app main,
+  student-dashboard main > .max-w-7xl { padding-inline: 1rem; }
+  practice-view [data-tour="practice-start"],
+  student-practice-view > .max-w-3xl { padding-inline: 0; }
+  :root photo-workshop > section { padding-inline: 1rem; }
 }

@@ -138,8 +138,8 @@ export class LiveClassroomView extends Localized(LitElement) {
         const c = this.txt;
         return html`<form class="card" @submit=${this.start}>
           ${this.latest ? html`<h2>${c.newQuestion}</h2>` : nothing}
-          <label>${c.question}<textarea name="question" required maxlength="240"></textarea></label>
-          ${[1,2,3,4].map(i => html`<label>${c.option} ${i} ${i > 2 ? '('+c.optional+')' : ''}<input name="choice" ?required=${i<=2} maxlength="100"></label>`)}
+          <label>${c.question}<textarea part="writing-field" name="question" required maxlength="240"></textarea></label>
+          ${[1,2,3,4].map(i => html`<label>${c.option} ${i} ${i > 2 ? '('+c.optional+')' : ''}<input part="short-field" name="choice" ?required=${i<=2} maxlength="100"></label>`)}
           <button type="submit" class="primary action" ?disabled=${this.working}>${c.start}</button></form>`;
     }
     result() {

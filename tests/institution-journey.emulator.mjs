@@ -46,7 +46,7 @@ test('distinct signed-in accounts publish, study, submit, review and manage enro
   const server = createServer(async (req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     const name = pathname === '/' ? 'index.html' : pathname.slice(1);
-    const types = { 'index.html':'text/html', 'workspace.css':'text/css', 'lesson.css':'text/css', 'access.css':'text/css', 'login.js':'text/javascript', 'podily.webm':'video/webm' };
+    const types = { 'index.html':'text/html', 'writing.css':'text/css', 'workspace.css':'text/css', 'lesson.css':'text/css', 'access.css':'text/css', 'login.js':'text/javascript', 'podily.webm':'video/webm' };
     if (!Object.hasOwn(types, name)) {res.writeHead(404).end(); return;}
     try {
       const body = await readFile(new URL('../dist/institution-stage/' + name, import.meta.url));

@@ -1,8 +1,8 @@
-# AI Sensei - Intelligent Educational Platform (v1.0.0)
+# ANTE Studio - Intelligent Educational Platform (v1.0.0)
 
-AI Sensei is a comprehensive educational platform that leverages AI to support professors and engage students.
+ANTE Studio is a comprehensive educational platform that leverages AI to support professors and engage students.
 
-## ANTE Academy – institucionální verze
+## ANTE Studio – institucionální verze
 
 Vývojová větev `ante-institution-v2` rozšiřuje stávající učitelský kabinet a studentský portál. Učitel může připravit hodinu z 21 metod, vést živou otázku nebo zadat a vyhodnotit projekt. Ověřené pracovní postupy a další priority shrnuje [stav vývoje](DEVELOPMENT_STATUS.md). Učitel najde v nabídce **Adaptio** pro začínající a uvádějící učitele a **Zpětná vazba** pro vstup do nástrojů REFLEXE a vlastního portfolia pedagogické praxe.
 

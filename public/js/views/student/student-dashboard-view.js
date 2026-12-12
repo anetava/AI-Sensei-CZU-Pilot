@@ -129,8 +129,8 @@ class StudentDashboard extends Localized(LitElement) {
                     <div class="flex flex-col h-full">
                         <div class="p-6 border-b border-slate-200">
                             <h1 class="text-xl font-bold text-slate-900 flex items-center gap-2">
-                                <span class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white text-lg">S</span>
-                                ${this.t('common.app_name') || 'AI Sensei'}
+                                <span class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white text-lg" aria-hidden="true">A</span>
+                                <span>${this.t('common.app_name') || 'ANTE Studio'}</span>
                             </h1>
                             <p class="text-sm text-slate-500 mt-1">${this.t('student.portal_title')}</p>
                         </div>
@@ -178,8 +178,9 @@ class StudentDashboard extends Localized(LitElement) {
                     </div>
                 </nav>
 
-                <main class="flex-1 md:ml-64 h-full overflow-y-auto transition-all duration-200 pb-24 md:pb-0">
+                <main class="flex-1 md:ml-64 h-full overflow-y-auto pb-24 md:pb-0">
                     <div class="p-6 md:p-8 max-w-7xl mx-auto">
+                        <div class="md:hidden mb-4 font-bold text-indigo-900">${this.t('common.app_name') || 'ANTE Studio'}</div>
                         ${this.renderContent()}
                     </div>
                 </main>

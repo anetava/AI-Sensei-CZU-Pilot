@@ -98,7 +98,7 @@
   },
   "app": {
     "description": "Inteligentní vzdělávací platforma",
-    "title": "AI Sensei"
+    "title": "ANTE Studio"
   },
   "architect": {
     "title": "Architekt předmětu",
@@ -166,9 +166,9 @@
     "error_identity_missing": "Nepodařilo se ověřit přihlášený účet. Obnovte stránku a zkuste zprávu odeslat znovu."
   },
   "auth": {
-    "institution_demo": "Vyzkoušet ukázkovou instituci ANTE Academy",
+    "institution_demo": "Vyzkoušet ukázkovou instituci ANTE Studio",
     "back_to_roles": "Zpět na výběr role",
-    "branding_desc": "AI Sensei je inteligentní platforma spojující učitele a studenty. Vytvářejte interaktivní lekce, sledujte pokrok a využijte sílu AI.",
+    "branding_desc": "ANTE Studio je inteligentní platforma spojující učitele a studenty. Vytvářejte interaktivní lekce, sledujte pokrok a využijte sílu AI.",
     "branding_title_1": "Budoucnost",
     "branding_title_2": "Vzdělávání",
     "community_join": "Připojte se k rostoucí komunitě",
@@ -186,7 +186,7 @@
     "error_too_many_requests": "Příliš mnoho pokusů. Zkuste to prosím později.",
     "error_user_disabled": "Tento účet byl deaktivován.",
     "error_weak_password": "Heslo je příliš slabé (min. 6 znaků).",
-    "footer_rights": "© 2024 AI Sensei. Všechna práva vyhrazena.",
+    "footer_rights": "© 2024 ANTE Studio. Všechna práva vyhrazena.",
     "have_account": "Už máte účet?",
     "login_as_professor": "Přihlášení pro učitele",
     "login_as_student": "Přihlášení pro studenty",
@@ -264,7 +264,7 @@
   "common": {
     "app_init_error": "Chyba inicializace aplikace",
     "app_loading": "Spouštím aplikaci...",
-    "app_name": "AI Sensei",
+    "app_name": "ANTE Studio",
     "app_role_error": "Nepodařilo se získat roli uživatele.",
     "app_setting_account": "Nastavuji účet...",
     "back": "Zpět",
@@ -296,7 +296,7 @@
     "logout": "Odhlásit se",
     "magic_error": "Chyba generování",
     "magic_overlay_desc": "Vytvářím pro vás výukové materiály na míru...",
-    "magic_overlay_title": "✨ AI Sensei pracuje",
+    "magic_overlay_title": "✨ ANTE Studio pracuje",
     "magic_status_generating": "Generuji",
     "modal_error_elements": "Chyba: Nenalezeny prvky modálního okna",
     "modal_error_load": "Nepodařilo se otevřít knihovnu",
@@ -434,14 +434,14 @@
       "success_created": "Úspěšně vytvořeno!",
       "thinking": "AI přemýšlí...",
       "tip_desc": "Toto je návrh generovaný umělou inteligencí. Můžete jej libovolně upravit. Uložte změny v této sekci tlačítkem vpravo dole.",
-      "tip_title": "Tip od AI Sensei",
+      "tip_title": "Tip z ANTE Studia",
       "title": "AI Generátor",
       "unknown_preview": "Neznámý typ náhledu: {type}",
       "unknown_type": "Neznámý typ",
       "warning_no_files": "⚠️ Pozor: Bez nahraných souborů může AI halucinovat (vymýšlet si fakta)."
     },
     "ai_tip_desc": "Toto je návrh generovaný umělou inteligencí. Můžete jej libovolně upravit. Uložte změny v této sekci tlačítkem vpravo dole.",
-    "ai_tip_title": "Tip od AI Sensei:",
+    "ai_tip_title": "Tip z ANTE Studia:",
     "assign_class": "Přiřazení ke třídám",
     "audio": {
       "add_alex": "+ [Alex] (Muž)",
@@ -732,7 +732,7 @@
     }
   },
   "header": {
-    "brand": "AI Sensei",
+    "brand": "ANTE Studio",
     "logout": "Odhlásit se",
     "profile": "Profil",
     "roleProfessor": "Profesor",
@@ -786,7 +786,7 @@
     "magic_error": "Chyba ❌",
     "magic_files_required_tooltip": "Pro magické generování musíte nahrát alespoň jeden soubor.",
     "magic_overlay_desc": "Vytvářím pro vás výukové materiály na míru...",
-    "magic_overlay_title": "AI Sensei pracuje",
+    "magic_overlay_title": "ANTE Studio pracuje",
     "magic_preparing": "Připravuji magii...",
     "magic_requires_files": "Pro magii musíte nahrát soubory",
     "magic_success_title": "✨ Hotovo! Vaše lekce je připravena.",
@@ -924,7 +924,7 @@
       "library_files_added": "Přidáno {count} souborů z knihovny.",
       "magicGenerate": "Generovat pomocí AI",
       "magic_generating_desc": "Generuji veškerý obsah lekce. Může to chvíli trvat.",
-      "magic_generating_title": "AI Sensei kouzlí...",
+      "magic_generating_title": "ANTE Studio kouzlí...",
       "magic_generator_desc": "Vytvořte kompletní lekci z PDF souboru během vteřiny.",
       "magic_subtitle_animated": "Generuji obsah lekce z vašich souborů",
       "magic_title_animated": "Vytvářím magii...",
@@ -1264,7 +1264,7 @@
     "no_tour": "Pro tuto obrazovku zatím není k dispozici komentovaná prohlídka.",
     "placeholder": "Na co se chcete průvodce zeptat?",
     "start_tour": "Spustit prohlídku",
-    "system_instruction": "Jste průvodce aplikací AI Sensei. Odpovídejte v češtině a uživateli vykejte. Vycházejte z poskytnutého popisu aplikace, role uživatele a aktuální obrazovky. Popište pouze postupy, které máte doložené v podkladech.",
+    "system_instruction": "Jste průvodce aplikací ANTE Studio. Odpovídejte v češtině a uživateli vykejte. Vycházejte z poskytnutého popisu aplikace, role uživatele a aktuální obrazovky. Popište pouze postupy, které máte doložené v podkladech.",
     "title": "Průvodce aplikací",
     "welcome_ai": "S čím potřebujete v aplikaci pomoci?"
   },

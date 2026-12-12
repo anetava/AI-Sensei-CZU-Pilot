@@ -158,7 +158,7 @@ export class AppNavigation extends LitElement {
             <div>
                 <div class="logo-row" @click=${() => this._navigateTo('dashboard')}>
                     <div class="logo-badge">A</div>
-                    <div class="logo-text">AI Sensei</div>
+                    <div class="logo-text">ANTE Studio</div>
                 </div>
 
                 <div class="nav-section">

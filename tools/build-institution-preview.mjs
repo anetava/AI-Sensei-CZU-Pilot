@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // Only the offline Linhart institution belongs in this artifact. The rest of public/
 // also contains the live Firebase application and historical entry points.
 const sourceDirectory = fileURLToPath(new URL('../public/institution/', import.meta.url));
-const assets = ['index.html', 'workspace.css', 'workspace.mjs', 'data.mjs', 'lesson.css', 'lesson.mjs', 'podily.webm'];
+const assets = ['index.html', 'workspace.css', 'writing.css', 'workspace.mjs', 'data.mjs', 'lesson.css', 'lesson.mjs', 'podily.webm'];
 const policy = [
     "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:",
     "media-src 'self'", "connect-src 'none'", "base-uri 'none'", "form-action 'none'", "object-src 'none'"

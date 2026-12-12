@@ -1,4 +1,4 @@
-// Firebase Hosting environment boundary for ANTE Academy.
+// Firebase Hosting environment boundary for ANTE Studio.
 const PILOT = 'ai-sensei-czu-pilot';
 const PROD = 'ai-sensei-prod';
 export const CABINET_EMULATOR_PROJECT = 'demo-ante-cabinet';

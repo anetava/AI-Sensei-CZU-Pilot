@@ -308,12 +308,15 @@ export class LoginView extends Localized(LitElement) {
             </div>
 
             <div class="w-full lg:w-1/2 flex flex-col items-center justify-center p-8 bg-white relative">
-                <label class="ante-language">
-                    <span>${this.t('studio.language')}</span>
-                    <select aria-label=${this.t('studio.language')} @change=${event => translationService.changeLanguage(event.target.value)}>
-                        ${SUPPORTED_LANGUAGES.map(lang => html`<option value=${lang.code} ?selected=${lang.code === this._currentLang}>${lang.name}</option>`)}
-                    </select>
-                </label>
+                <div class="ante-login-identity">
+                    <strong>${this.t('common.app_name')}</strong>
+                    <label class="ante-language">
+                        <span>${this.t('studio.language')}</span>
+                        <select aria-label=${this.t('studio.language')} @change=${event => translationService.changeLanguage(event.target.value)}>
+                            ${SUPPORTED_LANGUAGES.map(lang => html`<option value=${lang.code} ?selected=${lang.code === this._currentLang}>${lang.name}</option>`)}
+                        </select>
+                    </label>
+                </div>
                 ${!this._selectedRole ? this.renderRoleSelection() : this.renderLoginForm()}
             </div>
         </div>

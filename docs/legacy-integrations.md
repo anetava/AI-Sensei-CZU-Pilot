@@ -1,6 +1,6 @@
-# AI Sensei legacy integrations
+# ANTE Studio legacy integrations
 
-The Linhart institution preview runs independently of the AI Sensei backend. The following settings apply only when an operator explicitly deploys the legacy services to a chosen Firebase project.
+The Linhart institution preview runs independently of the ANTE Studio backend. The following settings apply only when an operator explicitly deploys the legacy services to a chosen Firebase project.
 
 ## Legacy administrator
 
