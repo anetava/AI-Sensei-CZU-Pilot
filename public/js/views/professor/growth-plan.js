@@ -1,4 +1,6 @@
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import '../../components/module-guide.js';
+import { professionalJourneys } from '../../shared/journeys/professional.mjs';
 import { repeat } from 'https://cdn.jsdelivr.net/npm/lit-html@3.3.3/directives/repeat.js';
 import { inductionMilestones, inductionSources } from '../../shared/teacher-induction.mjs';
 import { competencyGroups, competencyLevels, frameworkSources } from '../../shared/teacher-competencies.mjs';
@@ -187,7 +189,10 @@ class GrowthPlan extends LitElement {
 
     _start() {
         const selected = inductionMilestones.find(item => item.id === this._milestone);
-        return html`<section class="growth-section">
+        const record = selected && this._entry('start-' + selected.id, 'milestone', selected.title);
+        const step = !selected ? 'plan' : record.fields.evidence || record.fields.status === 'Reflektováno' ? 'reflect' : 'milestone';
+        return html`<ante-module-guide .guide=${professionalJourneys.start} .step=${step} audience="teacher"></ante-module-guide>
+        <section class="growth-section">
             <h2>Adaptační období</h2>
             <p>Upravte šablonu podle oboru, pracoviště a potřeb, které jste dohodli s uvádějícím učitelem. Termíny a průběh ověřuje škola podle skutečného pracovního poměru a případných přerušení.</p>
             <label>Část adaptačního plánu<select aria-label="Část adaptačního plánu" .disabled=${this.busy} @change=${event => { this._milestone = event.target.value; }}>
@@ -212,7 +217,8 @@ class GrowthPlan extends LitElement {
         const isMinistry = group.framework === 'KRAAU';
         const entry = this._entry('skill-' + item.id, 'competency', item.title);
         const f = entry.fields;
-        return html`<section class="growth-section">
+        return html`<ante-module-guide .guide=${professionalJourneys.skills} .step=${entry.version || this._drafts.has(entry.id) ? 'record' : 'choose'} audience="teacher"></ante-module-guide>
+        <section class="growth-section">
             <h2>Mapa profesních kompetencí</h2>
             <div class="growth-fields">
                 <label>Rámec<select aria-label="Rámec" .disabled=${this.busy} @change=${event =>

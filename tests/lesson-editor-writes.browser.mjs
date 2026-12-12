@@ -101,7 +101,7 @@ test('original teacher lesson editor preserves document and author boundaries ac
         assert.deepEqual(await savedLesson(page, b), originalB);
         await page.reload();
         await expect(title).toHaveValue('Lekce B');
-        await expect(editor.getByRole('button', {name:/Podcast/})).toContainText('Klikni pro vytvoření');
+        await expect(editor.getByRole('button', {name:/Podcast/})).toContainText('Vytvořit obsah');
     });
 
     await t.test('deleting the last test question and podcast line survives a reload', async t => {
@@ -115,7 +115,7 @@ test('original teacher lesson editor preserves document and author boundaries ac
         await expect.poll(() => savedLesson(page, a)).toMatchObject({test:[], podcast_script:[], text_content:'Původní text A'});
         await page.reload();
         for (const name of [/Závěrečný test/, /Podcast/]) {
-            await expect(editor.getByRole('button', {name})).toContainText('Klikni pro vytvoření');
+            await expect(editor.getByRole('button', {name})).toContainText('Vytvořit obsah');
         }
     });
 

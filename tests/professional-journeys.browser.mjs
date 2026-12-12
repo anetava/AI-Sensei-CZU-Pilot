@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, expect } from '@playwright/test';
+import { buildOriginalPreview } from '../tools/build-original-preview.mjs';
+import { nextGrowthStep } from '../public/js/shared/journeys/professional.mjs';
+
+test('a different goal or a simulation cannot stand in for classroom evidence', () => {
+    const goal = {id:'goal'};
+    const evidence = {type:'evidence',fields:{goalId:'another',performance:'real'}};
+    assert.equal(nextGrowthStep(null,[evidence]), 'goal');
+    assert.equal(nextGrowthStep(goal,[evidence]), 'rehearse');
+    const rows = [evidence,{type:'rehearsal',fields:{goalId:'goal'}},{type:'evidence',fields:{goalId:'goal',performance:'simulated'}}];
+    assert.equal(nextGrowthStep(goal,rows), 'apply');
+    assert.equal(nextGrowthStep(goal,[...rows,{type:'evidence',fields:{goalId:'goal',performance:'real'}}]), 'review');
+});
+
+async function openSchool(t) {
+    const folder = await mkdtemp(join(tmpdir(),'ante-professional-journey-'));
+    t.after(()=>rm(folder,{recursive:true,force:true}));
+    const dist = process.env.ANTE_ORIGINAL_PREVIEW_DIST || await buildOriginalPreview(join(folder,'site'));
+    const browser = await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || undefined});
+    t.after(()=>browser.close());
+    const context = await browser.newContext({viewport:{width:1280,height:850}});
+    const origin = 'http://127.0.0.1:39568';
+    const errors = [];
+    await context.route('**/*',route=>{
+        const url = new URL(route.request().url());
+        return url.origin===origin ? route.fulfill({path:join(dist,url.pathname==='/'?'index.html':url.pathname)}) : route.abort();
+    });
+    const enter = async (role,hash) => {
+        const page = await context.newPage();
+        page.setDefaultTimeout(7500);
+        page.on('pageerror',error=>errors.push(error.message));
+        await page.goto(origin+'/?previewRole='+role+'#'+hash);
+        return page;
+    };
+    return {enter,dist,errors};
+}
+
+test('the teacher moves from a goal through rehearsal to a real, privately selected portfolio result', {timeout:90000}, async t=>{
+    const {enter,errors} = await openSchool(t);
+    const page = await enter('professor','adaptio/today');
+    const cabinet = page.locator('teacher-growth');
+    const step = cabinet.locator('ante-module-guide [aria-current="step"]');
+    await expect(step).toHaveText('Stanovit cíl');
+    await cabinet.getByRole('link',{name:'Stanovit první cíl'}).click();
+    await cabinet.getByLabel('Název cíle').fill('Zdůvodnění z grafu');
+    await cabinet.getByLabel('Co jsem zaznamenal/a ve výuce').fill('Odpovědi vynechávají jednotku.');
+    await cabinet.getByLabel('Co příště vyzkouším a podle čeho poznám změnu').fill('Pět dvojic spojí hodnotu s jednotkou.');
+    await cabinet.getByRole('button',{name:'Uložit rozvojový cíl'}).click();
+    await expect(step).toHaveText('Vrátit se k cíli');
+    await cabinet.getByRole('link',{name:'Dnes',exact:true}).click();
+    await expect(step).toHaveText('Nacvičit postup');
+    await cabinet.getByRole('link',{name:'Otevřít doporučený nácvik'}).click();
+    const practice = cabinet.locator('growth-rehearsal');
+    await practice.getByLabel('Co přesně řeknete?').fill('Jak zkontroluješ výsledek?');
+    await practice.getByRole('button',{name:'Zobrazit odpověď v nácviku'}).click();
+    await practice.getByLabel('Vaše navazující věta').fill('Ukaž mi v podkladu jednotku.');
+    await practice.getByLabel('Vlastní reflexe nad konkrétním dokladem').fill('Žák vysvětlil výběr údaje.');
+    await practice.getByLabel('Co vyzkoušíte při příští příležitosti?').fill('Nechám na řešení více času.');
+    await practice.getByRole('button',{name:'Uložit pokus do mého rozvoje'}).click();
+    await expect(practice.getByText('Tento pokus je uložený ve vašem profesním rozvoji.')).toBeVisible();
+    await cabinet.getByRole('link',{name:'Dnes',exact:true}).click();
+    await expect(step).toHaveText('Ověřit v hodině');
+    await cabinet.getByRole('button',{name:'Zapsat výsledek z hodiny'}).click();
+    await cabinet.getByLabel('Název dokladu').fill('Závěrečné lístky');
+    await cabinet.getByLabel('Konkrétní důkaz nebo popis podkladu').fill('Pět dvojic uvedlo hodnotu i jednotku.');
+    await cabinet.getByRole('button',{name:'Přijmout do mého portfolia'}).click();
+    await cabinet.getByRole('checkbox',{name:'Závěrečné lístky'}).check();
+    await expect(step).toHaveText('Stáhnout výběr');
+    await expect(cabinet.getByLabel('Náhled z vaší práce')).toContainText('Závěrečné lístky');
+    await page.reload();
+    await cabinet.getByRole('link',{name:'Dnes',exact:true}).click();
+    await expect(step).toHaveText('Zhodnotit změnu');
+    await cabinet.getByRole('button',{name:'Otevřít doklad a doplnit reflexi'}).click();
+    await expect(cabinet.getByLabel('Název dokladu')).toHaveValue('Závěrečné lístky');
+    await cabinet.getByLabel('Reflexe výsledku').fill('Pěti dvojicím pomohlo označení osy grafu, jedna potřebuje další příklad.');
+    await cabinet.getByRole('button',{name:'Uložit úpravu dokladu'}).click();
+    await expect(cabinet.getByRole('status')).toContainText('Doklad byl přijat');
+    await cabinet.getByRole('link',{name:'Dnes',exact:true}).click();
+    await cabinet.getByRole('button',{name:'Uzavřít vyhodnocený cíl'}).click();
+    await expect(step).toHaveText('Uzavřený cíl');
+    await page.reload();
+    await expect(step).toHaveText('Uzavřený cíl');
+    await cabinet.getByRole('link',{name:'Stanovit navazující cíl'}).click();
+    await expect(cabinet.getByLabel('Název cíle')).toHaveValue('');
+    assert.deepEqual(errors,[]);
+});
+
+test('a teacher reviews an assigned photo in Feedback and the author sees the decision on successive attempts', {timeout:90000}, async t=>{
+    const {enter,dist,errors} = await openSchool(t);
+    const teacher = await enter('professor','feedback');
+    const hub = teacher.locator('teacher-tools-view');
+    await expect(hub.getByLabel('Třída pro zpětnou vazbu')).toBeEnabled();
+    const jpeg = await readFile(join(dist,'workshop-joint.jpg'),'base64');
+    await teacher.evaluate(jpeg=>{
+        const key='ante-original-preview-documents-v1', data=JSON.parse(localStorage.getItem(key));
+        const root='groups/ukazkova-trida/workshopHosts/preview-ucitel/photos/mereni';
+        data[root]={title:'Měření mezery',prompt:'Označte místo kontroly a zdůvodněte měření.',alt:'Dřevěný spoj k posouzení',closed:false,createdAt:{$previewTime:[1,0]}};
+        data[root+'/material/image']={jpeg};
+        data['groups/jina']={title:'Třída jiného učitele',ownerId:'another-teacher'};
+        localStorage.setItem(key,JSON.stringify(data));
+    },jpeg);
+    await teacher.reload();
+    await hub.getByLabel('Třída pro zpětnou vazbu').selectOption('ukazkova-trida');
+    await expect(hub.getByRole('option',{name:'Třída jiného učitele'})).toHaveCount(0);
+    await expect(hub.locator('ante-module-guide [aria-current="step"]')).toHaveText('Otevřít zadání');
+    await hub.getByLabel('Fotografické zadání k posouzení').selectOption('mereni');
+    const review = hub.locator('photo-exercise');
+    const student = await enter('student','student/practice-photo/ukazkova-trida/mereni');
+    const work = student.locator('student-linked-photo photo-exercise');
+    await work.getByRole('button',{name:'Uprostřed',exact:true}).click();
+    await work.getByLabel('Co na tomto místě pozorujete?').fill('Na středu spoje je mezera.');
+    await work.getByLabel('Jaký další krok navrhujete a proč?').fill('Mezeru přeměřím.');
+    await work.getByRole('button',{name:'Odevzdat učiteli'}).click();
+    await expect(review).toContainText('Na středu spoje je mezera.');
+    const comment = 'Vybral jste správné místo. Upřesněte, s čím naměřenou šířku porovnáte.';
+    await review.getByLabel('Zpětná vazba učitele',{exact:true}).fill(comment);
+    await review.getByRole('button',{name:'Vrátit k dopracování'}).click();
+    await expect(work).toContainText(comment);
+    await work.getByLabel('Jaký další krok navrhujete a proč?').fill('Porovnám výsledek s tolerancí ve výkresu.');
+    await work.getByRole('button',{name:'Odevzdat učiteli'}).click();
+    await expect(review).toContainText('Porovnám výsledek s tolerancí ve výkresu.');
+    await review.getByLabel('Zpětná vazba učitele',{exact:true}).fill('Měření i způsob ověření jsou popsané.');
+    await review.getByRole('button',{name:'Potvrdit splnění'}).click();
+    await expect(work).toContainText('Pokus 2 · Splněno');
+    await student.reload();
+    await expect(work).toContainText('Měření i způsob ověření jsou popsané.');
+    assert.deepEqual(errors,[]);
+});
+
+test('the offline audio review opens a usable manual recording step and keeps the selected route', {timeout:90000}, async t=>{
+    const {enter,errors} = await openSchool(t);
+    const page = await enter('professor','observer');
+    const observer = page.locator('observer-view');
+    await expect(observer.getByLabel('Modelová ukázka výsledku')).toContainText('Otázka, která otevře vysvětlení');
+    await observer.getByRole('link',{name:'Otevřít vlastní rozbor nahrávky v Adaptiu'}).click();
+    const review = page.locator('growth-rehearsal');
+    await expect(review.getByLabel('S čím chcete pracovat?')).toHaveValue('recording');
+    await expect(review.locator('ante-module-guide [aria-current="step"]')).toHaveText('Vybrat záznam');
+    await expect(review.getByLabel('Video nebo zvuk z vašeho zařízení')).toBeDisabled();
+    await review.getByLabel('Odkud záznam pochází?').selectOption('observed');
+    await review.getByRole('checkbox',{name:/Mám oprávnění/}).check();
+    await expect(review.getByLabel('Video nebo zvuk z vašeho zařízení')).toBeEnabled();
+    await page.reload();
+    await expect(review.getByLabel('S čím chcete pracovat?')).toHaveValue('recording');
+    assert.deepEqual(errors,[]);
+});

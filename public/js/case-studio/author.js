@@ -3,6 +3,8 @@ import { auditStageOptions, auditPolicyOptions, needsInitial } from './audit-mod
 import { createCaseSet, alignTeacherKey, caseKinds, teacherFields, limits, resizeSet, reducesSet, caseVariant, publicationProblems, sourceURL, localPicture } from './author-model.mjs';
 import { downloadCaseSet } from './export.mjs';
 import { readCaseSource } from './source-reader.mjs';
+import { teacherCaseGuide } from '../shared/journeys/cases.mjs';
+import '../components/module-guide.js';
 import '../xr/workplace.js';
 
 const safeLines = value => String(value ?? '').split(/\r?\n/);
@@ -33,6 +35,7 @@ const formFields=[
 export class CaseSetAuthor extends LitElement {
   static properties={
     set:{attribute:false},key:{attribute:false},recordId:{type:String},privateKeys:{type:Boolean},cloud:{type:Boolean},busy:{type:Boolean},
+    university:{type:Boolean},destination:{type:String},destinationPicker:{attribute:false},courseSettings:{attribute:false},
     _card:{state:true},_case:{state:true},_view:{state:true},_feedback:{state:true},_issues:{state:true},
     _reviewed:{state:true},_pendingSize:{state:true},_replacePrompt:{state:true},_exporting:{state:true},
     _sourceTitle:{state:true},_excerpt:{state:true},_consent:{state:true},_reading:{state:true},
@@ -151,7 +154,8 @@ export class CaseSetAuthor extends LitElement {
     const issues=publicationProblems(this.set,this.key,this.privateKeys);
     if(!this._reviewed)issues.push('Potvrďte kontrolu celé sady před zveřejněním.');
     if(issues.length){this._feedback='';this._issues=issues;return;}
-    const set={...this.set,cards:this.set.cards.map(card=>({...card,cases:card.cases.map(item=>({...item,reviewed:true}))}))};
+    const approved=this.set.cards.every(card=>card.cases.every(item=>item.reviewed===true));
+    const set=approved?this.set:{...this.set,cards:this.set.cards.map(card=>({...card,cases:card.cases.map(item=>({...item,reviewed:true}))}))};
     this._emit('case-publish',set,this.key);
   }
   async _export(format,audience,cardOnly=false,phase='assignment') {
@@ -295,6 +299,7 @@ export class CaseSetAuthor extends LitElement {
     if(!this.set?.cards?.length)return html`<p role="status">Načítání sady…</p>`;
     const ci=limitIndex(this._card,this.set.cards.length),card=this.set.cards[ci],row=card.cases[limitIndex(this._case,card.cases.length)];
     if(!row)return html`<p role="alert">V této kartě chybí zadání.</p>`;
+    const guide=teacherCaseGuide({university:this.university,page:'edit',set:this.set,card,item:row,destination:this.destination});
     return html`<style>
       case-set-author{display:block;min-inline-size:0}case-set-author .growth-section{min-width:0}
       case-set-author .case-author-detail{padding-top:1rem}
@@ -310,6 +315,7 @@ export class CaseSetAuthor extends LitElement {
       case-set-author fieldset[disabled]{opacity:.85}
     </style>
     <div class="growth-workspace">
+      <ante-module-guide .guide=${guide} .step=${this._view==='edit'&&!this._reviewed?'author':'release'} audience="teacher" compact></ante-module-guide>
       <fieldset class="growth-form" ?disabled=${this.busy} aria-label="Autorství sady">
         <section class="growth-section growth-form">
           ${single('Název sady',this.set.title,v=>this._field('title',v))}
@@ -319,7 +325,7 @@ export class CaseSetAuthor extends LitElement {
           </div>
           <nav class="growth-tabs" aria-label="Pohled na sadu">${[['edit','Editor'],['student','Náhled pro žáka'],...(this.privateKeys?[['teacher','Náhled s klíčem']]:[])].map(([id,label])=>html`<button type="button" aria-pressed=${this._view===id} aria-current=${this._view===id?'page':nothing} @click=${()=>{this._view=id;this._issues=[];}}>${label}</button>`)}</nav>
         </section>
-        ${this._view==='edit'?html`${this._settings()}${this._structure(card,row)}${this._editor(card,row)}`:this._preview(card,this._view==='teacher')}
+        ${this._view==='edit'?html`${this.courseSettings}${this._settings()}${this._structure(card,row)}${this._editor(card,row)}`:this._preview(card,this._view==='teacher')}
       </fieldset>
       <details class="growth-section"><summary>Stáhnout karty</summary><div class="growth-form case-author-detail">
         ${[['student','Zadání pro žáky'],...(this.privateKeys?[['teacher','Zadání a soukromý klíč pro učitele']]:[])].map(([audience,label])=>html`<fieldset><legend>${label}</legend>
@@ -329,6 +335,8 @@ export class CaseSetAuthor extends LitElement {
           ${['pdf','docx'].map(f=>action('Doplňující podklady · '+f.toUpperCase(),()=>this._export(f,'student',false,'follow-up'),false,this._exporting))}</div></fieldset>`:nothing}
       </div></details>
       <section class="growth-section growth-form">
+        <h3>Předání studentům</h3>
+        ${this.destinationPicker}
         ${check('Zkontroloval/a jsem všechny karty a schvaluji jejich znění pro žáky.',this._reviewed,on=>{this._reviewed=on;})}
         <div class="growth-actions">${action('Uložit koncept',()=>this._emit('case-save'),false,this.busy)}
           ${action('Schválit a zveřejnit sadu',()=>this._publish(),true,this.busy)}</div>

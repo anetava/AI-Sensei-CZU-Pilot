@@ -1,4 +1,6 @@
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import '../../components/module-guide.js';
+import { professionalJourneys } from '../../shared/journeys/professional.mjs';
 
 const fieldsOf = form => Object.fromEntries(new FormData(form));
 const roleLabel = {induction:'Uvádění začínajícího učitele',placement:'Provázení při pedagogické praxi'};
@@ -94,9 +96,29 @@ export class GrowthSchool extends LitElement {
         ${!this.rows.length?html`<p>Zatím nejsou dostupné žádné nabídky.</p>`:nothing}
         ${this.rows.map(r=>html`<article class="growth-record"><h4>${r.title}</h4><p>${r.body}</p><p class="growth-meta">${r.date} · ${({proposed:'Čeká na schválení',approved:'Schváleno školou',declined:'Vráceno firmě'})[r.status]}</p></article>`)}`;
     }
+    guide(){
+        const role=this.school?.role;
+        const pair=this.pairs.find(p=>p.teacherId===this.selected);
+        let guide,step;
+        if(this.view==='mentor'){
+            if(pair && pair.teacherId!==this.uid){
+                guide=professionalJourneys.mentorReview;step=this.rows.length?'respond':'read';
+            }else{
+                guide=role==='student'?professionalJourneys.trainee:professionalJourneys.mentor;
+                step=!pair?'pair':this.rows.length?'follow':'share';
+            }
+        }else if(this.view==='community'){
+            guide=professionalJourneys.community;step=this.opened?'discuss':'write';
+        }else if(role==='instructor'){
+            guide=professionalJourneys.partner;step=this.rows.length?'check':'propose';
+        }else{
+            guide=professionalJourneys.placements;step=this.rows.length?'arrange':'find';
+        }
+        return html`<ante-module-guide .guide=${guide} .step=${step} audience=${role==='student'?'student':'teacher'}></ante-module-guide>`;
+    }
     render(){
-        if(!this.school)return html`<p class="growth-note">Pro tuto část je potřeba členství ve škole.</p>`;
-        return html`<div class="growth-section"><p class="growth-meta">${this.school.name}</p>
+        if(!this.school)return html`${this.guide()}<p class="growth-note">Pro tuto část je potřeba členství ve škole.</p>`;
+        return html`${this.loading?nothing:this.guide()}<div class="growth-section"><p class="growth-meta">${this.school.name}</p>
         ${this.error?html`<p role="alert" class="growth-error">${this.error} <button type="button" class="growth-secondary" @click=${this.load}>Obnovit</button></p>`:nothing}
         <p role="status" class="growth-status">${this.loading?'Načítání…':this.status}</p>
         ${this.loading?nothing:this.view==='mentor'?html`${this.mentor()}${this.archive.length?html`<section class="growth-section"><h3>Moje zápisy z ukončeného mentoringu</h3>${this.archive.map(r=>html`<details><summary>${r.title}</summary><p>${r.reflection}</p><p>${r.feedback}</p><button class="growth-secondary" @click=${()=>this.act(()=>this.api.withdraw(this.school,{teacherId:this.uid},r),'Zápis byl odstraněn.')}>Odstranit můj archivovaný zápis</button></details>`)}</section>`:nothing}`:this.view==='community'?this.community():this.placements()}</div>`;

@@ -1,3 +1,7 @@
+import '../../components/module-guide.js';
+import {supportJourneys} from '../../shared/journeys/support.mjs';
+import {adminGuides} from '../../shared/journeys/school-settings.mjs';
+import {isPlatformAdmin} from '../../utils/legacy-access.mjs';
 import '../../case-studio/studio.js';
 import './teacher-growth.js';
 import './growth-toolkit.js';
@@ -97,6 +101,10 @@ export class ProfessorApp extends Localized(LitElement) {
         window.removeEventListener('navigate', this._boundHandleNavigation);
     }
 
+    updated(changed) {
+        if (changed.has('_currentView')) this.querySelector('main')?.scrollTo(0,0);
+    }
+
     firstUpdated() {
         const logoutBtn = document.getElementById('logout-btn-nav');
         if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
@@ -121,6 +129,48 @@ export class ProfessorApp extends Localized(LitElement) {
         const hash = window.location.hash.slice(1);
         const [view, segment, extra] = hash.split('/');
         const lessonEditor = view === 'editor' || view === 'project-editor';
+
+        const detailView = view === 'class-detail' || view === 'student-profile';
+        if (view.startsWith('admin-') && !isPlatformAdmin(firebaseInit.auth.currentUser)) {
+            window.location.replace('#dashboard');
+            return;
+        }
+        if (detailView) {
+            const fallback = view === 'student-profile' ? 'students' : 'classes';
+            let id;
+            try { id = decodeURIComponent(segment || ''); } catch { id = ''; }
+            if (!id || id.includes('/') || id === '.' || id === '..' || id.length > 1500 ||
+                (extra && !(view === 'student-profile' && ['chat','overview','grades','activity'].includes(extra))) || hash.split('/').length > 3) {
+                window.location.replace('#' + fallback);
+                return;
+            }
+            const actor = firebaseInit.auth.currentUser?.uid;
+            const sameScreen = () => this.isConnected && firebaseInit.auth.currentUser?.uid === actor && location.hash.slice(1) === hash;
+            this._currentView = view;
+            this._currentData = null;
+            try {
+                const groups = await getDocs(query(collection(firebaseInit.db,'groups'),where('ownerId','==',actor)));
+                if (!sameScreen()) return;
+                let visible = view === 'class-detail'
+                    ? groups.docs.some(row => row.id === id)
+                    : groups.docs.some(row => (row.data().studentIds || row.data().students || []).includes(id));
+                // Some older groups record class membership on users only. Read only the teacher's roster.
+                if (view === 'student-profile' && !visible) {
+                    const owned = groups.docs.map(row=>row.id);
+                    for (let index=0; index<owned.length && !visible; index+=10) {
+                        const roster = await getDocs(query(collection(firebaseInit.db,'users'),where('memberOfGroups','array-contains-any',owned.slice(index,index+10))));
+                        if (!sameScreen()) return;
+                        visible = roster.docs.some(row=>row.id === id);
+                    }
+                }
+                if (!visible) { window.location.replace('#'+fallback); return; }
+                this._currentData = view === 'class-detail' ? {groupId:id} : {id,tab:extra || 'overview'};
+                this._updateBotContext(view);
+            } catch {
+                if (sameScreen()) { showToast(this.t('studio.data_error'),true); window.location.replace('#'+fallback); }
+            }
+            return;
+        }
 
         if (lessonEditor && segment) {
             let id;
@@ -172,7 +222,15 @@ export class ProfessorApp extends Localized(LitElement) {
         this._closeMenu();
         const { view, ...data } = e.detail;
         
-        if (!view && e.type === 'navigate') return; 
+        if (!view && e.type === 'navigate') return;
+        e.stopPropagation();
+        if (view.startsWith('admin-') && !isPlatformAdmin(firebaseInit.auth.currentUser)) return;
+        if (view === 'class-detail' || view === 'student-profile') {
+            const id = view === 'class-detail' ? data.groupId || data.id : data.id;
+            const tab = view === 'student-profile' && ['activity','grades','chat'].includes(data.tab) ? '/' + data.tab : '';
+            window.location.hash = id ? view + '/' + encodeURIComponent(id) + tab : (view === 'class-detail' ? 'classes' : 'students');
+            return;
+        }
 
         this._currentView = view;
         if (Object.keys(data).length > 0) {
@@ -191,7 +249,7 @@ export class ProfessorApp extends Localized(LitElement) {
         this._currentData = lesson;
         this._currentView = 'timeline';
         window.location.hash = 'timeline';
-        showToast(`Lekcia "${lesson.topic}" pridaná na časovú os.`);
+        showToast(`Lekce „${lesson.topic}“ byla přidána do plánovače.`);
     }
 
     _onAddNewLesson() {
@@ -256,12 +314,15 @@ export class ProfessorApp extends Localized(LitElement) {
                     <professor-header 
                         .user="${firebaseInit.auth.currentUser}"
                         .menuOpen=${this._sidebarVisible}
+                        .currentView=${this._currentView}
                         @open-teacher-menu=${this._openMenu}
                         class="flex-shrink-0 z-10 bg-white border-b border-slate-200 shadow-sm">
                     </professor-header>
 
                     <main data-workspace=${this._currentView} class="flex-1 overflow-y-auto p-6 md:p-8 relative">
                         <div class="max-w-7xl mx-auto h-full">
+                            ${['students','media'].includes(this._currentView) ? html`<ante-module-guide .guide=${supportJourneys[this._currentView]} .step=${{students:'find',media:'upload'}[this._currentView]} compact></ante-module-guide>` : nothing}
+                            ${Object.hasOwn(adminGuides,this._currentView) && isPlatformAdmin(firebaseInit.auth.currentUser) ? html`<ante-module-guide .guide=${adminGuides[this._currentView]} .step=${adminGuides[this._currentView].steps[0].id} compact></ante-module-guide>` : nothing}
                             ${this._renderCurrentView()}
                         </div>
                     </main>
@@ -273,6 +334,7 @@ export class ProfessorApp extends Localized(LitElement) {
     }
 
     _renderCurrentView() {
+        if (['student-profile','class-detail'].includes(this._currentView) && !this._currentData) return html`<p role="status">${this.t('common.loading')}</p>`;
         switch (this._currentView) {
             case 'dashboard':
                 return html`<professor-dashboard-view class="h-full flex flex-col"></professor-dashboard-view>`;
@@ -308,7 +370,7 @@ export class ProfessorApp extends Localized(LitElement) {
             case 'students':
                 return html`<professor-students-view></professor-students-view>`;
             case 'student-profile':
-                return html`<professor-student-profile-view .studentId="${this._currentData?.id}"></professor-student-profile-view>`;
+                return html`<professor-student-profile-view .studentId=${this._currentData?.id} .initialTab=${this._currentData?.tab}></professor-student-profile-view>`;
             case 'interactions':
                 return html`<professor-interactions-view></professor-interactions-view>`;
             case 'analytics':

@@ -100,9 +100,9 @@ export class ProfessorStudentsView extends Localized(LitElement) {
         this._unsubscribeListeners.push({ id: 'groups', unsub: unsubGroups });
     }
 
-    _navigateToProfile(studentId) {
-        this.dispatchEvent(new CustomEvent('navigate-to-profile', {
-            detail: { studentId: studentId },
+    _navigateToProfile(studentId, tab = 'overview') {
+        this.dispatchEvent(new CustomEvent('navigate', {
+            detail: {view: 'student-profile', id: studentId, tab},
             bubbles: true,
             composed: true
         }));
@@ -150,9 +150,9 @@ export class ProfessorStudentsView extends Localized(LitElement) {
 
                 <!-- Info -->
                 <div class="flex-grow min-w-0">
-                     <h3 class="text-lg font-bold text-slate-900 truncate group-hover:text-indigo-600 transition-colors" title="${student.name || this.t('students_view.name_missing')}">
+                     <h3><button type="button" class="text-lg font-bold text-left text-slate-900 truncate group-hover:text-indigo-600 transition-colors" title="${student.name || this.t('students_view.name_missing')}">
                         ${student.name || this.t('students_view.name_missing')}
-                    </h3>
+                    </button></h3>
                      <p class="text-sm text-slate-500 truncate mt-0.5" title="${student.email}">${student.email}</p>
 
                      <div class="flex items-center mt-2 space-x-2">
@@ -165,7 +165,7 @@ export class ProfessorStudentsView extends Localized(LitElement) {
                 <!-- Actions: Chat Button -->
                 <button class="flex-shrink-0 p-3 rounded-full bg-slate-50 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors border border-transparent hover:border-indigo-100"
                         title="${this.t('students_view.chat_tooltip')}"
-                        @click=${(e) => { e.stopPropagation(); this._navigateToProfile(student.id); /* Navigate to chat tab logic handled in profile view */ }}>
+                        @click=${(e) => { e.stopPropagation(); this._navigateToProfile(student.id, 'chat'); }}>
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
                 </button>
             </div>

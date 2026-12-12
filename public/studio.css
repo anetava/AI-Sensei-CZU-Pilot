@@ -190,3 +190,33 @@ student-dashboard main { background: var(--studio-paper); }
 
 .studio-student-welcome { background: linear-gradient(110deg, #5524bb, #7133e8); }
 .studio-student-welcome h2 { font-weight: 750; letter-spacing: -.025em; overflow-wrap: anywhere; }
+/* Workspaces use the same type scale and accent for location, examples and editing. */
+.workbench-mast {display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;margin:0 0 1.65rem;padding:0 0 1.2rem;border-bottom:1px solid var(--studio-rule);color:var(--studio-ink)}
+.workbench-identity {min-width:0}
+.workbench-identity h1,.workbench-identity h2 {margin:0;font:720 clamp(2.15rem,4vw,4.05rem)/1.04 var(--studio-sans);letter-spacing:-.052em;color:var(--studio-ink)}
+.workbench-identity p {margin:.3rem 0 0;color:var(--studio-muted);font-size:.87rem;overflow-wrap:anywhere}
+.workbench-controls label {color:var(--studio-muted);font-size:.8rem}
+.workbench-controls select {max-width:9rem}
+.workbench-nav-group {margin-top:1rem}
+.workbench-nav-group p {font:700 .65rem/1.3 var(--studio-sans);letter-spacing:.085em;text-transform:uppercase;color:var(--studio-muted);padding:.5rem .76rem .38rem}
+professor-navigation .nav-item {min-height:2.18rem;padding:.38rem .74rem;margin:0 0 1px}
+professor-navigation .via-wordmark {min-height:3.98rem}
+.workbench-trail {display:flex;align-items:center;gap:.55rem;min-width:0;color:var(--studio-muted);font:.82rem/1.35 var(--studio-sans)}
+.workbench-trail a {color:var(--studio-deep);font-weight:620}.workbench-trail strong {font-weight:650;color:var(--studio-ink)}
+professor-app main[data-workspace]:not([data-workspace=editor]) > div {max-width:none;min-width:0}
+.ante-studio .ante-overview {margin-top:2rem;padding-top:1rem;border-top:1px solid var(--studio-rule)}
+.study-home {color:var(--studio-ink);font-family:var(--studio-sans)}
+.study-home .workbench-mast {margin-bottom:1rem}
+.study-next {display:grid;grid-template-columns: minmax(0,1.3fr) minmax(0,.7fr);overflow:hidden;background:#2c2340;color:white;border-radius:.8rem}
+.study-next>div {padding:clamp(1.25rem,3vw,2.4rem);align-self:center}
+.study-next img {width:100%;height:100%;object-fit:cover;max-height:19rem}
+.study-kicker {font-size:.81rem;font-weight:650;color:#d9ceed}.study-next h3 {margin:.7rem 0 .4rem;color:white;font-size:clamp(1.8rem,3.8vw,3.1rem);line-height:1.04;letter-spacing:-.038em}
+.study-description {font-size:.92rem;color:#efeaf7;line-height:1.5}.study-open {display:inline-block;margin-top:1.25rem;padding:.55rem .85rem;color:#25173d;background:#efe6ff;border-radius:.4rem;font-weight:700}
+.study-links {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem 1.25rem;margin-top:1rem}
+.study-links>a,.study-links>button {position:relative;display:grid;align-content:center;gap:.22rem;padding:.75rem 1.75rem .75rem .2rem;min-height:4.2rem;border-bottom:1px solid var(--studio-rule);text-align:left;color:var(--studio-ink)}
+.study-links>a::after,.study-links>button::after {content:'→';position:absolute;right:.25rem;top:50%;transform:translateY(-50%);color:var(--studio-deep)}
+.study-links strong {font-size:.99rem}.study-links span {font-size:.82rem;color:var(--studio-muted)}.study-links>a:hover strong,.study-links>button:hover strong {text-decoration:underline}
+.study-blank,.study-consult {padding:1.1rem;border:1px solid var(--studio-rule);border-radius:.7rem}.study-blank h3,.study-consult h3 {font-weight:700;font-size:1.22rem}
+.study-blank a {color:var(--studio-deep);font-weight:650}.study-consult>p {font-size:.87rem;color:var(--studio-muted);margin:.35rem 0 .8rem}
+student-dashboard [data-student-workspace]{max-width:none}
+@media(max-width:730px){.workbench-mast{gap:.65rem;align-items:start;flex-wrap:wrap;margin-bottom:1rem;padding-bottom:.8rem}.workbench-controls .ante-language span{display:none}.workbench-identity h1,.workbench-identity h2{font-size:2.45rem}.study-next{grid-template-columns:1fr}.study-next>img{display:none}.study-links{grid-template-columns:1fr}.workbench-trail{font-size:.75rem;line-height:1.15;gap:.35rem}.workbench-trail>a{display:none}.workbench-trail>a+span{display:none}}

@@ -1,3 +1,5 @@
+import '../../components/module-guide.js';
+import {libraryGuide} from '../../shared/journeys/lessons.mjs';
 import { canReadLegacyLibrary } from '../../utils/legacy-access.mjs';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { collection, query, where, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -155,7 +157,8 @@ export class ProfessorLibraryView extends LitElement {
                 </div>
 
                 <!-- Content -->
-                <div class="flex-1 overflow-y-auto p-8 custom-scrollbar">
+                <div class="flex-1 overflow-y-auto p-4 sm:p-8 custom-scrollbar">
+                    <ante-module-guide .guide=${libraryGuide} step="choose" audience="teacher"></ante-module-guide>
                     ${this._isLoading ? html`
                         <div class="flex justify-center items-center h-64">
                             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
@@ -179,7 +182,7 @@ export class ProfessorLibraryView extends LitElement {
                                                      <div class="p-2 bg-white rounded-xl shadow-sm text-xl border border-slate-100">
                                                         ${this._getContentTypeIcon(lesson.contentType)}
                                                      </div>
-                                                     ${this._getStatusBadge(lesson.status)}
+                                                     ${this._getStatusBadge(lesson.status === 'archived' ? 'archived' : lesson.isPublished === true ? 'published' : lesson.isPublished === false ? 'draft' : lesson.status)}
                                                 </div>
 
                                                 <h3 class="font-bold text-slate-800 mb-1 line-clamp-1" title="${lesson.title}">${lesson.title}</h3>

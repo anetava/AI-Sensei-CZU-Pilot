@@ -1,3 +1,5 @@
+import '../../components/module-guide.js';
+import {lessonWizardGuide} from '../../shared/journeys/lessons.mjs';
 console.log("Loading creation-wizard.js");
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { BaseView } from './base-view.js';
@@ -79,6 +81,7 @@ export class CreationWizard extends Localized(BaseView) {
     }
 
     async _handleCreate() {
+        if (this._isSaving || !this._canProceedToStep3()) return;
         this._isSaving = true;
 
         try {
@@ -90,6 +93,8 @@ export class CreationWizard extends Localized(BaseView) {
                     topic: this._standardTopic,
                     type: 'standard', // or 'text' / 'presentation' as default
                     contentType: 'text', // Defaulting to text for standard
+                    isPublished: false,
+                    assignedToGroups: [],
                     status: 'draft'
                 };
             } else if (this.selectedType === 'expedition') {
@@ -102,6 +107,8 @@ export class CreationWizard extends Localized(BaseView) {
                     graphData: this._graphData,
                     duration: this._expeditionDuration,
                     complexity: this._expeditionComplexity,
+                    isPublished: false,
+                    assignedToGroups: [],
                     status: 'draft',
                     isExpedition: true
                 };
@@ -116,9 +123,9 @@ export class CreationWizard extends Localized(BaseView) {
                     composed: true
                 }));
 
-                // Redirect to Library
+                // Continue with the persisted record, including its owner and document ID.
                 this.dispatchEvent(new CustomEvent('navigate', {
-                    detail: { view: 'library' },
+                    detail: { ...result, view: this.selectedType === 'expedition' ? 'project-editor' : 'editor' },
                     bubbles: true,
                     composed: true
                 }));
@@ -319,24 +326,17 @@ export class CreationWizard extends Localized(BaseView) {
     // --- Renderers ---
 
     render() {
+        const lesson = this.selectedType === 'expedition'
+            ? {title:this._expeditionTopic}
+            : {title:this._standardTitle, topic:this._standardTopic};
+        const guide = lessonWizardGuide(this.selectedType, lesson);
         return html`
-            <div class="min-h-screen bg-slate-50 flex flex-col items-center py-10 px-4">
-                <div class="max-w-4xl w-full">
-
-                    <!-- Header -->
-                    <div class="mb-8 text-center">
-                        <h1 class="text-3xl font-bold text-slate-900 mb-2">${this.t('wizard.title')}</h1>
-                        <div class="flex items-center justify-center gap-2 text-sm text-slate-500">
-                             <span class="${this.step >= 1 ? 'text-indigo-600 font-bold' : ''}">1. ${this.t('wizard.step_1.title')}</span>
-                             <span>→</span>
-                             <span class="${this.step >= 2 ? 'text-indigo-600 font-bold' : ''}">2. ${this.selectedType === 'expedition' ? this.t('wizard.step_2.title') : this.t('wizard.step_2.standard_title')}</span>
-                             <span>→</span>
-                             <span class="${this.step >= 3 ? 'text-indigo-600 font-bold' : ''}">3. ${this.t('wizard.step_3.title')}</span>
-                        </div>
-                    </div>
-
+            <div class="min-h-full bg-slate-50 px-4 py-6 sm:px-8">
+                <div class="w-full space-y-5">
+                    <h1 class="text-2xl font-bold text-slate-900">${this.t('wizard.title')}</h1>
+                    <ante-module-guide .guide=${guide} .step=${['format','details','create'][this.step - 1]} audience="teacher"></ante-module-guide>
                     <!-- Content -->
-                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 min-h-[400px]">
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 ">
                         ${this._renderStep()}
                     </div>
 
@@ -385,23 +385,16 @@ export class CreationWizard extends Localized(BaseView) {
                 <h2 class="text-xl font-bold text-slate-800 mb-6">${this.t('wizard.step_1.subtitle')}</h2>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
 
-                    <!-- Standard Card -->
-                    <div @click="${() => this._selectType('standard')}" class="cursor-pointer group relative p-6 rounded-2xl border-2 border-slate-100 hover:border-indigo-500 hover:bg-indigo-50/10 transition-all text-center flex flex-col items-center gap-4">
-                        <div class="w-20 h-20 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center text-4xl mb-2">
-                            📚
-                        </div>
-                        <h3 class="text-lg font-bold text-slate-800 group-hover:text-indigo-700">${this.t('wizard.type.standard.title')}</h3>
-                        <p class="text-slate-500 text-sm leading-relaxed">${this.t('wizard.type.standard.desc')}</p>
-                    </div>
-
-                    <!-- Expedition Card -->
-                    <div @click="${() => this._selectType('expedition')}" class="cursor-pointer group relative p-6 rounded-2xl border-2 border-slate-100 hover:border-emerald-500 hover:bg-emerald-50/10 transition-all text-center flex flex-col items-center gap-4">
-                        <div class="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center text-4xl mb-2">
-                            🧭
-                        </div>
-                        <h3 class="text-lg font-bold text-slate-800 group-hover:text-emerald-700">${this.t('wizard.type.expedition.title')}</h3>
-                        <p class="text-slate-500 text-sm leading-relaxed">${this.t('wizard.type.expedition.desc')}</p>
-                    </div>
+                    <button type="button" @click=${() => this._selectType('standard')}
+                        class="rounded-xl border border-slate-300 p-6 text-left hover:border-indigo-600 focus-visible:outline-indigo-600">
+                        <span class="block text-xl font-bold text-slate-900">${this.t('wizard.type.standard.title')}</span>
+                        <span class="mt-2 block text-slate-600">Studijní text, prezentace nebo kvíz. Student pracuje s materiály v jedné lekci.</span>
+                    </button>
+                    <button type="button" @click=${() => this._selectType('expedition')}
+                        class="rounded-xl border border-slate-300 p-6 text-left hover:border-indigo-600 focus-visible:outline-indigo-600">
+                        <span class="block text-xl font-bold text-slate-900">${this.t('wizard.type.expedition.title')}</span>
+                        <span class="mt-2 block text-slate-600">Projekt s úkoly a milníky. V editoru projektu připravíte práci pro tým.</span>
+                    </button>
 
                 </div>
             </div>
@@ -410,11 +403,11 @@ export class CreationWizard extends Localized(BaseView) {
 
     _renderStep2Standard() {
         return html`
-            <div class="max-w-md mx-auto flex flex-col gap-6">
+            <div class="w-full flex flex-col gap-6">
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">${this.t('editor.title')}</label>
+                    <label for="module-title" class="block text-sm font-medium text-slate-700 mb-1">Název lekce</label>
                     <input
-                        type="text"
+                        id="module-title" type="text" required
                         .value="${this._standardTitle}"
                         @input="${e => this._standardTitle = e.target.value}"
                         placeholder="${this.t('editor.lessonTitlePlaceholder')}"
@@ -422,20 +415,20 @@ export class CreationWizard extends Localized(BaseView) {
                     >
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">${this.t('editor.topic')}</label>
-                    <input
-                        type="text"
-                        .value="${this._standardTopic}"
-                        @input="${e => this._standardTopic = e.target.value}"
-                        placeholder="${this.t('editor.subtitlePlaceholder')}"
-                        class="w-full px-4 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"
-                    >
+                    <label for="module-topic" class="block text-sm font-medium text-slate-700 mb-1">Popis na kartě studenta</label>
+                    <textarea id="module-topic" rows="5"
+                        .value=${this._standardTopic}
+                        @input=${e => this._standardTopic = e.target.value}
+                        placeholder="Co bude student zkoumat, číst nebo procvičovat?"
+                        class="w-full px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500"
+                    ></textarea>
                 </div>
             </div>
         `;
     }
 
     _renderStep2Expedition() {
+        const localPreview = typeof __ANTE_LOCAL_PREVIEW__ !== 'undefined' && __ANTE_LOCAL_PREVIEW__;
         return html`
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 h-full">
                 <!-- Left: Inputs -->
@@ -445,20 +438,20 @@ export class CreationWizard extends Localized(BaseView) {
                         <h4 class="font-bold text-slate-700 mb-4 text-sm uppercase tracking-wider">${this.t('wizard.project_settings')}</h4>
                         <div class="grid grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-xs font-medium text-slate-500 mb-1">${this.t('wizard.duration_minutes')}</label>
-                                <input type="number" .value="${this._expeditionDuration}" @input="${e => this._expeditionDuration = e.target.value}" class="w-full p-2 rounded-lg border border-slate-200 text-sm">
+                                <label for="expedition-duration" class="block text-xs font-medium text-slate-500 mb-1">${this.t('wizard.duration_minutes')}</label>
+                                <input id="expedition-duration" type="number" .value="${this._expeditionDuration}" @input="${e => this._expeditionDuration = e.target.value}" class="w-full p-2 rounded-lg border border-slate-200 text-sm">
                             </div>
                             <div>
-                                <label class="block text-xs font-medium text-slate-500 mb-1">${this.t('project_editor.complexity')}</label>
-                                <select .value="${this._expeditionComplexity}" @change="${e => this._expeditionComplexity = e.target.value}" class="w-full p-2 rounded-lg border border-slate-200 text-sm">
+                                <label for="expedition-complexity" class="block text-xs font-medium text-slate-500 mb-1">${this.t('project_editor.complexity')}</label>
+                                <select id="expedition-complexity" .value="${this._expeditionComplexity}" @change="${e => this._expeditionComplexity = e.target.value}" class="w-full p-2 rounded-lg border border-slate-200 text-sm">
                                     <option value="low">${this.t('wizard.low')}</option>
                                     <option value="medium">${this.t('wizard.medium')}</option>
                                     <option value="high">${this.t('wizard.high')}</option>
                                 </select>
                             </div>
                             <div class="col-span-2">
-                                <label class="block text-xs font-medium text-slate-500 mb-1">${this.t('editor.topic')}</label>
-                                <input type="text" .value="${this._expeditionTopic}" @input="${e => this._expeditionTopic = e.target.value}" class="w-full p-2 rounded-lg border border-slate-200 text-sm">
+                                <label for="expedition-topic" class="block text-xs font-medium text-slate-500 mb-1">${this.t('editor.topic')}</label>
+                                <input id="expedition-topic" type="text" .value="${this._expeditionTopic}" @input="${e => this._expeditionTopic = e.target.value}" class="w-full p-2 rounded-lg border border-slate-200 text-sm">
                             </div>
                         </div>
                     </div>
@@ -466,21 +459,21 @@ export class CreationWizard extends Localized(BaseView) {
                     <!-- Upload -->
                      <div class="bg-white rounded-xl border-2 border-dashed border-indigo-100 p-6 flex flex-col items-center justify-center text-center hover:bg-indigo-50 transition-colors relative group">
                         <input
-                            type="file"
+                            type="file" aria-label="Podklady k projektu ve formátu PDF"
                             accept="application/pdf"
                             class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                             @change=${this._handleFileUpload}
-                            ?disabled=${this._isUploading || this._isAnalyzing}
+                            ?disabled=${localPreview || this._isUploading || this._isAnalyzing}
                         >
                         <div class="text-3xl mb-2 text-indigo-400">📤</div>
                         <p class="text-sm font-medium text-slate-600">${this.t('architect.upload_drop_text')}</p>
                         ${this._isUploading ? html`<p class="text-xs text-indigo-600 mt-2 animate-pulse">${this._statusMessage}</p>` : ''}
                     </div>
 
-                     <!-- Analyze Button -->
+                     ${localPreview ? html`<p class="text-sm text-slate-600">V této ukázce je cloudová analýza vypnutá. Projekt můžete založit ručně zadáním tématu.</p>` : nothing}
                      <button
                         @click=${this._generateMap}
-                        ?disabled=${!this._knowledgeBaseId || this._isAnalyzing}
+                        ?disabled=${localPreview || !this._knowledgeBaseId || this._isAnalyzing}
                         class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
                         ${this._isAnalyzing ? html`
                             <div class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
@@ -510,9 +503,6 @@ export class CreationWizard extends Localized(BaseView) {
     _renderStep3() {
         return html`
             <div class="flex flex-col items-center text-center max-w-lg mx-auto">
-                <div class="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center text-3xl mb-4">
-                    ✅
-                </div>
                 <h3 class="text-xl font-bold text-slate-800 mb-2">${this.t('wizard.step_3.title')}</h3>
                 <p class="text-slate-500 mb-8">
                     ${this.selectedType === 'standard'
@@ -522,10 +512,7 @@ export class CreationWizard extends Localized(BaseView) {
                 </p>
 
                 <div class="bg-blue-50 text-blue-800 p-4 rounded-xl text-sm w-full">
-                    ${this.selectedType === 'standard'
-                        ? this.t('wizard.review_draft')
-                        : this.t('wizard.review_graph')
-                    }
+                    ${this.selectedType === 'standard' ? this.t('wizard.review_draft') : 'Po vytvoření doplňte v editoru projektu zadání a milníky.'}
                 </div>
             </div>
         `;

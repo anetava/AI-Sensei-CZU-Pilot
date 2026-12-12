@@ -2,6 +2,8 @@ import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@
 import '../../case-studio/school-summary.js';
 import '../../case-studio/licence.js';
 import { supportTopics } from '../../services/professional-growth.js';
+import '../../components/module-guide.js';
+import { leadershipJourneys } from '../../shared/journeys/professional.mjs';
 import './university-frameworks.js';
 
 const sections = { support: 'Metodická podpora', plans: 'Plány kvality', pairs: 'Mentorské dvojice', offers: 'Partnerské stáže', learning: 'Výuka a odborný výcvik', frameworks:'Kompetenční rámce' };
@@ -345,13 +347,27 @@ class GrowthLeadership extends LitElement {
                 : html`<p class="growth-meta">Partnerská pracoviště zatím nepředložila žádnou nabídku.</p>`}</section>`;
     }
 
+    _guide(tab, data) {
+        let step;
+        switch(tab) {
+            case 'support': step = data?.topics.length ? 'plan' : 'read'; break;
+            case 'plans': step = !this._draft ? 'choose' : this._draft.version ? 'evaluate' : 'write'; break;
+            case 'pairs': step = this._mentee && this._mentor ? 'confirm' : 'choose'; break;
+            case 'offers': step = data?.some(row=>row.status==='proposed') ? 'decide' : 'read'; break;
+            case 'learning': step = data?.outcome ? 'read' : 'scope'; break;
+            default: return nothing;
+        }
+        return html`<ante-module-guide .guide=${leadershipJourneys[tab]} .step=${step} audience="teacher"></ante-module-guide>`;
+    }
+
     render() {
         if (!this.uid || !this.api || this.school?.role !== 'admin') return html`<p role="status">Pro přístup je nutné oprávnění vedení této školy.</p>`;
         const tab = this._tab, data = this._pages[tab], status = this._message[tab];
         return html`<div class="growth-workspace">
-            <header class="growth-header"><h1 class="growth-title">Vedení školy</h1><p>${this.school.name}</p></header>
+            <header><p class="growth-meta">${this.school.name}</p><h1 class="growth-title">Vedení školy</h1></header>
             <nav class="growth-tabs" aria-label="Oblasti vedení školy">${Object.entries(sections).map(([id,label]) =>
                 html`<button type="button" aria-current=${id === tab ? 'page' : nothing} @click=${() => this._select(id)}>${label}</button>`)}</nav>
+            ${this._guide(tab,data)}
             ${tab === 'support' ? html`<form class="growth-form growth-section" @submit=${this._lookUp}><label>Dotaz nad školní evidencí
                 <input type="search" maxlength="250" required placeholder="Jakou metodickou podporu učitelé žádají?"
                     .value=${this._question} @input=${e => { this._question = e.target.value; this._answerType = ''; }}></label>

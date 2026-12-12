@@ -1,3 +1,6 @@
+import '../../components/module-guide.js';
+import {supportJourneys} from '../../shared/journeys/support.mjs';
+import {scorePercent} from '../../services/score-units.mjs';
 import { httpsCallable } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { doc, onSnapshot, collection, query, where, updateDoc, arrayUnion, arrayRemove, getDocs, deleteDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -111,10 +114,10 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
             const groupUnsubscribe = onSnapshot(groupDocRef,
                 (docSnapshot) => {
                     // Success Path
-                    if (docSnapshot.exists()) {
+                    if (docSnapshot.exists() && docSnapshot.get('ownerId') === user.uid) {
                         this._group = { id: docSnapshot.id, ...docSnapshot.data() };
                         // Trigger secondary fetches (non-blocking for main spinner)
-                        this._fetchStudents(docSnapshot.data().studentIds || []);
+                        this._fetchStudents(docSnapshot.data().studentIds || docSnapshot.data().students || []);
                     } else {
                         // Not Found Path
                         console.error("Group not found");
@@ -175,6 +178,7 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
 
         if (!studentIds || studentIds.length === 0) {
             this._students = [];
+            this._fetchGrades();
             return;
         }
 
@@ -214,6 +218,7 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
         this._gradeUnsubscribes.forEach(unsub => unsub());
         this._gradeUnsubscribes = [];
 
+        this._grades = [];
         if (this._students.length === 0) return;
 
         const studentIds = this._students.map(s => s.id);
@@ -225,26 +230,20 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
 
         // Initialize with empty array or keep existing?
         // Better to reset if we are fetching fresh
-        let allSubmissions = [];
+        const batches = new Map();
 
         // Helper to merge and update state
         const updateGradesState = () => {
-             this._grades = [...allSubmissions];
+             this._grades = [...batches.values()].flat();
         };
 
         ['quiz_submissions', 'test_submissions'].forEach(collectionName => {
              chunks.forEach(chunk => {
                 const q = query(collection(firebaseInit.db, collectionName), where('studentId', 'in', chunk));
                 const unsub = onSnapshot(q, (snapshot) => {
-                    snapshot.docs.forEach(doc => {
-                        const data = doc.data();
-                        const existingIndex = allSubmissions.findIndex(s => s.id === doc.id);
-                        if (existingIndex >= 0) {
-                            allSubmissions[existingIndex] = { id: doc.id, ...data, type: collectionName };
-                        } else {
-                            allSubmissions.push({ id: doc.id, ...data, type: collectionName });
-                        }
-                    });
+                    batches.set(q, snapshot.docs.map(record => ({
+                        ...record.data(), id: record.id, type: collectionName
+                    })));
                     updateGradesState();
                 }, (error) => {
                     console.error(`Error fetching grades from ${collectionName}:`, error);
@@ -379,12 +378,12 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
 
     async _toggleLessonVisibility(lesson) {
         try {
-            const newStatus = lesson.status === 'Aktivní' ? 'Naplánováno' : 'Aktivní';
+            const isPublished = lesson.isPublished !== true;
             const lessonRef = doc(firebaseInit.db, 'lessons', lesson.id);
             await updateDoc(lessonRef, {
-                status: newStatus
+                isPublished, status: isPublished ? 'published' : 'draft'
             });
-            showToast(this.t(newStatus === 'Aktivní' ? 'class.lesson_published' : 'class.lesson_unpublished'));
+            showToast(this.t(isPublished ? 'class.lesson_published' : 'class.lesson_unpublished'));
         } catch (e) {
             console.error("Error toggling visibility:", e);
             showToast(`${this.t('common.error')}: ${e.message}`, true);
@@ -488,6 +487,7 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
                 <!-- Tab Content -->
                 <div class="flex-grow overflow-y-auto p-6">
                     <div class="w-full px-6">
+                        <ante-module-guide .guide=${supportJourneys['class-detail']} .step=${this._activeTab} audience="teacher"></ante-module-guide>
                         ${this._activeTab === 'students' ? this._renderStudentsTab() :
                           this._activeTab === 'lessons' ? this._renderLessonsTab() :
                           this._renderGradesTab()}
@@ -594,7 +594,7 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
                                             <span class="text-sm font-medium text-slate-600">${this.t('class.published_label') || 'Publikováno'}</span>
                                             <div class="relative">
                                                 <input type="checkbox" class="sr-only peer"
-                                                    ?checked="${lesson.status === 'Aktivní'}"
+                                                    ?checked="${lesson.isPublished === true}"
                                                     @change="${() => this._toggleLessonVisibility(lesson)}">
                                                 <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
                                             </div>
@@ -614,7 +614,7 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
 
     _renderGradesTab() {
         // Filter lessons that have quiz or test
-        const gradableLessons = this._assignedLessons.filter(l => l.quiz || l.test);
+        const gradableLessons = this._assignedLessons.filter(l => l.quiz || l.test || this._grades.some(row => row.lessonId === l.id));
 
         if (gradableLessons.length === 0) {
              return html`
@@ -649,17 +649,16 @@ export class ProfessorClassDetailView extends Localized(LitElement) {
                                 </td>
                                 ${gradableLessons.map(lesson => {
                                     // Find submission for this student and lesson
-                                    // There could be multiple (quiz + test), let's average or show both?
-                                    // Simplification: Show the highest Score found for this lessonId
-                                    const submissions = this._grades.filter(g => g.studentId === student.id && g.lessonId === lesson.id);
-
-                                    if (submissions.length === 0) {
-                                        return html`<td class="px-6 py-4 text-center text-slate-300">-</td>`;
+                                    const scores = this._grades
+                                        .filter(record => record.studentId === student.id && record.lessonId === lesson.id)
+                                        .filter(record => record.classId != null
+                                            ? record.classId === this.groupId
+                                            : new Set(lesson.assignedToGroups).size === 1)
+                                        .map(scorePercent).filter(value => value !== null);
+                                    if (!scores.length) {
+                                        return html`<td class="px-6 py-4 text-center text-slate-400" aria-label="Bez měření">—</td>`;
                                     }
-
-                                    // Calc score
-                                    // Submissions have 'score' (percentage) usually
-                                    const bestScore = Math.max(...submissions.map(s => s.score || 0));
+                                    const bestScore = Math.max(...scores);
 
                                     let colorClass = "text-slate-600";
                                     if (bestScore >= 90) colorClass = "text-green-600 font-bold";

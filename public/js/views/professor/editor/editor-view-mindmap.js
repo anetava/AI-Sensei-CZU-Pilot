@@ -1,3 +1,4 @@
+import {renderMaterialGuide} from './material-guide.js';
 import {showLessonDiagram} from '../../../utils/lesson-diagram.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { Localized } from '../../../utils/localization-mixin.js';
@@ -218,7 +219,8 @@ export class EditorViewMindmap extends Localized(LitElement) {
                 <professor-header-editor .lesson="${this.lesson}" .isSaving="${this.isSaving}"></professor-header-editor>
 
                 <div class="flex-1 overflow-y-auto custom-scrollbar p-6">
-                    <div class="max-w-5xl mx-auto w-full space-y-6">
+                    ${renderMaterialGuide(this.lesson, 'mindmap')}
+                    <div class="w-full space-y-6">
 
                         <!-- Header / Title Area -->
                         <div class="mb-4">

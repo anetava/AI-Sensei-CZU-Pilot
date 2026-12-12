@@ -1,9 +1,9 @@
 import { LitElement, html, css, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { Localized } from '../../../utils/localization-mixin.js';
 import { PracticeService } from '../../../services/practice-service.js';
+import { portfolioGuide, practiceTime, observedDurations, practicePercent } from '../../../shared/journeys/practice.mjs';
 import { auth } from '../../../firebase-init.js';
 import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { TIMELINE_EVENT_TYPES } from '../../../shared-constants.js';
 import { jsPDF } from 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/+esm';
 import autoTable from 'https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/+esm';
 import { addCzechFont } from '../../../utils/pdf-font-utils.js';
@@ -97,29 +97,10 @@ export class PortfolioView extends Localized(LitElement) {
     }
 
     _calculateStats() {
-        const totalObservations = this.observations.length;
-        let totalMs = 0;
-
-        this.observations.forEach(obs => {
-            if (!obs.timeline || obs.timeline.length === 0) return;
-
-            const endTime = obs.endTime || (obs.timeline[obs.timeline.length - 1].timestamp + 60000); // fallback 1 min
-
-            for (let i = 0; i < obs.timeline.length; i++) {
-                const event = obs.timeline[i];
-                if (event.type === TIMELINE_EVENT_TYPES.TEACHER_ACTIVITY) {
-                    const nextTime = (i < obs.timeline.length - 1) ? obs.timeline[i+1].timestamp : endTime;
-                    totalMs += (nextTime - event.timestamp);
-                }
-            }
-        });
-
-        // Convert ms to hours (decimal)
-        const teachingHours = (totalMs / (1000 * 60 * 60)).toFixed(1);
-
+        const totalTeacherTime = this.observations.reduce((total, record) => total + observedDurations(record).teacher, 0);
         this.stats = {
-            totalObservations,
-            teachingHours
+            totalObservations: this.observations.filter(item => item.status === 'finished' || practiceTime(item.endTime) !== null).length,
+            teachingHours: (totalTeacherTime / 3_600_000).toFixed(1),
         };
     }
 
@@ -181,7 +162,7 @@ export class PortfolioView extends Localized(LitElement) {
                 Object.entries(analysis.criteria).forEach(([key, data]) => {
                     if (data.value === 'no' || data.value === 'partial') {
                         // Use translation key or fallback
-                        const label = this.t(`microteaching.criteria.${key}`, key);
+                        const label = this.t(`microteaching.criteria.${key}`, this.t('common.other'));
                         weaknesses.push(`${label} (${data.value === 'no' ? 'Ne' : 'Částečně'})`);
                     }
                 });
@@ -192,29 +173,13 @@ export class PortfolioView extends Localized(LitElement) {
 
     _getRatioText() {
         if (!this.observations || this.observations.length === 0) return "Žádná data z náslechů.";
-        let totalTeacher = 0;
-        let totalStudent = 0;
-
-        this.observations.forEach(obs => {
-            if (obs.timeline) {
-                const endTime = obs.endTime || (obs.timeline.length > 0 ? obs.timeline[obs.timeline.length-1].timestamp : obs.startTime);
-                for (let i = 0; i < obs.timeline.length; i++) {
-                    const event = obs.timeline[i];
-                    const nextTime = (i < obs.timeline.length - 1) ? obs.timeline[i+1].timestamp : endTime;
-                    const duration = nextTime - event.timestamp;
-                    if (event.type === TIMELINE_EVENT_TYPES.TEACHER_ACTIVITY) totalTeacher += duration;
-                    else if (event.type === TIMELINE_EVENT_TYPES.STUDENT_ACTIVITY) totalStudent += duration;
-                }
-            }
-        });
-
-        const total = totalTeacher + totalStudent;
-        if (total === 0) return "Nedostatek dat pro výpočet poměru.";
-
-        const teacherPct = Math.round((totalTeacher / total) * 100);
-        const studentPct = Math.round((totalStudent / total) * 100);
-
-        return `Učitel ${teacherPct}% vs Žáci ${studentPct}%`;
+        const sum = { teacher: 0, student: 0, other: 0 };
+        for (const observation of this.observations) {
+            const times = observedDurations(observation);
+            for (const group of Object.keys(sum)) sum[group] += times[group];
+        }
+        if (!sum.teacher && !sum.student && !sum.other) return 'Nedostatek dat pro výpočet poměru.';
+        return `Učitel ${practicePercent(sum, 'teacher')} %, žáci ${practicePercent(sum, 'student')} %, ostatní činnosti ${practicePercent(sum, 'other')} %.`;
     }
 
     async _generateAiFeedback() {
@@ -248,196 +213,118 @@ export class PortfolioView extends Localized(LitElement) {
 
     async _generatePDF() {
         if (!this.portfolio || this._scope?.actor !== auth.currentUser?.uid) return;
-        // Fix for autoTable not being applied automatically in some ESM environments
-        if (typeof autoTable === 'object' && autoTable.applyPlugin) {
-            autoTable.applyPlugin(jsPDF);
-        }
-
+        if (typeof autoTable === 'object' && autoTable.applyPlugin) autoTable.applyPlugin(jsPDF);
         const doc = new jsPDF();
         addCzechFont(doc);
-
         const margin = 20;
+        const bottom = doc.internal.pageSize.getHeight() - margin;
         let y = margin;
-
-        // Header
-        doc.setFontSize(22);
-        doc.text(this.t('portfolio.export_title'), margin, y);
-        y += 10;
-
-        doc.setFontSize(12);
-        doc.text(`${this.t('portfolio.generated_on')}: ${new Date().toLocaleDateString()}`, margin, y);
-        y += 10;
-        const owner = this.portfolio.studentId === auth.currentUser.uid
-            ? auth.currentUser.displayName || auth.currentUser.email || auth.currentUser.uid : this.portfolio.studentId;
-        doc.text(`Student: ${owner}`, margin, y);
-        y += 20;
-
-        // AI Feedback Section in PDF
-        if (this.aiFeedback) {
-             doc.setFillColor(240, 253, 244); // Light green background
-             doc.rect(margin, y, 170, 45, 'F');
-
-             doc.setFontSize(14);
-             doc.setTextColor(22, 101, 52); // Green text
-             doc.text(this.aiFeedback.simulated ? this.t('portfolio.feedback_example') : "Hodnocení AI mentora", margin + 5, y + 10);
-
-             doc.setFontSize(11);
-             doc.setTextColor(0, 0, 0);
-
-             doc.setFont("Roboto", "bold");
-             doc.text("Kritický postřeh:", margin + 5, y + 20);
-             doc.setFont("Roboto", "normal");
-             const obsText = doc.splitTextToSize(this.aiFeedback.criticalObservation, 160);
-             doc.text(obsText, margin + 5, y + 25);
-
-             // Calculate Y offset based on text lines
-             const tipY = y + 25 + (obsText.length * 5);
-
-             doc.setFont("Roboto", "bold");
-             doc.text("Doporučení:", margin + 5, tipY);
-             doc.setFont("Roboto", "normal");
-             const tipText = doc.splitTextToSize(this.aiFeedback.actionableTip, 160);
-             doc.text(tipText, margin + 5, tipY + 5);
-
-             y += 55; // Move down past the box
-             doc.setTextColor(0, 0, 0); // Reset color
+        function heading(title, size = 15) {
+            if (y + 22 > bottom) { doc.addPage(); y = margin; }
+            doc.setFont('Roboto', 'normal');
+            doc.setFontSize(size);
+            doc.text(title, margin, y);
+            y += 6;
         }
-
-        // Section 1: Summary Table
-        doc.setFontSize(16);
-        doc.text("Přehled náslechů", margin, y);
-        y += 10;
-
-        const summaryData = this.observations.map(obs => [
-            new Date(obs.startTime).toLocaleDateString(),
-            new Date(obs.startTime).toLocaleTimeString(),
-            obs.id.substring(0, 8) // Short ID as placeholder for class/school if missing
+        function table(headers, rows) {
+            if (!rows.length) return;
+            doc.autoTable({
+                startY: y, margin: { left: margin, right: margin, top: margin, bottom: margin },
+                head: [headers], body: rows, theme: 'grid',
+                styles: { font: 'Roboto', fontStyle: 'normal', cellPadding: 2, overflow: 'linebreak' },
+                headStyles: { fontStyle: 'normal', fillColor: [74, 52, 105] },
+            });
+            y = doc.lastAutoTable.finalY + 10;
+        }
+        const shownDate = record => {
+            const time = practiceTime(record.startTime) ?? practiceTime(record.createdAt);
+            return time === null ? 'Datum neuvedeno' : new Date(time).toLocaleString('cs-CZ');
+        };
+        heading(this.t('portfolio.export_title'), 21);
+        const user = auth.currentUser;
+        const author = this.portfolio.studentId === user.uid && (user.displayName || user.email);
+        table(['Portfolio', 'Údaj'], [
+            [this.t('portfolio.generated_on'), new Date().toLocaleDateString('cs-CZ')],
+            ...(author ? [['Autor portfolia', author]] : []),
         ]);
-
-        doc.autoTable({
-            startY: y,
-            head: [['Datum', 'Čas', 'ID / Třída']],
-            body: summaryData,
-            styles: { font: 'Roboto', fontStyle: 'normal' }
-        });
-
-        y = doc.lastAutoTable.finalY + 20;
-
-        // Section 2: Stats Table
-        doc.text("Statistika času (Učitel vs. Student)", margin, y);
-        y += 10;
-
-        const statsData = this.observations.map(obs => {
-            // Recalculate % for each
-            let teacherTime = 0;
-            let studentTime = 0;
-            let otherTime = 0;
-
-            if (obs.timeline) {
-                const endTime = obs.endTime || (obs.timeline.length > 0 ? obs.timeline[obs.timeline.length-1].timestamp : obs.startTime);
-                 for (let i = 0; i < obs.timeline.length; i++) {
-                    const event = obs.timeline[i];
-                    const nextTime = (i < obs.timeline.length - 1) ? obs.timeline[i+1].timestamp : endTime;
-                    const duration = nextTime - event.timestamp;
-
-                    if (event.type === TIMELINE_EVENT_TYPES.TEACHER_ACTIVITY) teacherTime += duration;
-                    else if (event.type === TIMELINE_EVENT_TYPES.STUDENT_ACTIVITY) studentTime += duration;
-                    else otherTime += duration;
+        if (this.observations.length) {
+            heading('Náslechy ve výuce');
+            table(['Náslech', 'Stav', 'Učitel', 'Žáci', 'Ostatní'], this.observations.map(record => {
+                const times = observedDurations(record);
+                const measured = times.teacher + times.student + times.other;
+                const share = key => measured ? practicePercent(times, key) + ' %' : '—';
+                return [shownDate(record), record.status === 'recording' ? 'Rozpracovaný' : 'Uložený', share('teacher'), share('student'), share('other')];
+            }));
+            const notes = [];
+            for (const record of this.observations) {
+                for (const [key, answer] of Object.entries(record.questions || {})) {
+                    if (String(answer || '').trim()) notes.push([shownDate(record), this.t('observation.questions.' + key, this.t('common.other')), answer]);
+                }
+                for (const entry of record.timeline || []) {
+                    if (entry?.note?.trim()) notes.push([shownDate(record), this.t('observation.btn.' + entry.type, this.t('common.other')), entry.note]);
                 }
             }
-            const total = teacherTime + studentTime + otherTime || 1;
-            const teacherPct = Math.round((teacherTime / total) * 100);
-            const studentPct = Math.round((studentTime / total) * 100);
-
-            return [
-                new Date(obs.startTime).toLocaleDateString(),
-                `${teacherPct}%`,
-                `${studentPct}%`
-            ];
-        });
-
-        doc.autoTable({
-            startY: y,
-            head: [['Datum', 'Čas učitele', 'Čas žáků']],
-            body: statsData,
-            styles: { font: 'Roboto', fontStyle: 'normal' }
-        });
-
-        y = doc.lastAutoTable.finalY + 20;
-
-        // Section 3: Microteaching
-        doc.text("Mikrovýstupy", margin, y);
-        y += 10;
-
-        const microteachingData = this.analyses.map(analysis => [
-             // Goal formulation
-             analysis.goalFormulation || "(Neuvedeno)",
-             // Status/ID
-             analysis.id.substring(0, 8)
-        ]);
-
-        doc.autoTable({
-            startY: y,
-            head: [['Formulace cíle', 'ID']],
-            body: microteachingData,
-            styles: { font: 'Roboto', fontStyle: 'normal' }
-        });
-
-        y = doc.lastAutoTable.finalY + 20;
-
-        // Check page break
-        if (y > 250) {
-            doc.addPage();
-            y = margin;
+            table(['Náslech', 'Otázka nebo činnost', 'Vlastní zápis'], notes);
         }
-
-        // Section 4: Reflection
-        doc.text("Reflexe", margin, y);
-        y += 10;
-
-        // SWOT
-        const swot = this.portfolio?.swot || {};
-        const swotData = [
-            ['Silné stránky', swot.strengths || ''],
-            ['Slabé stránky', swot.weaknesses || ''],
-            ['Příležitosti', swot.opportunities || ''],
-            ['Hrozby', swot.threats || '']
-        ];
-
-        doc.autoTable({
-            startY: y,
-            body: swotData,
-            theme: 'grid',
-            styles: { font: 'Roboto', fontStyle: 'normal' },
-            columnStyles: { 0: { fontStyle: 'bold', width: 50 } }
-        });
-
-        y = doc.lastAutoTable.finalY + 20;
-
-        if (y > 250) {
-            doc.addPage();
-            y = margin;
+        if (this.analyses.length) {
+            heading('Rozbory vlastních výstupů');
+            const criteria = [];
+            for (const record of this.analyses) {
+                const goal = record.goalFormulation || 'Cíl dosud neuveden';
+                const items = Object.entries(record.criteria || {}).filter(([, item]) => item?.value || item?.comment?.trim());
+                if (!items.length) criteria.push([goal, '—', '—', '']);
+                for (const [key, item] of items) {
+                    const value = item.value ? this.t('microteaching.status.' + item.value, this.t('common.other')) : '—';
+                    criteria.push([goal, this.t('microteaching.criteria.' + key, this.t('common.other')), value, item.comment || '']);
+                }
+            }
+            table(['Cíl', 'Kritérium', 'Posouzení', 'Doklad nebo poznámka'], criteria);
         }
-
-        doc.text("Celkové zhodnocení", margin, y);
-        y += 10;
-
-        const reflectionText = this.portfolio?.selfReflection || "";
-        const splitText = doc.splitTextToSize(reflectionText, 170);
-        doc.setFontSize(11);
-        doc.text(splitText, margin, y);
-
-        // Footer / Signature
-        const pageHeight = doc.internal.pageSize.height;
-        doc.line(margin, pageHeight - 30, margin + 60, pageHeight - 30);
-        doc.text("Podpis studenta", margin, pageHeight - 20);
-
-        doc.line(pageHeight - margin - 60, pageHeight - 30, pageHeight - margin, pageHeight - 30); // Right align roughly
-        // Actually simplified right align:
-        doc.line(130, pageHeight - 30, 190, pageHeight - 30);
-        doc.text("Podpis garanta", 130, pageHeight - 20);
-
+        heading('Vlastní reflexe praxe');
+        const swot = this.portfolio.swot || {};
+        table(['Sebehodnocení', 'Vlastní zápis'], [
+            ['Silné stránky', swot.strengths], ['Slabé stránky', swot.weaknesses],
+            ['Příležitosti', swot.opportunities], ['Hrozby', swot.threats],
+            ['Celkové zhodnocení', this.portfolio.selfReflection],
+        ].map(([label, value]) => [label, String(value || '').trim() || 'Nevyplněno']));
+        if (this.aiFeedback) {
+            heading(this.aiFeedback.simulated ? this.t('portfolio.feedback_example') : 'Hodnocení AI mentora');
+            table(['Oblast', 'Zpětná vazba'], [
+                ['Kritický postřeh', this.aiFeedback.criticalObservation],
+                ['Doporučení', this.aiFeedback.actionableTip],
+            ].filter(([, text]) => text));
+        }
+        if (y + 25 > bottom) { doc.addPage(); y = margin; }
+        y += 12;
+        doc.setFontSize(10);
+        doc.line(margin, y, margin + 60, y);
+        doc.text('Podpis studenta', margin, y + 6);
+        doc.line(130, y, 190, y);
+        doc.text('Podpis garanta', 130, y + 6);
         doc.save('portfolio.pdf');
+    }
+
+    _openPart(tab, record = null) {
+        this.dispatchEvent(new CustomEvent('practice-open', { bubbles: true, detail: { tab, record } }));
+    }
+
+    _recordList(tab, rows) {
+        const observation = tab === 'observations';
+        return html`<section class="min-w-0">
+            <h3 class="font-bold text-slate-800">${observation ? 'Náslechy' : 'Vlastní výstupy'} (${rows.length})</h3>
+            ${rows.length ? html`<ul class="mt-2 space-y-1">
+                ${rows.map((row, index) => {
+                    const stamp = practiceTime(row.startTime) ?? practiceTime(row.createdAt);
+                    const date = stamp !== null ? new Date(stamp).toLocaleString('cs-CZ', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+                    const detail = observation ? row.status === 'recording' ? 'Rozpracovaný náslech' : 'Záznam náslechu'
+                        : row.goalFormulation || 'Rozpracovaný výstup';
+                    return html`<li><button type="button" class="rounded-lg text-left text-indigo-800 underline py-2"
+                        @click=${() => this._openPart(tab, row)}>${detail}${date ? ' · ' + date : ' · ' + (rows.length - index)}</button></li>`;
+                })}
+            </ul>` : html`<p class="mt-1 text-slate-600">${observation ? 'Zatím žádný náslech.' : 'Zatím žádný rozbor výstupu.'}</p>`}
+            <button type="button" @click=${() => this._openPart(tab)} class="text-indigo-800 font-semibold pt-2">
+                ${observation ? 'Založit nový náslech' : 'Založit nový rozbor'}</button>
+        </section>`;
     }
 
     render() {
@@ -458,13 +345,16 @@ export class PortfolioView extends Localized(LitElement) {
         }
 
         const swot = this.portfolio?.swot || {};
+        const hasRecords = this.observations.length || this.analyses.length;
+        const step = !hasRecords ? 'collect' : !String(this.portfolio.selfReflection || '').trim() ? 'reflect' : 'export';
 
         return html`
-            <div class="space-y-8 pb-24 max-w-6xl mx-auto p-6">
+            <div class="space-y-5 pb-8 w-full">
+                <ante-module-guide .guide=${portfolioGuide} .step=${step} audience=${this.studentId ? 'student' : 'teacher'}></ante-module-guide>
                 <!-- Header -->
-                <div class="flex justify-between items-start">
+                <div class="flex flex-wrap gap-3 justify-between items-start">
                     <div>
-                        <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight mb-2">📘 ${this.t('portfolio.title', 'Reflexe (Portfólio)')}</h1>
+                        <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight mb-2">${this.t('portfolio.title', 'Reflexe (Portfólio)')}</h1>
                         <p class="text-slate-500 max-w-2xl">
                             ${this.t('portfolio.subtitle', 'Finální agregace dat pro zápočet...')}
                         </p>
@@ -472,15 +362,23 @@ export class PortfolioView extends Localized(LitElement) {
                     <button
                         @click="${this._generatePDF}"
                         class="bg-indigo-600 text-white px-6 py-3 rounded-lg hover:bg-indigo-700 transition-colors flex items-center gap-2 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 font-bold">
-                        <span>📄</span> ${this.t('portfolio.export_btn', 'Stáhnout Portfólio (PDF)')}
+                        ${this.t('portfolio.export_btn', 'Stáhnout Portfólio (PDF)')}
                     </button>
                 </div>
+
+                <section class="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+                    <h2 class="text-xl font-bold text-slate-800">Moje záznamy z praxe</h2>
+                    <div class="grid gap-4 md:grid-cols-2">
+                        ${this._recordList('observations', this.observations)}
+                        ${this._recordList('microteaching', this.analyses)}
+                    </div>
+                </section>
 
                 <!-- AI Insight Section -->
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-6">
                     <div class="flex justify-between items-center mb-4">
                         <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2">
-                            🤖 Hodnocení AI Mentora
+                            Hodnocení AI Mentora
                         </h2>
                         <button
                             @click="${this._generateAiFeedback}"
@@ -497,7 +395,7 @@ export class PortfolioView extends Localized(LitElement) {
                             <!-- Critical Observation -->
                             <div class="bg-amber-50 border border-amber-200 rounded-lg p-4">
                                 <div class="font-bold text-amber-800 mb-2 flex items-center gap-2">
-                                    <span>🔍</span> Kritický postřeh
+                                    Kritický postřeh
                                 </div>
                                 <p class="text-amber-900 text-sm leading-relaxed">
                                     ${this.aiFeedback.criticalObservation}
@@ -507,7 +405,7 @@ export class PortfolioView extends Localized(LitElement) {
                             <!-- Actionable Tip -->
                             <div class="bg-green-50 border border-green-200 rounded-lg p-4">
                                 <div class="font-bold text-green-800 mb-2 flex items-center gap-2">
-                                    <span>💡</span> Doporučení pro příště
+                                    Doporučení pro příště
                                 </div>
                                 <p class="text-green-900 text-sm leading-relaxed">
                                     ${this.aiFeedback.actionableTip}
@@ -547,8 +445,8 @@ export class PortfolioView extends Localized(LitElement) {
                     <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-100">
                         <!-- Strengths -->
                         <div class="p-6 bg-green-50/30">
-                            <label class="block font-bold text-green-800 mb-2">💪 ${this.t('portfolio.swot.strengths', 'Silné stránky')}</label>
-                            <textarea
+                            <label for="portfolio-strengths" class="block font-bold text-green-800 mb-2">${this.t('portfolio.swot.strengths', 'Silné stránky')}</label>
+                            <textarea id="portfolio-strengths"
                                 .value="${swot.strengths || ''}"
                                 @input="${e => this._handleSwotChange('strengths', e.target.value)}"
                                 class="w-full h-32 rounded-lg border-green-200 bg-white focus:border-green-500 focus:ring-green-500"
@@ -556,8 +454,8 @@ export class PortfolioView extends Localized(LitElement) {
                         </div>
                         <!-- Weaknesses -->
                         <div class="p-6 bg-red-50/30">
-                            <label class="block font-bold text-red-800 mb-2">🐢 ${this.t('portfolio.swot.weaknesses', 'Slabé stránky')}</label>
-                            <textarea
+                            <label for="portfolio-weaknesses" class="block font-bold text-red-800 mb-2">${this.t('portfolio.swot.weaknesses', 'Slabé stránky')}</label>
+                            <textarea id="portfolio-weaknesses"
                                 .value="${swot.weaknesses || ''}"
                                 @input="${e => this._handleSwotChange('weaknesses', e.target.value)}"
                                 class="w-full h-32 rounded-lg border-red-200 bg-white focus:border-red-500 focus:ring-red-500"
@@ -565,8 +463,8 @@ export class PortfolioView extends Localized(LitElement) {
                         </div>
                         <!-- Opportunities -->
                         <div class="p-6 bg-blue-50/30 border-t border-slate-100">
-                            <label class="block font-bold text-blue-800 mb-2">🚀 ${this.t('portfolio.swot.opportunities', 'Příležitosti')}</label>
-                            <textarea
+                            <label for="portfolio-opportunities" class="block font-bold text-blue-800 mb-2">${this.t('portfolio.swot.opportunities', 'Příležitosti')}</label>
+                            <textarea id="portfolio-opportunities"
                                 .value="${swot.opportunities || ''}"
                                 @input="${e => this._handleSwotChange('opportunities', e.target.value)}"
                                 class="w-full h-32 rounded-lg border-blue-200 bg-white focus:border-blue-500 focus:ring-blue-500"
@@ -574,8 +472,8 @@ export class PortfolioView extends Localized(LitElement) {
                         </div>
                         <!-- Threats -->
                         <div class="p-6 bg-amber-50/30 border-t border-slate-100">
-                            <label class="block font-bold text-amber-800 mb-2">⚠️ ${this.t('portfolio.swot.threats', 'Hrozby')}</label>
-                            <textarea
+                            <label for="portfolio-threats" class="block font-bold text-amber-800 mb-2">${this.t('portfolio.swot.threats', 'Hrozby')}</label>
+                            <textarea id="portfolio-threats"
                                 .value="${swot.threats || ''}"
                                 @input="${e => this._handleSwotChange('threats', e.target.value)}"
                                 class="w-full h-32 rounded-lg border-amber-200 bg-white focus:border-amber-500 focus:ring-amber-500"
@@ -590,7 +488,7 @@ export class PortfolioView extends Localized(LitElement) {
                         <h2 class="text-xl font-bold text-slate-800">${this.t('portfolio.reflection.title', 'Celkové zhodnocení praxe')}</h2>
                     </div>
                     <div class="p-6">
-                        <textarea
+                        <textarea aria-label="${this.t('portfolio.reflection.title')}"
                             .value="${this.portfolio?.selfReflection || ''}"
                             @input="${e => this._handleReflectionChange(e.target.value)}"
                             class="w-full h-64 rounded-lg border-slate-300 focus:border-indigo-500 focus:ring-indigo-500"

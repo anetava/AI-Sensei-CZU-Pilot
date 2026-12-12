@@ -1,6 +1,8 @@
+import '../../components/module-guide.js';
+import {supportJourneys} from '../../shared/journeys/support.mjs';
 // public/js/views/professor/professor-interactions-view.js
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { collection, doc, updateDoc, query, orderBy, onSnapshot, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, doc, updateDoc, query, where, orderBy, onSnapshot, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import * as firebaseInit from '../../firebase-init.js';
 import { showToast } from '../../utils/utils.js';
@@ -31,8 +33,9 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
         this._isSending = false;
         this._searchTerm = '';
 
-        this.conversationsUnsubscribe = null;
         this.messagesUnsubscribe = null;
+        this.rosterUnsubscribe = null;
+        this.inboxUnsubscribes = [];
 
         if (!sendMessageToStudentCallable) {
             if (!firebaseInit.functions) throw new Error("Firebase Functions not initialized.");
@@ -49,24 +52,47 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
 
     disconnectedCallback() {
         super.disconnectedCallback();
-        if (this.conversationsUnsubscribe) this.conversationsUnsubscribe();
+        this.rosterUnsubscribe?.();
+        this.inboxUnsubscribes.forEach(stop => stop());
         if (this.messagesUnsubscribe) this.messagesUnsubscribe();
     }
 
     _listenForConversations() {
         this._isLoadingConversations = true;
-        const convQuery = query(collection(firebaseInit.db, "conversations"), orderBy("lastMessageTimestamp", "desc"));
-
-        if (this.conversationsUnsubscribe) this.conversationsUnsubscribe();
-
-        this.conversationsUnsubscribe = onSnapshot(convQuery, (querySnapshot) => {
-            this._conversations = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const uid = firebaseInit.auth.currentUser?.uid;
+        if (!uid) { this._isLoadingConversations = false; return; }
+        let lastRoster;
+        const rooms = query(collection(firebaseInit.db, 'groups'), where('ownerId', '==', uid));
+        const failed = () => {
             this._isLoadingConversations = false;
-        }, (error) => {
-            console.error("Error fetching conversations:", error);
             showToast(this.t('interactions.load_error_conversations'), true);
-            this._isLoadingConversations = false;
-        });
+        };
+        this.rosterUnsubscribe = onSnapshot(rooms, snapshot => {
+            const ids = [...new Set(snapshot.docs.flatMap(room => room.get('studentIds') || room.get('students') || []))].sort();
+            const key = JSON.stringify(ids);
+            if (key === lastRoster) return;
+            lastRoster = key;
+            this.inboxUnsubscribes.forEach(stop => stop());
+            this.inboxUnsubscribes = [];
+            this._conversations = [];
+            if (!ids.includes(this._selectedStudentId)) {
+                this.messagesUnsubscribe?.();
+                this._selectedStudentId = null;
+                this._messages = [];
+            }
+            this._isLoadingConversations = Boolean(ids.length);
+            const batches = new Map();
+            for (let offset = 0; offset < ids.length; offset += 30) {
+                const inbox = query(collection(firebaseInit.db, 'conversations'), where('__name__', 'in', ids.slice(offset, offset + 30)));
+                this.inboxUnsubscribes.push(onSnapshot(inbox, rows => {
+                    if (lastRoster !== key) return;
+                    batches.set(offset, rows.docs.map(record => ({...record.data(), studentId: record.id})));
+                    this._conversations = [...batches.values()].flat().sort((a,b) =>
+                        (b.lastMessageTimestamp?.toMillis?.() || 0) - (a.lastMessageTimestamp?.toMillis?.() || 0));
+                    this._isLoadingConversations = false;
+                }, failed));
+            }
+        }, failed);
     }
 
     _selectConversation(studentId, studentName) {
@@ -74,16 +100,20 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
 
         this._selectedStudentId = studentId;
         this._selectedStudentName = studentName;
+        const composer = this.querySelector('#chat-input');
+        if (composer) composer.value = '';
         this._messages = [];
         this._isLoadingMessages = true;
 
-        updateDoc(doc(firebaseInit.db, "conversations", studentId), { professorHasUnread: false });
+        updateDoc(doc(firebaseInit.db, "conversations", studentId), { professorHasUnread: false }).catch(() => showToast(this.t('interactions.load_error_messages'), true));
 
         if (this.messagesUnsubscribe) this.messagesUnsubscribe();
 
         const messagesQuery = query(collection(firebaseInit.db, "conversations", studentId, "messages"), orderBy("timestamp"));
         this.messagesUnsubscribe = onSnapshot(messagesQuery, (querySnapshot) => {
-            this._messages = querySnapshot.docs.map(doc => ({id: doc.id, ...doc.data()}));
+            if (this._selectedStudentId !== studentId) return;
+            this._messages = querySnapshot.docs.map(doc => ({id: doc.id, ...doc.data()}))
+                .filter(row => row.type !== 'ai' && row.sender !== 'ai');
             this._isLoadingMessages = false;
              this.updateComplete.then(() => {
                  const container = this.querySelector('#messages-container');
@@ -98,13 +128,14 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
 
     async _handleSend() {
         const chatInput = this.querySelector('#chat-input');
-        const text = chatInput.value.trim();
+        const text = chatInput?.value.trim();
+        const studentId = this._selectedStudentId;
         if (!text || !this._selectedStudentId || this._isSending) return;
 
         this._isSending = true;
         try {
-            await sendMessageToStudentCallable({ studentId: this._selectedStudentId, text: text });
-            chatInput.value = '';
+            await sendMessageToStudentCallable({studentId, text});
+            if (this._selectedStudentId === studentId && chatInput.value.trim() === text) chatInput.value = '';
         } catch (error) {
             console.error("Error sending message:", error);
             showToast(`${this.t('interactions.send_error')}: ${error.message}`, true);
@@ -123,7 +154,7 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
 
     _handleAiReply() {
         const chatInput = this.querySelector('#chat-input');
-        chatInput.value = this.t('interactions.ai_draft_text');
+        chatInput.setRangeText(this.t('interactions.ai_draft_text'), chatInput.selectionStart, chatInput.selectionEnd, 'end');
         chatInput.focus();
     }
 
@@ -167,7 +198,7 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
         const lastMessagePreview = (conv.lastMessage || "").substring(0, 40) + (conv.lastMessage?.length > 40 ? '...' : '');
 
         return html`
-            <div class="conversation-card border-b border-slate-100 cursor-pointer transition-colors ${bgClass}"
+            <button type="button" class="conversation-card w-full text-left border-b border-slate-100 cursor-pointer transition-colors ${bgClass}"
                  @click=${() => this._selectConversation(conv.studentId, conv.studentName)}>
                  <div class="p-4 flex items-center space-x-3">
                     <div class="flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-white font-medium text-sm ${avatarBgColor}">
@@ -183,14 +214,14 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
                         <div class="flex-shrink-0 w-2.5 h-2.5 bg-green-500 rounded-full" title="${this.t('interactions.new_message')}"></div>
                      ` : ''}
                  </div>
-            </div>
+            </button>
         `;
     }
     // === KONIEC ZMENENEJ METÓDY ===
 
 
     renderMessage(msg) {
-        const sender = msg.senderId === 'professor' ? 'prof' : 'student';
+        const sender = msg.sender === 'professor' || msg.senderId === 'professor' || msg.senderId === firebaseInit.auth.currentUser?.uid ? 'prof' : 'student';
         const justifyClass = sender === 'prof' ? 'justify-end' : 'justify-start';
         const bubbleClass = sender === 'prof' ? 'bg-gradient-to-br from-green-600 to-green-800 text-white shadow-md' : 'bg-white shadow-md border border-slate-100';
         const time = this._formatTimestamp(msg.timestamp);
@@ -223,11 +254,11 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
             </div>
             <footer class="p-4 bg-white border-t border-slate-200 flex-shrink-0">
                 <div class="relative">
-                    <textarea id="chat-input" placeholder="${this.t('interactions.reply_placeholder')}"
-                              class="w-full bg-slate-100 border-transparent rounded-lg p-3 pr-28 focus:ring-2 focus:ring-green-500 resize-none" rows="1"
+                    <textarea id="chat-input" aria-label=${this.t('interactions.reply_placeholder')} placeholder="${this.t('interactions.reply_placeholder')}"
+                              class="w-full bg-slate-100 border-transparent rounded-lg p-3 pr-28 focus:ring-2 focus:ring-green-500 resize-y" rows="4"
                               @keypress=${this._handleKeyPress} ?disabled=${this._isSending}></textarea>
-                    <button @click=${this._handleAiReply} ?disabled=${this._isSending} class="absolute right-14 top-1/2 -translate-y-1/2 p-2 text-slate-500 hover:text-amber-700 disabled:opacity-50" title="${this.t('interactions.ai_suggestion_btn')}">✨</button>
-                    <button @click=${this._handleSend} ?disabled=${this._isSending} class="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-500 hover:text-green-700 disabled:opacity-50" title="${this.t('interactions.send_btn')}">
+                    <button @click=${this._handleAiReply} ?disabled=${this._isSending} aria-label=${this.t('interactions.ai_suggestion_btn')} class="absolute right-14 top-1/2 -translate-y-1/2 p-2 text-slate-500 hover:text-amber-700 disabled:opacity-50" title="${this.t('interactions.ai_suggestion_btn')}">✨</button>
+                    <button @click=${this._handleSend} ?disabled=${this._isSending} aria-label=${this.t('interactions.send_btn')} class="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-500 hover:text-green-700 disabled:opacity-50" title="${this.t('interactions.send_btn')}">
                          ${this._isSending ? html`<div class="spinner-small border-slate-500"></div>` : html`<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>`}
                     </button>
                 </div>
@@ -251,8 +282,14 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
             // =============================
         }
 
+        const last = this._messages.at(-1);
+        const sent = last && (last.sender === 'professor' || last.senderId === firebaseInit.auth.currentUser?.uid);
+        const step = !this._selectedStudentId ? 'select' : sent ? 'sent' : 'reply';
         return html`
-            <aside data-tour="interactions-start" class="w-full md:w-1/3 border-r border-slate-200 flex flex-col h-full bg-white"> <header class="p-4 border-b border-slate-200 flex-shrink-0">
+            <section class="w-full min-w-0">
+            <ante-module-guide .guide=${supportJourneys.interactions} .step=${step} audience="teacher"></ante-module-guide>
+            <div class="flex flex-col md:flex-row border border-slate-200 rounded-xl overflow-hidden" style="min-height:28rem">
+            <aside data-tour="interactions-start" class="w-full md:w-1/3 border-r border-slate-200 flex flex-col bg-white"> <header class="p-4 border-b border-slate-200 flex-shrink-0">
                      <h2 class="font-bold text-slate-800 mb-3">${this.t('interactions.title')}</h2>
                      <input type="search"
                            placeholder="${this.t('interactions.search_placeholder')}"
@@ -265,9 +302,9 @@ export class ProfessorInteractionsView extends Localized(LitElement) {
                     ${conversationContent}
                 </div>
             </aside>
-            <main id="chat-window" class="w-full md:w-2/3 flex flex-col bg-slate-50 h-full">
+            <main id="chat-window" class="w-full md:w-2/3 flex flex-col bg-slate-50">
                 ${this.renderChatWindow()}
-            </main>
+            </main></div></section>
         `;
     }
 }

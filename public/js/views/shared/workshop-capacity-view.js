@@ -185,8 +185,8 @@ export class WorkshopCapacityView extends LitElement {
       <h3 id="model-title">${this.l('Experiment s kapacitou dílny', 'Workshop capacity experiment')}</h3>
       <p class="hint">
         ${this.l(
-          'Vyzkoušejte změnu podmínek původního případu. Jeden mechanik dokončí A (60 min), prohlédne B (30 min) a opraví B. Model předpokládá dostupný díl a žádné přestávky.',
-          'Try changing the conditions in the original case. One mechanic services A (60 min), inspects B (30 min) and repairs B. The model assumes the part is in stock and no breaks are taken.',
+          'Výpočet můžete přiložit jako podklad ke své aktuální volbě. Změňte čas do zavření nebo délku opravy. Jeden mechanik dokončí A (60 min), prohlédne B (30 min) a opraví B. Model předpokládá dostupný díl a žádné přestávky.',
+          'Attach this calculation as evidence for your current decision. Try changing the time until closing or the repair duration. One mechanic services A (60 min), inspects B (30 min) and repairs B. The model assumes the part is in stock and no breaks are taken.',
         )}
       </p>
       <div class="controls">

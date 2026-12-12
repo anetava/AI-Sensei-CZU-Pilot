@@ -1,4 +1,6 @@
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
+import '../../components/module-guide.js';
+import { professionalJourneys } from '../../shared/journeys/professional.mjs';
 import {
     observationMediaAvailable, observationRecord, attachObservationMedia,
     openObservationMedia, removeObservationMedia,
@@ -46,6 +48,8 @@ export class GrowthRehearsal extends LitElement {
         path: { attribute: false },
         attempts: { attribute: false },
         uid: { attribute: false },
+        goalId: { attribute: false },
+        initialMode: { attribute: false },
         saving: { type: Boolean },
         _mode: { state: true },
         _error: { state: true },
@@ -64,7 +68,7 @@ export class GrowthRehearsal extends LitElement {
 
     _reset() {
         this._releaseMedia();
-        this._mode = 'simulation';
+        this._mode = this.initialMode === 'recording' ? 'recording' : 'simulation';
         this._drafts = { simulation: initialDraft(), recording: initialDraft() };
         this._permission = false;
         this._recordKind = '';
@@ -84,7 +88,7 @@ export class GrowthRehearsal extends LitElement {
     }
 
     willUpdate(changed) {
-        if (changed.has('uid') || (changed.has('path') && changed.get('path')?.id !== this.path?.id)) this._reset();
+        if (changed.has('uid') || changed.has('initialMode') || (changed.has('path') && changed.get('path')?.id !== this.path?.id)) this._reset();
     }
 
     disconnectedCallback() {
@@ -312,10 +316,23 @@ export class GrowthRehearsal extends LitElement {
         </section>`;
     }
 
+    _guide(saved) {
+        const recording = this._mode === 'recording';
+        const guide = recording ? professionalJourneys.recording : professionalJourneys.training;
+        const step = recording
+            ? saved ? 'done' : this._draft.notes.length ? 'reflect' : this._mediaUrl ? 'mark' : 'open'
+            : saved ? 'apply' : this._draft.follow.trim() ? 'save' : this._draft.exchange ? 'respond' : 'try';
+        const current = saved ? {...guide,example:{kind:'live',title:saved.title,rows:[
+            {label:'Vlastní reflexe',value:saved.fields.reflection},{label:'Další krok',value:saved.fields.nextStep},
+        ]}} : guide;
+        return html`<ante-module-guide .guide=${current} .step=${step} audience="teacher"></ante-module-guide>`;
+    }
+
     render() {
         if (!this.path) return nothing;
         const fields = this._attemptFields();
-        const saved = (this.attempts || []).find(row => Object.entries(fields).every(([key, value]) => row.fields?.[key] === value));
+        const saved = (this.attempts || []).find(row => (row.fields?.goalId || '') === (this.goalId || '') &&
+            Object.entries(fields).every(([key, value]) => row.fields?.[key] === value));
         return html`<style>
             growth-rehearsal { display: block; min-width: 0; overflow-wrap: anywhere; }
             growth-rehearsal .via-fields { grid-template-columns: minmax(0, 1fr); }
@@ -332,6 +349,7 @@ export class GrowthRehearsal extends LitElement {
                     <option value="recording">Rozbor vlastního videa nebo zvuku</option>
                 </select>
             </label>
+            ${this._guide(saved)}
             <div class=${fieldsClass}>
                 ${this._mode === 'simulation' ? this._simulation() : this._recording()}
                 <p><strong>Na co se při reflexi zaměřit</strong><br>${this.path.check}</p>

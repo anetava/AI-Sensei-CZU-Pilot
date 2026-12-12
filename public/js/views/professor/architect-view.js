@@ -1,8 +1,12 @@
+import '../../components/module-guide.js';
+import {architectGuide} from '../../shared/journeys/school-settings.mjs';
 import { html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { BaseView } from './base-view.js';
 import { Localized } from '../../utils/localization-mixin.js';
 import * as firebaseInit from '../../firebase-init.js';
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
+
+const localPreview = typeof __ANTE_LOCAL_PREVIEW__ !== 'undefined' && __ANTE_LOCAL_PREVIEW__;
 
 export class ArchitectView extends Localized(BaseView) {
     createRenderRoot() { return this; }
@@ -31,6 +35,19 @@ export class ArchitectView extends Localized(BaseView) {
         this._showInsightInput = false;
         this._insightText = '';
     }
+
+    async _openSample() {
+        this._graphData = {nodes:[
+            {id:'read',label:'Přečíst hodnoty',bloomLevel:2,description:'Vyhledejte v grafu hodnoty ze dvou měření.'},
+            {id:'compare',label:'Porovnat měření',bloomLevel:4,description:'Popište rozdíl a uveďte jednotku.'},
+            {id:'justify',label:'Obhájit závěr',bloomLevel:5,description:'Doložte závěr oběma hodnotami a popište jeho omezení.'}
+        ],edges:[{source:'read',target:'compare'},{source:'compare',target:'justify'}]};
+        this._selectedNode = this._graphData.nodes[0];
+        await this.updateComplete;
+        this._renderGraph();
+    }
+
+    disconnectedCallback() { super.disconnectedCallback(); this._cy?.destroy(); }
 
     async _handleFileUpload(e) {
         const file = e.target.files[0];
@@ -184,6 +201,8 @@ export class ArchitectView extends Localized(BaseView) {
                 6: '#f97316'  // Orange-500
             };
 
+            if (!this.isConnected) return;
+            this._cy?.destroy();
             this._cy = cytoscape({
                 container: container,
                 elements: elements,
@@ -280,6 +299,7 @@ export class ArchitectView extends Localized(BaseView) {
                 </div>
 
                 <!-- Main Grid -->
+                <ante-module-guide .guide=${architectGuide} .step=${this._graphData ? 'read' : this._knowledgeBaseId ? 'map' : 'source'}></ante-module-guide>
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
                     <!-- Left: Upload Zone -->
@@ -288,7 +308,8 @@ export class ArchitectView extends Localized(BaseView) {
                             <span>📚</span> ${this.t('architect.upload_zone_title')}
                         </h2>
 
-                        <div class="border-2 border-dashed border-indigo-100 rounded-xl bg-indigo-50/50 p-8 flex flex-col items-center justify-center text-center transition-colors hover:bg-indigo-50 hover:border-indigo-300 relative group cursor-pointer">
+                        ${localPreview ? html`<p class="text-sm text-slate-600">Prohlédněte si tři navazující cíle vzorové výuky. Zpracování vlastního sylabu vyžaduje cloudovou AI.</p>
+                            ${!this._graphData ? html`<button class="rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white" @click=${this._openSample}>Otevřít modelovou mapu</button>` : html`<div class="space-y-2">${this._graphData.nodes.map(node=>html`<button class="block rounded border px-3 py-2" aria-pressed=${String(this._selectedNode?.id===node.id)} @click=${()=>this._selectedNode=node}>${node.label}</button>`)}</div>`}` : html`                        <div class="border-2 border-dashed border-indigo-100 rounded-xl bg-indigo-50/50 p-8 flex flex-col items-center justify-center text-center transition-colors hover:bg-indigo-50 hover:border-indigo-300 relative group cursor-pointer">
                             <input
                                 type="file"
                                 accept="application/pdf"
@@ -302,6 +323,8 @@ export class ArchitectView extends Localized(BaseView) {
                             <p class="font-medium text-slate-700 mb-1">${this.t('architect.upload_drop_text')}</p>
                             <p class="text-sm text-slate-400">PDF (max 10MB)</p>
                         </div>
+
+`}
 
                         ${this._isUploading ? html`
                             <div class="flex items-center gap-3 p-4 bg-blue-50 text-blue-700 rounded-lg animate-pulse">
@@ -327,7 +350,7 @@ export class ArchitectView extends Localized(BaseView) {
                         ` : ''}
 
                         <!-- Update Progress Button -->
-                        ${this._graphData ? html`
+                        ${this._graphData && !localPreview ? html`
                              <div class="mt-4 pt-4 border-t border-slate-100">
                                 <button
                                     @click=${() => { this._showInsightInput = true; }}
@@ -377,7 +400,7 @@ export class ArchitectView extends Localized(BaseView) {
                                         </div>
 
                                         <p class="text-sm text-slate-600 italic">
-                                            ${this._getEqfDescription(this._selectedNode.eqfLevel)}
+                                            ${this._selectedNode.description || this._getEqfDescription(this._selectedNode.eqfLevel)}
                                         </p>
 
                                         <button

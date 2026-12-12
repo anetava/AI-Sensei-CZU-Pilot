@@ -1,5 +1,6 @@
 import '../../photo-workshop/archive.js';
 import '../../photo-workshop/workshop.js';
+import { focusPracticeSection, liveGuide, photoJourney } from '../../shared/journeys/practice.mjs';
 import {practicalResult} from '../../photo-workshop/legacy-photo.js';
 import {repeat} from 'https://cdn.jsdelivr.net/npm/lit-html@3.3.3/directives/repeat.js';
 import { LitElement, html } from "https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js";
@@ -12,6 +13,8 @@ import { Localized } from '../../utils/localization-mixin.js';
 export class PracticeView extends Localized(LitElement) {
     static properties = {
         groups: { type: Array },
+        groupsLoading: { state: true },
+        groupsFailed: { state: true },
         selectedGroupId: { type: String },
         activeSession: { type: Object },
         students: { type: Array },
@@ -28,6 +31,8 @@ export class PracticeView extends Localized(LitElement) {
         super();
         this.dataService = new ProfessorDataService();
         this.groups = [];
+        this.groupsLoading = true;
+        this.groupsFailed = false;
         this.selectedGroupId = null;
         this.activeSession = null;
         this.students = [];
@@ -54,17 +59,19 @@ export class PracticeView extends Localized(LitElement) {
     }
 
     async _fetchGroups() {
-        if (!db) return;
+        const actor = this.dataService.auth.currentUser?.uid;
+        this.groupsLoading = true;
+        this.groupsFailed = false;
         try {
-            const q = query(collection(db, 'groups'), where('ownerId', '==', this.dataService.auth.currentUser.uid));
-            const snapshot = await getDocs(q);
-            this.groups = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-
-            if (this.groups.length === 1) {
-                this._selectGroup(this.groups[0].id);
-            }
-        } catch (e) {
-            console.error("Error fetching groups", e);
+            if (!db || !actor) throw new Error('missing-user');
+            const groups = await getDocs(query(collection(db, 'groups'), where('ownerId', '==', actor)));
+            if (!this.isConnected || this.dataService.auth.currentUser?.uid !== actor) return;
+            this.groups = groups.docs.map(row => ({ ...row.data(), id: row.id }));
+            if (this.groups.length === 1) this._selectGroup(this.groups[0].id);
+        } catch {
+            if (this.isConnected) this.groupsFailed = true;
+        } finally {
+            if (this.isConnected) this.groupsLoading = false;
         }
     }
 
@@ -224,12 +231,17 @@ export class PracticeView extends Localized(LitElement) {
     }
 
     render() {
+        const initial = photoJourney('teacher', 'select');
+        const responses = Object.values(this.submissions).map(practicalResult);
+        const hasPendingStudent = this.students.some(student => !this.submissions[student.id]);
+        const liveStep = !this.activeSession ? 'set' : responses.some(row => row.status !== SUBMISSION_STATUS.EVALUATED)
+            ? 'review' : responses.length && !hasPendingStudent ? 'read' : 'capture';
         return html`
-            <div data-tour="practice-start" class="max-w-7xl mx-auto p-6 space-y-8">
+            <div data-tour="practice-start" class="w-full p-4 md:p-6 space-y-6">
                 <div class="flex flex-col md:flex-row justify-between items-center gap-4">
-                    <h1 data-tour="practice-title" class="text-3xl font-extrabold text-slate-900 tracking-tight">Odborný výcvik (AI mistr)</h1>
+                    <h1 data-tour="practice-title" class="text-3xl font-extrabold text-slate-900 tracking-tight">Odborný výcvik</h1>
                     <div class="relative">
-                        <select @change="${e => this._selectGroup(e.target.value)}" class="appearance-none bg-white border border-slate-300 text-slate-700 py-2 px-4 pr-8 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent font-medium">
+                        <select aria-label="Třída pro odborný výcvik" @change="${e => this._selectGroup(e.target.value)}" class="appearance-none bg-white border border-slate-300 text-slate-700 py-2 px-4 pr-8 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent font-medium">
                             <option value="">Vyberte třídu</option>
                             ${this.groups.map(g => html`<option value="${g.id}" ?selected="${this.selectedGroupId === g.id}">${g.name}</option>`)}
                         </select>
@@ -239,20 +251,26 @@ export class PracticeView extends Localized(LitElement) {
                     </div>
                 </div>
 
-                ${this.selectedGroupId ? html`<photo-workshop .groupId=${this.selectedGroupId} .host=${this.dataService.auth.currentUser?.uid} .teacher=${true}></photo-workshop>` : ''}
-                ${this.selectedGroupId ? html`<training-archive .groupId=${this.selectedGroupId} .teacher=${true}
-                    .students=${this.students} .review=${s=>this._renderReview(s)}></training-archive>` : ''}
-                ${this.selectedGroupId ? this._renderSessionControl() : html`
-                    <div class="bg-blue-50 border-l-4 border-blue-500 p-4 rounded-r-lg">
-                        <div class="flex">
-                            <div class="flex-shrink-0">
-                                <svg class="h-5 w-5 text-blue-400" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/></svg>
-                            </div>
-                            <div class="ml-3">
-                                <p class="text-sm text-blue-700">Pro zahájení výcviku vyberte třídu z nabídky nahoře.</p>
-                            </div>
-                        </div>
-                    </div>
+                ${this.selectedGroupId ? html`
+                    <nav class="flex flex-wrap gap-3" aria-label="Činnosti odborného výcviku">
+                        ${[['photo', 'Rozbor snímku učitele'], ['live', 'Žák fotografuje vlastní práci'], ['archive', 'Archiv výcviku']].map(([id, label]) => html`
+                            <button type="button" class="rounded-xl border bg-white px-4 py-2 font-semibold text-indigo-800"
+                                @click=${() => focusPracticeSection(this, id)}>${label}</button>`)}
+                    </nav>
+                    <section tabindex="-1" data-practice-section="photo"><photo-workshop .groupId=${this.selectedGroupId} .host=${this.dataService.auth.currentUser?.uid} .teacher=${true}></photo-workshop></section>
+                    <section tabindex="-1" data-practice-section="live" class="space-y-4">
+                        <ante-module-guide .guide=${liveGuide} .step=${liveStep} audience="teacher"></ante-module-guide>
+                        ${this._renderSessionControl()}
+                    </section>
+                    <section tabindex="-1" data-practice-section="archive">
+                        <training-archive .groupId=${this.selectedGroupId} .teacher=${true} .students=${this.students} .review=${s=>this._renderReview(s)}></training-archive>
+                    </section>` : html`
+                    <ante-module-guide .guide=${initial.guide} .step=${initial.step} audience="teacher"></ante-module-guide>
+                    ${this.groupsLoading ? html`<p>${this.t('common.loading')}</p>` : this.groupsFailed ? html`
+                        <p role="alert">Třídy se nepodařilo načíst. <button class="underline" @click=${this._fetchGroups}>Načíst znovu</button></p>`
+                        : this.groups.length ? html`<p class="text-slate-700">Pro zahájení výcviku vyberte třídu z nabídky nahoře.</p>`
+                        : html`<p class="text-slate-700">Nejprve si založte třídu.
+                            <a class="font-semibold text-indigo-800 underline" href="#classes">Otevřít správu tříd</a></p>`}
                 `}
             </div>
         `;

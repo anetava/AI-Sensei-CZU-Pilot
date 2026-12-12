@@ -1,10 +1,12 @@
+import '../../components/module-guide.js';
+import {lessonPayload, lessonDocumentCss, lessonStart, lessonDateLabel, isUpcomingLesson, studentLessonGuide} from '../../shared/journeys/lessons.mjs';
+import {readCards} from './retrieval-schedule.mjs';
 import {podcastTranscript,readablePost,studyText,youtubeVideoId} from '../../utils/lesson-materials.mjs';
 import './student-method-scenario.js';
 import {approvedScenario} from '../../pedagogy/method-engine.mjs';
 import {methodText} from '../../pedagogy/method-ui.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { doc, getDoc, onSnapshot, updateDoc, arrayUnion, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import confetti from 'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/+esm';
+import { doc, onSnapshot, arrayUnion, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as firebaseInit from '../../firebase-init.js';
 import { showToast } from '../../utils/utils.js';
 import { renderLessonMarkdown } from '../../utils/lesson-markdown.mjs';
@@ -25,17 +27,20 @@ import '../../components/magic-board-view.js';
 
 function normalizeLessonData(rawData) {
     const normalized = { ...rawData };
-    normalized.youtube_link = rawData.youtube_link || rawData.videoUrl || null;
-    normalized.presentation = rawData.presentation || rawData.presentationData || null;
+    normalized.youtube_link = rawData.videoUrl ?? rawData.youtube_link ?? null;
+    const presentation = lessonPayload(rawData.presentation ?? rawData.presentationData);
+    normalized.presentation = Array.isArray(presentation) ? {slides:presentation} : presentation || null;
     const legacyPost = rawData.post || rawData.postData;
     normalized.social_post = readablePost(rawData.social_post || rawData.postContent || (legacyPost?.content && legacyPost));
+    normalized.podcast_audio_path = rawData.podcast_audio_url || rawData.podcast_audio_path || null;
     normalized.podcast_script = rawData.podcast_script || (!legacyPost?.content && legacyPost) || null;
-    normalized.text_content = studyText(rawData.text_content || rawData.content);
-    normalized.quiz = rawData.quiz || rawData.quizData || null;
-    normalized.test = rawData.test || rawData.testData || null;
+    normalized.text_content = studyText(rawData.text_content ?? rawData.content);
+    const quiz = lessonPayload(rawData.quiz ?? rawData.quizData);
+    normalized.quiz = Array.isArray(quiz) ? {questions:quiz} : quiz || null;
+    normalized.test = lessonPayload(rawData.test ?? rawData.testData) || null;
     normalized.flashcards = rawData.flashcards || null;
     normalized.mindmap = rawData.mindmap || null;
-    const comic = rawData.comic || rawData.comic_script;
+    const comic = lessonPayload(rawData.comic_script ?? rawData.comic);
     normalized.comic = Array.isArray(comic) ? comic : comic?.panels || null;
     normalized.files = rawData.files || [];
     return normalized;
@@ -80,11 +85,11 @@ export class StudentLessonDetail extends LitElement {
     connectedCallback() {
         super.connectedCallback();
         this._langUnsubscribe = translationService.subscribe(() => this.requestUpdate());
-        this._initProgressTracking();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
+        clearTimeout(this._releaseTimer);
         if (this._langUnsubscribe) {
             this._langUnsubscribe();
         }
@@ -97,68 +102,39 @@ export class StudentLessonDetail extends LitElement {
     }
 
     _initProgressTracking() {
-        const user = firebaseInit.auth.currentUser;
-        if (!user || !this.lessonId) return;
-
-        const progressRef = doc(firebaseInit.db, `students/${user.uid}/progress/${this.lessonId}`);
-
-        this._progressUnsubscribe = onSnapshot(progressRef, (docSnap) => {
-            if (docSnap.exists()) {
-                this._progress = docSnap.data();
-            } else {
-                this._progress = { completedSections: [] };
+        this._progressUnsubscribe?.();
+        this._progress = {completedSections:[]};
+        this._pendingSections = new Set();
+        const uid = firebaseInit.auth.currentUser?.uid, id = this.lessonId;
+        if (!uid || !id) return;
+        const ref = doc(firebaseInit.db, 'students/' + uid + '/progress/' + id);
+        this._progressUnsubscribe = onSnapshot(ref, snapshot => {
+            if (this.lessonId === id && firebaseInit.auth.currentUser?.uid === uid && !snapshot.metadata?.hasPendingWrites) {
+                this._progress = snapshot.data() || {completedSections:[]};
             }
-        }, (error) => {
-            console.error("Error tracking progress:", error);
-        });
+        }, error => console.error('Načtení postupu lekce selhalo.', error));
     }
 
     async _markSectionComplete(sectionId) {
-        if (!sectionId) return;
-
-        const user = firebaseInit.auth.currentUser;
-        if (!user) {
-            console.error("Critical Error: User not authenticated in _markSectionComplete");
-            showToast("Chyba: Uživatel není přihlášen.", true);
-            return;
-        }
-
-        if (!this.lessonId) {
-             console.error("Critical Error: Missing lessonId in _markSectionComplete");
-             return;
-        }
-
-        const currentCompleted = this._progress.completedSections || [];
-        if (currentCompleted.includes(sectionId)) return;
-
-        const newCompleted = [...currentCompleted, sectionId];
-
-        this._progress = {
-            ...this._progress,
-            completedSections: newCompleted
-        };
+        const uid = firebaseInit.auth.currentUser?.uid, id = this.lessonId;
+        if (!uid || !id || !sectionId || isUpcomingLesson(this.lessonData)) return;
+        if (this._progress?.completedSections?.includes(sectionId) || this._pendingSections.has(sectionId)) return;
+        const pending = this._pendingSections;
+        pending.add(sectionId);
         this.requestUpdate();
-
-        const path = `students/${user.uid}/progress/${this.lessonId}`;
-        const progressRef = doc(firebaseInit.db, path);
-
         try {
-            await setDoc(progressRef, {
-                completedSections: arrayUnion(sectionId),
-                lastUpdated: new Date()
-            }, { merge: true });
-
-            console.log(`Progress saved successfully to ${path}`);
-            confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
-
-        } catch (e) {
-            console.error(`Error saving progress to ${path}:`, e);
-            this._progress = {
-                ...this._progress,
-                completedSections: currentCompleted
-            };
+            await setDoc(doc(firebaseInit.db, 'students/' + uid + '/progress/' + id), {
+                completedSections:arrayUnion(sectionId), lastUpdated:new Date()
+            }, {merge:true});
+            if (this.lessonId === id && firebaseInit.auth.currentUser?.uid === uid) {
+                this._progress = {...this._progress, completedSections:[...new Set([...(this._progress.completedSections || []), sectionId])]};
+            }
+        } catch (error) {
+            if (this.lessonId === id && firebaseInit.auth.currentUser?.uid === uid) showToast('Postup se nepodařilo uložit. Zkuste to znovu.', true);
+            console.error('Uložení postupu lekce selhalo.', error);
+        } finally {
+            pending.delete(sectionId);
             this.requestUpdate();
-            showToast("Chyba při ukládání postupu. Zkuste to prosím znovu.", true);
         }
     }
 
@@ -177,21 +153,26 @@ export class StudentLessonDetail extends LitElement {
              }
         }
 
-        if (changedProperties.has('lessonData') && this.lessonData) {
+        if (changedProperties.has('lessonId') && this.lessonId) {
+            this.lessonData = null;
+            this.activeTabId = null;
+            this._viewMode = 'study';
+            this._initProgressTracking();
+            this._fetchLessonDetail();
+        } else if (changedProperties.has('lessonData') && this.lessonData) {
             this.lessonData = normalizeLessonData(this.lessonData);
             this.isLoading = false;
             if (!this._getTabs().some(tab => tab.id === this.activeTabId)) {
                 this.activeTabId = this._getDefaultTab();
             }
         }
-        else if (changedProperties.has('lessonId') && this.lessonId && !this.lessonData) {
-            this._fetchLessonDetail();
-            this._initProgressTracking();
-        }
+
     }
 
     async updated(changedProperties) {
-        console.log("♻️ Lifecycle: updated() called. Changed props:", [...changedProperties.keys()]);
+        clearTimeout(this._releaseTimer);
+        const start = lessonStart(this.lessonData)?.getTime();
+        if (start > Date.now()) this._releaseTimer = setTimeout(() => this.requestUpdate(), Math.min(start - Date.now() + 50, 2147483647));
         super.updated(changedProperties);
 
         // ARCHITECTURAL CHANGE: Force UI Language based on Lesson settings
@@ -214,47 +195,19 @@ export class StudentLessonDetail extends LitElement {
     }
 
     _fetchLessonDetail() {
-        console.log("Subscribing to lesson detail for ID:", this.lessonId);
+        this._lessonUnsubscribe?.();
         this.isLoading = true;
-
-        if (this._lessonUnsubscribe) {
-            this._lessonUnsubscribe();
-        }
-
-        const docRef = doc(firebaseInit.db, "lessons", this.lessonId);
-
-        this._lessonUnsubscribe = onSnapshot(docRef, (docSnap) => {
-             console.log("Lesson update received.");
-             if (docSnap.exists()) {
-                 console.log("Lesson data:", docSnap.data());
-
-                 const oldData = this.lessonData;
-                 const newData = { ...docSnap.data(), id: docSnap.id };
-                 if (oldData === newData) {
-                     console.log("⚠️ IDENTITY CHECK: Data objects are IDENTICAL.");
-                 } else {
-                     console.log("✅ IDENTITY CHECK: Data objects are DIFFERENT.");
-                 }
-
-                 this.lessonData = normalizeLessonData(newData);
-                 console.log("DATA RECEIVED. Calling requestUpdate() manually...");
-                 // this.requestUpdate();
-
-                 if (!this._getTabs().some(tab => tab.id === this.activeTabId)) {
-                     this.activeTabId = this._getDefaultTab();
-                 }
-             } else {
-                 console.error("Lekce nenalezena!");
-                 this.lessonData = null;
-             }
-             this.isLoading = false;
-        }, (error) => {
-            console.error("Error fetching lesson detail:", error);
-            // Verify permissions error
-            if (error.code === 'permission-denied') {
-                 console.error("PERMISSION DENIED. Check Security Rules.");
-            }
+        const id = this.lessonId, uid = firebaseInit.auth.currentUser?.uid;
+        const current = () => this.isConnected && this.lessonId === id && firebaseInit.auth.currentUser?.uid === uid;
+        this._lessonUnsubscribe = onSnapshot(doc(firebaseInit.db, 'lessons', id), snap => {
+            if (!current()) return;
+            this.lessonData = snap.exists() ? {...snap.data(), id:snap.id} : null;
             this.isLoading = false;
+        }, error => {
+            if (!current()) return;
+            this.lessonData = null;
+            this.isLoading = false;
+            console.error('Načtení lekce selhalo.', error);
         });
     }
 
@@ -286,14 +239,14 @@ export class StudentLessonDetail extends LitElement {
             tabs.push({ id: 'podcast', label: translationService.t('student.tabs.podcast'), icon: '🎙️', desc: translationService.t('student.tabs.desc_podcast') });
         }
         // 3. Presentation
-        if (ld.presentation) {
+        if (ld.presentation?.slides?.length) {
             tabs.push({ id: 'presentation', label: translationService.t('student.tabs.presentation'), icon: '📊', desc: translationService.t('student.tabs.desc_presentation') });
         }
         if (ld.social_post) {
             tabs.push({id:'post',label:translationService.t('content_types.post'),icon:'📰',desc:translationService.t('editor.post.title')});
         }
         // 4. Flashcards
-        if (ld.flashcards) {
+        if (readCards(ld.flashcards).length) {
             tabs.push({ id: 'flashcards', label: translationService.t('student.tabs.flashcards'), icon: '🗂️', desc: translationService.t('student.tabs.desc_flashcards') });
         }
         // 5. Mindmap
@@ -301,14 +254,14 @@ export class StudentLessonDetail extends LitElement {
             tabs.push({ id: 'mindmap', label: translationService.t('student.tabs.mindmap'), icon: '🧠', desc: translationService.t('student.tabs.desc_mindmap') });
         }
         // 6. Comic
-        if (ld.comic) {
+        if (ld.comic?.length) {
             tabs.push({ id: 'comic', label: translationService.t('student.tabs.comic'), icon: '💬', desc: translationService.t('student.tabs.desc_comic') });
         }
         // 7. Quiz / Test
-        if (ld.quiz) {
+        if (Array.isArray(ld.quiz) ? ld.quiz.length : ld.quiz?.questions?.length) {
             tabs.push({ id: 'quiz', label: translationService.t('student.tabs.quiz'), icon: '❓', desc: translationService.t('student.tabs.desc_quiz') });
         }
-        if (ld.test) {
+        if (Array.isArray(ld.test) ? ld.test.length : ld.test?.questions?.length) {
             tabs.push({ id: 'test', label: translationService.t('student.tabs.test'), icon: '📝', desc: translationService.t('student.tabs.desc_test') });
         }
 
@@ -418,6 +371,14 @@ export class StudentLessonDetail extends LitElement {
             return html`<div class="p-8 text-center text-red-500">Nepodařilo se načíst lekci.</div>`;
         }
 
+        if (isUpcomingLesson(this.lessonData)) {
+            return html`<section class="m-4 rounded-xl border border-slate-200 bg-white p-6">
+                <h1 class="text-xl font-bold">${this.lessonData.title}</h1>
+                <p class="my-3">Lekce se otevře ${lessonDateLabel(this.lessonData)}.</p>
+                <button class="font-semibold text-indigo-700" @click=${this._handleBackToList}>Zpět na přehled</button>
+            </section>`;
+        }
+
         // Project Mode Check
         if (this.lessonData.type === 'project' || this.lessonData.contentType === 'project') {
             return html`
@@ -427,7 +388,7 @@ export class StudentLessonDetail extends LitElement {
                         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                             <div class="flex items-center justify-between h-16">
                                 <div class="flex items-center gap-4">
-                                    <button @click=${this._handleBackToList} class="p-2 -ml-2 text-slate-400 hover:text-indigo-600 hover:bg-slate-50 rounded-full transition-colors">
+                                    <button aria-label="Zpět na přehled" @click=${this._handleBackToList} class="p-2 -ml-2 text-slate-400 hover:text-indigo-600 hover:bg-slate-50 rounded-full transition-colors">
                                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                                     </button>
                                     <div>
@@ -448,6 +409,10 @@ export class StudentLessonDetail extends LitElement {
         }
 
         const tabs = this._getTabs();
+        const activeTab = tabs.find(tab => tab.id === this.activeTabId);
+        const tracked = tabs.filter(tab => !['whiteboard','ai-assistant','method-scenario'].includes(tab.id));
+        const completed = tracked.filter(tab => this._progress.completedSections?.includes(tab.id));
+        const nextTab = tracked.find(tab => !this._progress.completedSections?.includes(tab.id));
         const hasMission = this.lessonData.mission_config && this.lessonData.mission_config.active;
 
         return html`
@@ -459,7 +424,7 @@ export class StudentLessonDetail extends LitElement {
                         <div class="flex items-center justify-between h-16">
 
                             <div class="flex items-center gap-4">
-                                <button @click=${this._handleBackToList} class="p-2 -ml-2 text-slate-400 hover:text-indigo-600 hover:bg-slate-50 rounded-full transition-colors">
+                                <button aria-label="Zpět na přehled" @click=${this._handleBackToList} class="p-2 -ml-2 text-slate-400 hover:text-indigo-600 hover:bg-slate-50 rounded-full transition-colors">
                                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                                 </button>
                                 <div>
@@ -479,7 +444,7 @@ export class StudentLessonDetail extends LitElement {
                                         const isCompleted = this._progress?.completedSections?.includes(tab.id);
 
                                         return html`
-                                            <button @click=${() => this._switchTab(tab.id)}
+                                            <button aria-current=${isActive ? 'page' : nothing} @click=${() => this._switchTab(tab.id)}
                                                 class="px-4 py-2 rounded-xl text-sm font-medium transition-all flex items-center gap-2 whitespace-nowrap
                                                 ${isActive
                                                     ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 shadow-sm'
@@ -511,7 +476,7 @@ export class StudentLessonDetail extends LitElement {
                             ${tabs.map(tab => {
                                  const isActive = this.activeTabId === tab.id;
                                  return html`
-                                    <button @click=${() => this._switchTab(tab.id)}
+                                    <button aria-current=${isActive ? 'page' : nothing} @click=${() => this._switchTab(tab.id)}
                                         class="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap flex-shrink-0 flex items-center gap-1.5
                                         ${isActive
                                             ? 'bg-indigo-600 text-white shadow-md'
@@ -526,7 +491,15 @@ export class StudentLessonDetail extends LitElement {
                 </div>
 
                 <!-- Main Content Area -->
-                <div class="flex-grow max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 animate-fade-in-up">
+                <div class="flex-grow w-full px-4 sm:px-6 lg:px-8 py-5">
+                    ${this._viewMode === 'study' ? html`
+                        <ante-module-guide .guide=${studentLessonGuide(this.lessonData,activeTab)} step="activity" audience="student" compact></ante-module-guide>
+                        ${tracked.length ? html`<section class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3" aria-label="Průběh studia">
+                            <p role="status">Dokončené materiály <strong>${completed.length} z ${tracked.length}</strong></p>
+                            ${this._progress.completedSections?.includes(this.activeTabId) && nextTab ? html`
+                                <button class="font-semibold text-indigo-700" @click=${() => this._switchTab(nextTab.id)}>Pokračovat na další materiál →</button>` : nothing}
+                        </section>` : nothing}
+                    ` : nothing}
                     ${this._viewMode === 'study' ? this._renderContent() : this._renderMissionInterface()}
                 </div>
 
@@ -590,7 +563,7 @@ export class StudentLessonDetail extends LitElement {
             <div class="mt-12 flex justify-center pb-12">
                 <button
                     @click=${() => this._markSectionComplete(sectionId)}
-                    ?disabled=${isCompleted}
+                    ?disabled=${isCompleted || this._pendingSections?.has(sectionId)}
                     class="px-8 py-4 rounded-full font-bold shadow-xl transition-all transform active:scale-95 flex items-center gap-3 text-lg
                     ${isCompleted
                         ? 'bg-green-100 text-green-700 cursor-default shadow-none border border-green-200'
@@ -598,7 +571,7 @@ export class StudentLessonDetail extends LitElement {
                 >
                     ${isCompleted
                         ? html`<span>Splněno</span> <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>`
-                        : html`<span>${label}</span> <span>✨</span>`}
+                        : html`<span>${this._pendingSections?.has(sectionId) ? 'Ukládání…' : label}</span>`}
                 </button>
             </div>
         `;
@@ -683,6 +656,7 @@ export class StudentLessonDetail extends LitElement {
         const safeContent = this.lessonData.text_content;
 
         return html`
+            <style>${lessonDocumentCss}</style>
             <div class="space-y-8 max-w-4xl mx-auto">
 
                 <!-- 1. Text Content -->
@@ -692,7 +666,7 @@ export class StudentLessonDetail extends LitElement {
                         <h2 class="text-3xl font-extrabold text-slate-900 mb-8 flex items-center gap-3">
                             <span class="text-4xl">📖</span> Studijní text
                         </h2>
-                        <div class="prose prose-lg prose-indigo max-w-none text-slate-600 leading-relaxed">
+                        <div class="lesson-document prose prose-lg prose-indigo max-w-none text-slate-600 leading-relaxed">
                             ${renderLessonMarkdown(safeContent)}
                         </div>
                     </div>

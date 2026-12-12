@@ -1,3 +1,4 @@
+import {localPreview, renderMaterialGuide, manualStart} from './material-guide.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { functions } from '../../../firebase-init.js';
@@ -118,7 +119,7 @@ export class EditorViewAudio extends Localized(LitElement) {
     }
 
     async _generateAudio() {
-        if (this.isGeneratingAudio) return;
+        if (localPreview || this.isGeneratingAudio) return;
 
         const script = this._getScript();
         if (script.length === 0) {
@@ -220,7 +221,9 @@ export class EditorViewAudio extends Localized(LitElement) {
 
                 <div class="flex-1 overflow-hidden relative">
                     <div class="absolute inset-0 overflow-y-auto custom-scrollbar p-6">
-                        <div class="max-w-5xl mx-auto space-y-6">
+                    ${renderMaterialGuide(this.lesson, 'audio')}
+                    ${!hasContent ? manualStart('Napsat první repliku', this._addLine) : ''}
+                        <div class="w-full space-y-6">
 
                             <!-- GLOBAL PODCAST CONTROLS (ALWAYS VISIBLE) -->
                             <div class="mb-6 flex flex-wrap items-center gap-6 bg-white p-4 rounded-xl border border-slate-200 shadow-sm" data-tour="audio-controls">
@@ -269,7 +272,7 @@ export class EditorViewAudio extends Localized(LitElement) {
                                         <button
                                             data-tour="audio-generate-btn"
                                             @click="${this._generateAudio}"
-                                            ?disabled="${this.isGeneratingAudio}"
+                                            ?disabled=${localPreview || this.isGeneratingAudio} title=${localPreview ? 'Syntéza zvuku vyžaduje cloudovou AI. Přepis můžete napsat ručně.' : 'Vytvořit zvuk'}
                                             class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white rounded-xl font-semibold shadow-sm transition-all flex items-center gap-2"
                                         >
                                             ${this.isGeneratingAudio ? html`
@@ -314,7 +317,7 @@ export class EditorViewAudio extends Localized(LitElement) {
                                                         .value="${line.text || ''}"
                                                         @input="${e => this._handleLineChange(index, 'text', e.target.value)}"
                                                         class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all resize-none overflow-hidden"
-                                                        rows="2"
+                                                        rows="4"
                                                         style="min-height: 80px"
                                                         placeholder="${this.t('editor.audio.text_placeholder')}"
                                                     ></textarea>

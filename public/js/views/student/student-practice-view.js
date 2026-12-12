@@ -1,5 +1,6 @@
 import '../../photo-workshop/archive.js';
 import '../../photo-workshop/workshop.js';
+import { focusPracticeSection, liveGuide, photoJourney } from '../../shared/journeys/practice.mjs';
 import {practicalResult} from '../../photo-workshop/legacy-photo.js';
 import {repeat} from 'https://cdn.jsdelivr.net/npm/lit-html@3.3.3/directives/repeat.js';
 import {studentAlertLabels} from './student-alerts-view.js';
@@ -190,23 +191,37 @@ export class StudentPracticeView extends Localized(LitElement) {
             return room ? html`<student-linked-photo .room=${room} .taskId=${taskId}></student-linked-photo>` :
                 html`<p role="status">${!this.groupError && pending ? l.loading : studentAlertLabels(translationService.currentLanguage).missing}</p>`;
         }
-        return html`<div class="max-w-3xl mx-auto p-4 space-y-4">
+        const initial = photoJourney('student', 'select');
+        const evaluated = this.submission && practicalResult(this.submission);
+        const step = !this.activeSession ? 'set' : !evaluated || this.retryFor === this.submission.id ? 'capture'
+            : evaluated.status === SUBMISSION_STATUS.EVALUATED ? 'read' : evaluated.status === SUBMISSION_STATUS.ERROR ? 'capture' : 'review';
+        return html`<div class="w-full p-4 md:p-6 space-y-6">
+            <h1 class="text-3xl font-extrabold text-slate-900">Odborný výcvik</h1>
+            <nav class="flex flex-wrap gap-3" aria-label="Činnosti odborného výcviku">
+                ${[['photo', 'Rozbor snímku učitele'], ['live', 'Fotografie mé práce'], ['archive', 'Moje odevzdané práce']].map(([id, label]) => html`
+                    <button type="button" class="rounded-xl border bg-white px-4 py-2 font-semibold text-indigo-800"
+                        @click=${() => focusPracticeSection(this, id)}>${label}</button>`)}
+            </nav>
             ${this.groupError?html`<p role="alert">${l.failed}</p>`:nothing}
+            <section tabindex="-1" data-practice-section="photo" class="space-y-3">
             ${selected?html`<label class="block font-semibold">${l.group}<select class="block p-2 rounded-lg border"
                 @change=${e=>{this.photoClass=e.target.value;}}>${this.photoGroups.map(g=>html`<option value=${g.id} ?selected=${selected.id===g.id}>${g.name}</option>`)}</select></label>
-                <photo-workshop .groupId=${selected.id} .host=${selected.ownerId}></photo-workshop>`:nothing}
-            ${this._renderLive()}<training-archive></training-archive></div>`;
+                <photo-workshop .groupId=${selected.id} .host=${selected.ownerId}></photo-workshop>`
+                : this.hasNoGroups ? html`<ante-module-guide .guide=${initial.guide} .step=${initial.step} audience="student"></ante-module-guide>` : nothing}</section>
+            <section tabindex="-1" data-practice-section="live" class="space-y-4">
+                ${this.activeSession ? html`<ante-module-guide .guide=${liveGuide} .step=${step} audience="student"></ante-module-guide>` : nothing}
+                ${this._renderLive()}
+            </section>
+            <section tabindex="-1" data-practice-section="archive"><training-archive></training-archive></section></div>`;
     }
     _renderLive() {
         if (this.hasNoGroups) {
              return html`
-                <div class="max-w-2xl mx-auto p-6 mt-12">
-                    <div class="bg-white rounded-2xl shadow-lg border border-slate-100 p-8 text-center">
-                        <div class="mx-auto w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-6">
-                            <svg class="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                        </div>
+                <div class="w-full">
+                    <div class="bg-white rounded-xl border border-slate-200 p-5">
                         <h2 class="text-2xl font-bold text-slate-800 mb-2">Žádná třída</h2>
-                        <p class="text-slate-600">Nejste zařazeni do žádné třídy. Požádejte učitele o přidání.</p>
+                        <p class="text-slate-600">Požádejte učitele o kód třídy a zadejte ho v přehledu svých tříd.</p>
+                        <a class="mt-2 inline-block font-semibold text-indigo-800 underline" href="#student/classes">Přejít do mých tříd</a>
                     </div>
                 </div>
             `;
@@ -214,11 +229,8 @@ export class StudentPracticeView extends Localized(LitElement) {
 
         if (!this.activeSession) {
             return html`
-                <div class="max-w-2xl mx-auto p-6 mt-12">
-                    <div class="bg-white rounded-2xl shadow-lg border border-slate-100 p-8 text-center">
-                        <div class="mx-auto w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mb-6">
-                            <svg class="w-8 h-8 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/></svg>
-                        </div>
+                <div class="w-full">
+                    <div class="bg-white rounded-xl border border-slate-200 p-5">
                         <h2 class="text-2xl font-bold text-slate-800 mb-2">Žádný živý výcvik</h2>
                         <p class="text-slate-600">Živý výcvik zahajuje učitel. Fotografická zadání své třídy najdete výše.</p>
                     </div>
@@ -229,7 +241,7 @@ export class StudentPracticeView extends Localized(LitElement) {
         const activeSessionsList = Array.from(this.sessionsMap.values());
 
         return html`
-            <div class="max-w-2xl mx-auto p-4 md:p-6">
+            <div class="w-full">
 
                 ${activeSessionsList.length > 1 ? html`
                     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 mb-6 p-2 flex flex-wrap gap-2">

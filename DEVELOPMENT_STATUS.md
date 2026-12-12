@@ -2,6 +2,14 @@
 
 12. prosince 2026 · větev `ante-institution-v2`
 
+## Kabinet podle činností a výsledků
+
+Nástěnka nabízí 22 činností ve čtyřech skupinách. U každé lze před otevřením zobrazit výsledek, roli učitele i úlohu studenta. U fotografického rozboru přechází stejná obrazovka od zadání přes odevzdání a lidské posouzení až k reflexi. Po odevzdání používá údaje z příslušného pokusu. Změnu původního konceptu kazuistiky lze dohledat i po rychlém přepnutí mezi editory.
+
+Pro běžnou lekci lze napsat vlastní materiál, připojit PDF, zkontrolovat studentské zobrazení a zveřejnit lekci ve vybrané třídě. V projektu může student doložit vlastní obhajobu. V Adaptiu se profesní cíl dá uzavřít po zapsání dokladu a reflexe. Označení průběhu používá osobní údaje pouze v oprávněném kontextu otevřeného záznamu. Starší pedagogická portfolia a konzultace vyžadují před rozšířením na skutečné samostatné školy zpřesnění serverových oprávnění. Přístup učitele ve starších kolekcích je širší než zobrazený výběr v rozhraní.
+
+[Otevřít učitelský kabinet](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#dashboard) · [Průchod všemi činnostmi](docs/pruchod-moduly.md) · [Skutečný opravený pokus](screenshots/fotografie-vysledek.png) · [Vyexportované pedagogické portfolio](screenshots/portfolio-z-praxe.pdf)
+
 ## Kazuistiky, praktický nácvik a kariérní pilot
 
 Učitelský kabinet má nadále jméno **ANTE Studio**. V běžné navigaci jsou nyní položky **Kazuistiky a audit AI** a **Vysokoškolská výuka**. V žákovském portálu je **Kazuistiky a portfolio**. Editor lekce využívá dostupnou šířku vedle navigace a má také režim celé plochy. Při psaní případu se záhlaví zmenší. [Učitelský kabinet](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#case-studio) · [Studentská zadání](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=student&institution=horizont#student/cases)
@@ -20,7 +28,7 @@ Učitelský kabinet má nadále jméno **ANTE Studio**. V běžné navigaci jsou
 
 Autorské materiály Anety Vadovičové k legislativě mají 10 karet, 40 případů a 120 otázek. Pro převod byla zkontrolována studentská i učitelská verze. Osobní import obsahuje originální zadání a klíč. V repozitáři i online modelové škole je jiná, samostatně napsaná cvičná sada stejného rozsahu. K ní je dalších deset oborových situací a dvanáct kompetencí s pozorovatelnými kritérii. [Původ karet](docs/cases-origin.md) · [Metodika a literatura](docs/case-research.md)
 
-Před nasazením této sestavy prošlo všech 198 automatických testů v příkazu `npm run verify:ante`, včetně 43 prohlížečových testů a samostatného průchodu původního kabinetu s Firebase Auth, Firestore a Storage.
+Při předchozím vydání případových karet prošlo všech 198 automatických testů v příkazu `npm run verify:ante`, včetně 43 prohlížečových testů a samostatného průchodu původního kabinetu s Firebase Auth, Firestore a Storage.
 
 Sady a rozpracované práce mají vlastní verze. Přístup k instituci, třídě, roli a předávaným polím autorizuje server. Prohlížečové testy zahrnují skutečné stahování dokladu, zpětné otevření práce, dobu platnosti souhlasu a omezení rozhraní na mobilu. Emulátory Firebase ověřují pravidla také přímo s různými uživatelskými identitami. Generování podle výňatku má individuální povolení, rozpočtový limit, kontrolu citované pasáže a ochranu proti opakování požadavku. Test funkce používá dodanou odpověď testovacího poskytovatele.
 

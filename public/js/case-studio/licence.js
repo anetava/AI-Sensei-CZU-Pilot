@@ -14,7 +14,10 @@ class PilotLicence extends LitElement {
   }
   async load(){
     if(this.busy)return;this.error='';this.busy=true;
-    try{this.data=await this.call('licence');}catch(e){this.error=e.message;}finally{this.busy=false;}
+    try {
+      this.data=await this.call('licence');
+      this.dispatchEvent(new CustomEvent('licence-loaded'));
+    } catch(e) { this.error=e.message; } finally { this.busy=false; }
   }
   async issue(e){
     e.preventDefault();if(this.busy)return;

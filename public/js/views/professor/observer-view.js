@@ -2,6 +2,8 @@ import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/li
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { auth, functions } from "../../firebase-init.js";
 import { Localized } from '../../utils/localization-mixin.js';
+import '../../components/module-guide.js';
+import { professionalJourneys } from '../../shared/journeys/professional.mjs';
 
 export class ObserverView extends Localized(LitElement) {
     static properties = {
@@ -133,19 +135,21 @@ export class ObserverView extends Localized(LitElement) {
 
     render() {
         return html`
-            <div data-tour="observer-start" class="h-full flex flex-col p-6 max-w-4xl mx-auto space-y-8">
+            <div data-tour="observer-start" class="growth-workspace">
                 <!-- Header -->
                 ${!this.embedded ? html`
-                <div class="text-center space-y-2">
+                <header class="space-y-2">
                     <h1 class="text-3xl font-extrabold text-slate-900">${this.t('observer.title')}</h1>
-                    <p class="text-slate-500">${this.t('observer.description')}</p>
-                </div>
+                </header>
                 ` : ''}
+                <ante-module-guide .guide=${professionalJourneys.observer}
+                    .step=${this.result || this.isProcessing ? 'interpret' : this.isRecording || this.starting ? 'record' : 'prepare'} audience="teacher"></ante-module-guide>
 
                 <!-- Main Action Area -->
                 <div class="flex flex-col items-center justify-center p-12 bg-white rounded-3xl shadow-sm border border-slate-100 space-y-8">
 
-                    ${!functions?.app ? html`<p role="status">${this.t('observer.cloud_required')}</p>` : this.isProcessing ? html`
+                    ${!functions?.app ? html`<p role="status">${this.t('observer.cloud_required')}</p>
+                        ${!this.embedded ? html`<a class="growth-secondary" href="#adaptio/training/recording">${this.t('observer.manual_open')}</a>` : ''}` : this.isProcessing ? html`
                         <div class="flex flex-col items-center animate-pulse space-y-4">
                             <div class="w-20 h-20 bg-indigo-100 rounded-full flex items-center justify-center">
                                 <svg class="w-10 h-10 text-indigo-600 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>

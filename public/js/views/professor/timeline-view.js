@@ -1,3 +1,5 @@
+import '../../components/module-guide.js';
+import {lessonStart, plannerGuide} from '../../shared/journeys/lessons.mjs';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { ProfessorDataService } from '../../services/professor-data-service.js';
 import { translationService } from '../../utils/translation-service.js';
@@ -18,7 +20,10 @@ export class TimelineView extends LitElement {
         selectedGroupFilter: { state: true },
         _expandedDates: { state: true },
         _undoState: { state: true },
-        _quickAddState: { state: true }
+        _quickAddState: { state: true },
+        _scheduleId: {state:true},
+        _scheduleValue: {state:true},
+        _savingSchedule: {state:true}
     };
 
     createRenderRoot() { return this; } // Light DOM enabled
@@ -26,6 +31,9 @@ export class TimelineView extends LitElement {
     constructor() {
         super();
         this.lessons = [];
+        this._scheduleId = '';
+        this._scheduleValue = '';
+        this._savingSchedule = false;
         this.classNames = new Map();
         this.isLoading = true;
         this.dataService = new ProfessorDataService();
@@ -49,7 +57,7 @@ export class TimelineView extends LitElement {
         this.isLoading = true;
         const [lessons,names]=await Promise.all([this.dataService.fetchLessons(),this.dataService.ownedClassNames().catch(()=>new Map())]);
         this.classNames=names;
-        this.lessons=lessons.map(lesson=>({...lesson,availableFrom:lesson.availableFrom?.toDate?.() || lesson.availableFrom}));
+        this.lessons=lessons.map(lesson=>({...lesson,availableFrom:lessonStart(lesson)?.toISOString() || null}));
         this.isLoading = false;
     }
 
@@ -149,7 +157,8 @@ export class TimelineView extends LitElement {
     }
 
     _getLessonStatus(lesson) {
-        if (!lesson.isPublished || !lesson.availableFrom) return 'draft';
+        if (!lesson.isPublished) return 'draft';
+        if (!lesson.availableFrom) return 'live';
 
         const now = new Date();
         const availableDate = new Date(lesson.availableFrom);
@@ -182,29 +191,10 @@ export class TimelineView extends LitElement {
 
         const { lessonId, previousDate } = this._undoState;
 
-        // Optimistic update
-        const lessonIndex = this.lessons.findIndex(l => l.id === lessonId);
-        if (lessonIndex > -1) {
-            const originalLesson = this.lessons[lessonIndex];
-            const updatedLesson = {
-                ...originalLesson,
-                availableFrom: previousDate ? previousDate.toISOString() : null,
-                isPublished: !!previousDate
-            };
+        this._undoState = { ...this._undoState, visible:false };
+        clearTimeout(this._undoTimeout);
+        if (await this._saveSchedule(lessonId, previousDate)) showToast('Akce vrácena zpět', 'info');
 
-            this.lessons = [
-                ...this.lessons.slice(0, lessonIndex),
-                updatedLesson,
-                ...this.lessons.slice(lessonIndex + 1)
-            ];
-        }
-
-        this._undoState = { ...this._undoState, visible: false };
-        if (this._undoTimeout) clearTimeout(this._undoTimeout);
-
-        // API Call
-        await this.dataService.updateLessonSchedule(lessonId, previousDate, null);
-        showToast('Akce vrácena zpět', 'info');
     }
 
     async _handleDropOnDay(e, date) {
@@ -230,8 +220,7 @@ export class TimelineView extends LitElement {
 
             const updatedLesson = {
                 ...originalLesson,
-                availableFrom: targetDate.toISOString(),
-                isPublished: true
+                availableFrom: targetDate.toISOString()
             };
 
             this.lessons = [
@@ -302,6 +291,57 @@ export class TimelineView extends LitElement {
         }
     }
 
+    _selectSchedule(id) {
+        this._scheduleId = id;
+        const date = lessonStart(this.lessons.find(lesson => lesson.id === id));
+        this._scheduleValue = date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16) : '';
+    }
+
+    async _saveSchedule(id, date) {
+        if (this._savingSchedule || !this.lessons.some(lesson => lesson.id === id)) return false;
+        this._savingSchedule = true;
+        try {
+            const saved = await this.dataService.updateLessonSchedule(id, date, null);
+            if (!saved) return false;
+            this.lessons = this.lessons.map(lesson => lesson.id === id ? {...lesson,availableFrom:date?.toISOString() || null} : lesson);
+            if (id === this._scheduleId) this._selectSchedule(id);
+            if (date) this.currentMonthStart = this._getStartOfMonth(date);
+            return true;
+        } finally {
+            this._savingSchedule = false;
+        }
+    }
+
+    _renderScheduleForm() {
+        const lessons = this._getFilteredLessons();
+        const selected = lessons.find(lesson => lesson.id === this._scheduleId);
+        return html`<form aria-label="Termín lekce" class="mb-5 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4"
+            @submit=${async event => {
+                event.preventDefault();
+                const date = new Date(this._scheduleValue);
+                if (selected && Number.isFinite(date.getTime()) && await this._saveSchedule(selected.id,date)) showToast('Termín uložen', 'success');
+            }}>
+            <label class="min-w-0 flex-1 text-sm font-semibold">Lekce
+                <select required class="mt-1 block w-full rounded-lg border border-slate-300 p-2" .value=${selected?.id || ''}
+                    ?disabled=${this._savingSchedule} @change=${event => this._selectSchedule(event.target.value)}>
+                    <option value="">Vyberte lekci</option>
+                    ${lessons.map(lesson => html`<option value=${lesson.id}>${lesson.title}</option>`)}
+                </select>
+            </label>
+            <label class="min-w-0 text-sm font-semibold">Datum a čas
+                <input type="datetime-local" required class="mt-1 block max-w-full rounded-lg border border-slate-300 p-2"
+                    .value=${selected ? this._scheduleValue : ''} ?disabled=${!selected || this._savingSchedule}
+                    @input=${event => { this._scheduleValue = event.target.value; }}>
+            </label>
+            <button type="submit" class="rounded-lg bg-indigo-700 px-4 py-2 font-semibold text-white disabled:opacity-50"
+                ?disabled=${!selected || !this._scheduleValue || this._savingSchedule}>Uložit termín</button>
+            ${selected?.availableFrom ? html`<button type="button" class="px-2 py-2 text-sm text-indigo-700 hover:underline"
+                ?disabled=${this._savingSchedule} @click=${async () => {
+                    if (await this._saveSchedule(selected.id,null)) showToast('Termín odebrán', 'success');
+                }}>Odebrat termín</button>` : nothing}
+        </form>`;
+    }
+
     _handleDayDoubleClick(date) {
         if (!date) return;
         const targetDate = new Date(date);
@@ -335,7 +375,7 @@ export class TimelineView extends LitElement {
                     title: title,
                     status: 'draft',
                     availableFrom: lessonDate.toISOString(),
-                    isPublished: true,
+                    isPublished: false,
                     topic: '',
                     contentType: 'text',
                     content: { blocks: [] },
@@ -604,7 +644,7 @@ export class TimelineView extends LitElement {
         )).sort();
 
         return html`
-            <div class="flex items-center justify-between px-6 py-4 bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
+            <div class="timeline-topbar flex items-center justify-between px-6 py-4 bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
                 <div class="flex items-center gap-4">
                     <button
                         @click="${this._prevMonth}"
@@ -835,6 +875,15 @@ export class TimelineView extends LitElement {
 
         return html`
             <style>
+                @media (max-width: 767px) {
+                    timeline-view #timeline-sidebar {display:none;}
+                    timeline-view .timeline-workspace {min-width:0;}
+                    timeline-view .timeline-topbar {flex-wrap:wrap; gap:.5rem; padding:.75rem;}
+                    timeline-view .timeline-topbar>div {flex-wrap:wrap; gap:.35rem;}
+                    timeline-view form[aria-label="Termín lekce"] label {flex:1 1 11rem;}
+                    timeline-view .timeline-calendar {overflow-x:auto;}
+                    timeline-view .timeline-calendar>.grid {min-width:40rem;}
+                }
                 @media print {
                     /* Hide Global App Shell and unnecessary elements */
                     professor-navigation,
@@ -844,6 +893,8 @@ export class TimelineView extends LitElement {
                     .w-64.border-r,
                     .flex-shrink-0.z-10.bg-white,
                     [data-tour] > .w-64,
+                    timeline-view form,
+                    timeline-view ante-module-guide,
                     #timeline-sidebar,
                     #status-dashboard,
                     .sticky.top-0 button,
@@ -926,17 +977,19 @@ export class TimelineView extends LitElement {
                 ${this._renderSidebar()}
 
                 <!-- Main Content -->
-                <div class="flex-1 flex flex-col h-full overflow-hidden relative">
+                <div class="timeline-workspace flex-1 flex flex-col h-full overflow-hidden relative">
                     ${this._renderHeader()}
 
                     <div class="flex-1 overflow-y-auto custom-scrollbar p-6">
                         <div class="max-w-7xl mx-auto">
 
+                            <ante-module-guide .guide=${plannerGuide} step="schedule" audience="teacher"></ante-module-guide>
+                            ${this._renderScheduleForm()}
                             <!-- Dashboard -->
                             ${this._renderStatusDashboard()}
 
                             <!-- Calendar Grid -->
-                            <div class="bg-white rounded-3xl shadow-sm border border-slate-100 p-6">
+                            <div class="timeline-calendar bg-white rounded-3xl shadow-sm border border-slate-100 p-6">
                                 <!-- Weekday Headers -->
                                 <div class="grid grid-cols-7 gap-4 mb-4 text-center">
                                     ${weekDays.map(d => html`<div class="text-xs font-bold text-slate-400 uppercase tracking-wider">${d}</div>`)}

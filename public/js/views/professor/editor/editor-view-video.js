@@ -1,3 +1,4 @@
+import {renderMaterialGuide} from './material-guide.js';
 import {youtubeVideoId} from '../../../utils/lesson-materials.mjs';
 // public/js/views/professor/editor/editor-view-video.js
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
@@ -17,7 +18,7 @@ export class EditorViewVideo extends Localized(LitElement) {
 
     willUpdate(changedProperties) {
         if (changedProperties.has('lesson')) {
-            this._updateVideoId(this.lesson?.videoUrl || '');
+            this._updateVideoId(this.lesson?.videoUrl ?? this.lesson?.youtube_link ?? '');
         }
     }
 
@@ -48,7 +49,8 @@ export class EditorViewVideo extends Localized(LitElement) {
                 <professor-header-editor .lesson="${this.lesson}" .isSaving="${this.isSaving}"></professor-header-editor>
 
                 <div class="flex-1 overflow-y-auto custom-scrollbar p-6">
-                    <div class="max-w-5xl mx-auto bg-white border border-slate-200 rounded-2xl shadow-sm min-h-[600px] flex flex-col relative overflow-hidden">
+                    ${renderMaterialGuide(this.lesson, 'video')}
+                    <div class="w-full bg-white border border-slate-200 rounded-2xl shadow-sm min-h-[600px] flex flex-col relative overflow-hidden">
 
                         <!-- Content Area -->
                         <div class="p-8 md:p-12 space-y-8">
@@ -63,7 +65,7 @@ export class EditorViewVideo extends Localized(LitElement) {
                                     type="text"
                                     class="w-full text-lg p-4 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all placeholder:text-slate-300"
                                     placeholder="${this.t('editor.video.url_placeholder')}"
-                                    .value="${this.lesson?.videoUrl || ''}"
+                                    .value="${this.lesson?.videoUrl ?? this.lesson?.youtube_link ?? ''}"
                                     @input="${this._handleInput}"
                                 >
                             </div>

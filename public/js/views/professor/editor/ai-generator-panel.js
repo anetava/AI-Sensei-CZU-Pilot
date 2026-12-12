@@ -1,3 +1,4 @@
+import {localPreview} from './material-guide.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { doc, updateDoc, deleteField, serverTimestamp, addDoc, collection } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { ref, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
@@ -187,7 +188,7 @@ export class AiGeneratorPanel extends Localized(LitElement) {
     }
 
     async _handleGeneration() {
-        if (this._isLoading) return;
+        if (localPreview || this._isLoading) return;
         this._isLoading = true;
         this._generationOutput = null;
 
@@ -467,7 +468,7 @@ export class AiGeneratorPanel extends Localized(LitElement) {
                         <button 
                             data-tour="ai-generate-btn"
                             @click="${this._handleGeneration}" 
-                            ?disabled="${this._isLoading}"
+                            ?disabled=${localPreview || this._isLoading}
                             class="${btnGenerate} ${this._isLoading ? 'opacity-75 cursor-wait' : ''}">
                             ${this._isLoading ? html`
                                 <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -482,6 +483,7 @@ export class AiGeneratorPanel extends Localized(LitElement) {
                         </button>
                     </div>
 
+                    ${localPreview ? html`<p class="mb-4 text-sm text-slate-600">Cloudová AI je v tomto testovacím prostředí vypnutá.</p>` : nothing}
                     ${this._generationOutput ? html`
                         <div class="animate-fade-in bg-slate-50 rounded-xl border border-slate-200 p-6" data-tour="ai-preview-area">
                             <div class="flex justify-between items-center mb-4">

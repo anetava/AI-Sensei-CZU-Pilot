@@ -1,7 +1,10 @@
+import '../../components/module-guide.js';
+import {supportJourneys} from '../../shared/journeys/support.mjs';
+import {scorePercent} from '../../services/score-units.mjs';
 // public/js/views/professor/professor-student-profile-view.js
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { marked } from "https://cdn.jsdelivr.net/npm/marked/lib/marked.esm.js";
-import { getDoc, doc, collection, query, where, getDocs, orderBy, Timestamp, addDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {renderLessonMarkdown} from '../../utils/lesson-markdown.mjs';
+import { getDoc, doc, collection, query, where, getDocs, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import * as firebaseInit from '../../firebase-init.js';
@@ -12,12 +15,14 @@ let _getAiStudentSummaryCallable = null;
 export class ProfessorStudentProfileView extends LitElement {
     static properties = {
         studentId: { type: String },
+        initialTab: { type: String },
         _studentData: { state: true, type: Object },
         _submissions: { state: true, type: Array },
         _activeTab: { state: true, type: String },
         _isLoading: { state: true, type: Boolean },
         _isGeneratingAiSummary: { state: true, type: Boolean },
         _chatMessages: { state: true, type: Array },
+        _isSending: {state: true},
         _tabs: { state: true, type: Array }
     };
 
@@ -50,63 +55,61 @@ export class ProfessorStudentProfileView extends LitElement {
 
     createRenderRoot() { return this; } // Light DOM
 
-    connectedCallback() {
-        super.connectedCallback();
-        if (this.studentId) {
-            this._loadStudentData();
-        } else {
-            this._isLoading = false;
-        }
-    }
-    
     disconnectedCallback() {
         super.disconnectedCallback();
         this._unsubscribeFromChat();
     }
 
     willUpdate(changedProperties) {
-        if (changedProperties.has('studentId') && this.studentId) {
-            this._loadStudentData();
+        if (changedProperties.has('studentId')) {
+            if (this.studentId) this._loadStudentData();
+            else { this._isLoading = false; this._studentData = null; }
         }
     }
 
     async _loadStudentData() {
+        const id = this.studentId;
+        const teacher = firebaseInit.auth.currentUser?.uid;
+        const current = () => this.isConnected && this.studentId === id && firebaseInit.auth.currentUser?.uid === teacher;
         this._isLoading = true;
         this._studentData = null;
         this._submissions = [];
         this._activeTab = 'overview';
+        this._chatMessages = [];
+        this._submissionError = false;
         this._unsubscribeFromChat(); // Ensure old chat listener is cleared
 
         try {
-            const studentDocRef = doc(firebaseInit.db, 'students', this.studentId);
-            const studentDoc = await getDoc(studentDocRef);
-
+            // The profile route resolves this id against the signed-in teacher's roster before mounting.
+            const studentDoc = await getDoc(doc(firebaseInit.db, 'students', id));
+            if (!current()) return;
             if (!studentDoc.exists()) {
-                showToast(`Student s ID ${this.studentId} nebyl nalezen.`, true);
-                this._studentData = { error: `Student s ID ${this.studentId} nebyl nalezen.` };
-            } else {
-                this._studentData = { id: studentDoc.id, ...studentDoc.data() };
-                await this._loadSubmissions();
+                this._studentData = {error: 'Studijní profil již není dostupný.'};
+                return;
             }
+            this._studentData = {...studentDoc.data(), id: studentDoc.id};
+            await this._loadSubmissions(id, current);
+            if (current() && ['chat','activity','grades'].includes(this.initialTab)) this._switchTab(this.initialTab);
         } catch (error) {
+            if (!current()) return;
             console.error("Error loading student data:", error);
             showToast("Došlo k chybě při načítání profilu studenta.", true);
             this._studentData = { error: "Došlo k chybě při načítání profilu studenta." };
         } finally {
-            this._isLoading = false;
+            if (current()) this._isLoading = false;
         }
     }
 
-    async _loadSubmissions() {
+    async _loadSubmissions(id, current) {
         try {
             const quizQuery = query(
                 collection(firebaseInit.db, "quiz_submissions"),
-                where("studentId", "==", this.studentId),
+                where("studentId", "==", id),
                 orderBy('submittedAt', 'desc')
             );
             const testQuery = query(
                 collection(firebaseInit.db, "test_submissions"),
-                where("studentId", "==", this.studentId),
+                where("studentId", "==", id),
                 orderBy('submittedAt', 'desc')
             );
 
@@ -115,19 +118,22 @@ export class ProfessorStudentProfileView extends LitElement {
                 getDocs(testQuery)
             ]);
 
-            let allSubmissions = [];
+            if (!current()) return;
+            const allSubmissions = [];
             quizSnapshot.forEach(doc => {
                 const data = doc.data();
-                allSubmissions.push({ type: 'Kvíz', lessonName: data.quizTitle || 'N/A', ...data });
+                allSubmissions.push({ ...data, type: 'Kvíz', lessonName: data.lessonTitle || data.quizTitle || data.lessonName || 'Kvíz bez názvu' });
             });
             testSnapshot.forEach(doc => {
                 const data = doc.data();
-                allSubmissions.push({ type: 'Test', lessonName: data.testTitle || 'N/A', ...data });
+                allSubmissions.push({ ...data, type: 'Test', lessonName: data.lessonTitle || data.testTitle || data.lessonName || 'Test bez názvu' });
             });
 
-            allSubmissions.sort((a, b) => (b.submittedAt?.toMillis() || 0) - (a.submittedAt?.toMillis() || 0));
+            allSubmissions.sort((a, b) => this._submittedTime(b) - this._submittedTime(a));
             this._submissions = allSubmissions;
         } catch (error) {
+            if (!current()) return;
+            this._submissionError = true;
             console.error("Error fetching submissions:", error);
             showToast("Chyba při načítání výsledků studenta.", true);
             this._submissions = [];
@@ -152,7 +158,8 @@ export class ProfessorStudentProfileView extends LitElement {
         );
 
         this._chatUnsubscribe = onSnapshot(q, (snapshot) => {
-            this._chatMessages = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            this._chatMessages = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+                .filter(row => row.type !== 'ai' && row.sender !== 'ai');
             this.requestUpdate();
             // Scroll to bottom after update
             setTimeout(() => {
@@ -172,7 +179,7 @@ export class ProfessorStudentProfileView extends LitElement {
     async _sendMessage() {
         const input = this.querySelector('#chat-input');
         const text = input.value.trim();
-        if (!text) return;
+        if (!text || this._isSending) return;
 
         const auth = getAuth();
         const currentUser = auth.currentUser;
@@ -183,21 +190,19 @@ export class ProfessorStudentProfileView extends LitElement {
         }
 
         try {
-            await addDoc(collection(firebaseInit.db, 'conversations', this.studentId, 'messages'), {
-                text: text,
-                senderId: currentUser.uid,
-                senderName: 'Profesor',
-                timestamp: serverTimestamp()
-            });
+            this._isSending = true;
+            await httpsCallable(firebaseInit.functions, 'sendMessageToStudent')({studentId: this.studentId, text});
             input.value = '';
         } catch (error) {
             console.error("Error sending message:", error);
             showToast("Nepodařilo se odeslat zprávu.", true);
+        } finally {
+            this._isSending = false;
         }
     }
 
     _goBack() {
-        this.dispatchEvent(new CustomEvent('back-to-list', { bubbles: true, composed: true }));
+        this.dispatchEvent(new CustomEvent('navigate', {detail: {view: 'students'}, bubbles: true, composed: true}));
     }
 
     async _refreshAiSummary() {
@@ -252,15 +257,12 @@ export class ProfessorStudentProfileView extends LitElement {
                           ? aiSummary.generatedAt.toDate().toLocaleString('cs-CZ') 
                           : (aiSummary.generatedAt ? new Date(aiSummary.generatedAt).toLocaleString('cs-CZ') : 'Neznámé datum');
             
-            // Use marked for proper Markdown rendering
-            const rawMarkup = marked.parse(aiSummary.text);
-
             summaryHtml = html`
                 <h3 class="text-lg font-semibold text-green-800 mb-3">AI Postřehy</h3>
                 <p class="text-xs text-slate-500 mb-3">Poslední generování: ${date}</p>
                 <!-- Render HTML from markdown safely -->
                 <div class="prose prose-sm max-w-none text-slate-800">
-                    <div .innerHTML="${rawMarkup}"></div>
+                    <div>${renderLessonMarkdown(aiSummary.text)}</div>
                 </div>
             `;
         } else {
@@ -300,18 +302,16 @@ export class ProfessorStudentProfileView extends LitElement {
     }
 
     renderSubmissionsTable() {
+        if (this._submissionError) return html`<p role="alert">Výsledky se nepodařilo načíst.</p>`;
         if (this._submissions.length === 0) {
             return html`<p class="text-gray-500">Tento student zatím neodevzdal žádné testy ani kvízy.</p>`;
         }
 
         const rows = this._submissions.map(sub => {
-            const score = typeof sub.score === 'number' ? `${(sub.score * 100).toFixed(0)}%` : 'N/A';
-            const date = (sub.submittedAt && typeof sub.submittedAt.toDate === 'function') 
-                          ? sub.submittedAt.toDate().toLocaleDateString('cs-CZ') 
-                          : 'Neznámé datum';
-            const scoreClass = typeof sub.score === 'number'
-                              ? (sub.score >= 0.5 ? 'text-green-600' : 'text-red-600')
-                              : 'text-gray-500';
+            const value = scorePercent(sub);
+            const score = value === null ? 'Bez měření' : Math.round(value) + ' %';
+            const date = this._submittedDate(sub);
+            const scoreClass = value === null ? 'text-gray-500' : value >= 50 ? 'text-green-600' : 'text-red-600';
             return html`
                 <tr class="border-b">
                     <td class="py-3 px-4">${sub.lessonName || 'Neznámá lekce'}</td>
@@ -370,7 +370,7 @@ export class ProfessorStudentProfileView extends LitElement {
                             <p class="text-sm">Začněte konverzaci napsáním zprávy.</p>
                         </div>
                     ` : this._chatMessages.map(msg => {
-                        const isMe = msg.senderId === currentUser?.uid;
+                        const isMe = msg.sender === 'professor' || msg.senderId === currentUser?.uid;
                         const isAi = msg.sender === 'ai' || msg.type === 'ai';
 
                         let bubbleClass = isMe
@@ -408,7 +408,7 @@ export class ProfessorStudentProfileView extends LitElement {
                             @keydown=${(e) => { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this._sendMessage(); } }}
                         ></textarea>
                         <button
-                            @click=${this._sendMessage}
+                            ?disabled=${this._isSending} @click=${this._sendMessage}
                             class="bg-green-600 text-white px-6 rounded-lg hover:bg-green-700 font-medium transition-colors flex items-center gap-2">
                             <span>Odeslat</span>
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -421,13 +421,26 @@ export class ProfessorStudentProfileView extends LitElement {
         `;
     }
 
+    _submittedTime(row) {
+        return row.submittedAt?.toMillis?.() ?? (new Date(row.submittedAt ?? NaN).valueOf() || 0);
+    }
+
+    _submittedDate(row) {
+        const time = this._submittedTime(row);
+        return time ? new Date(time).toLocaleDateString('cs-CZ') : 'Datum neuvedeno';
+    }
+
     renderActivityContent() {
-        return html`
-            <div class="bg-white p-6 rounded-lg shadow">
-                <h2 class="text-xl font-semibold mb-4">Aktivita studenta</h2>
-                <p class="text-gray-500">Detailní přehled aktivity studenta se připravuje.</p>
-            </div>
-        `;
+        return html`<section class="bg-white p-6 rounded-lg shadow">
+            <h2 class="text-xl font-semibold mb-4">Poslední odevzdání</h2>
+            ${this._submissionError ? html`<p role="alert">Aktivitu se nepodařilo načíst.</p>`
+                : this._submissions.length ? html`<ol class="divide-y divide-slate-200">
+                    ${this._submissions.map(row => html`<li class="py-3">
+                        <span class="text-sm text-slate-500">${this._submittedDate(row)} · ${row.type}</span>
+                        <p class="font-semibold">${row.lessonName}</p>
+                    </li>`)}
+                </ol>` : html`<p>Student zatím neodevzdal kvíz ani test.</p>`}
+        </section>`;
     }
 
     renderTabContent() {
@@ -476,6 +489,7 @@ export class ProfessorStudentProfileView extends LitElement {
                     </nav>
                 </div>
 
+                <ante-module-guide .guide=${supportJourneys['student-profile']} .step=${this._activeTab} audience="teacher"></ante-module-guide>
                 <div id="tab-content" class="mt-8">
                     ${this.renderTabContent()}
                 </div>

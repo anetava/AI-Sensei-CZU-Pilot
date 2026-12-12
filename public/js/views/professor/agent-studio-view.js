@@ -5,6 +5,9 @@ import {translationService} from '../../utils/translation-service.js';
 import {steps, defaultSteps, copy, sourceText, validateProfile, templateSections, validSections} from '../../services/agent-workflow.mjs';
 import {listStudio, saveStudioProfile, prepareWithModel, approveStudioDraft, studioAvailable} from '../../services/agent-studio-service.js';
 
+import '../../components/module-guide.js';
+import { classroomJourneys, previewExcerpt } from '../../shared/journeys/classroom.mjs';
+
 const messages = {
     cs: {
         title:'Studio agentů', intro:'Sestavte učební činnost z vlastní lekce, ověřte její oporu ve zdroji a schvalte nový koncept.',
@@ -48,13 +51,13 @@ class AgentStudioView extends LitElement {
         proposal:{state:true}, available:{state:true}, busy:{state:true}, notice:{state:true}, loadFailed:{state:true}, lang:{state:true}};
 
     static styles = css`
-        :host{display:block;color:#182135;font-family:inherit;max-width:70rem;margin:0 auto;padding-bottom:3rem}
+        :host{display:block;color:#182135;font-family:inherit;min-width:0;margin:0;padding-bottom:3rem}
         *{box-sizing:border-box} h1,h2,h3,p{margin:0} header{margin-bottom:1.75rem} h1{font-size:clamp(1.7rem,4vw,2.1rem);letter-spacing:-.04em}
         h2{font-size:1.15rem;letter-spacing:-.025em} h3,legend{font-size:.95rem;font-weight:700} p,small,summary{line-height:1.55}
         header p,.hint,.empty{color:#49576b;font-size:.92rem;margin-top:.4rem} .layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(15rem,.8fr);gap:1rem;align-items:start}
         section,aside{border:1px solid #dfe4ec;border-radius:12px;background:white;padding:clamp(1rem,3vw,1.55rem)} section+section{margin-top:1rem}
         label{display:block;font-size:.9rem;font-weight:650;margin-top:1rem} input:not([type=checkbox]),textarea,select{width:100%;margin-top:.35rem;padding:.65rem .7rem;border:1px solid #aeb8c9;border-radius:7px;background:white;font:inherit;color:inherit;line-height:1.45}
-        textarea{resize:vertical;min-height:4rem} select{max-width:100%} fieldset{margin:1rem 0 0;padding:0;border:0} .options{display:flex;flex-wrap:wrap;gap:.45rem}
+        ante-module-guide{margin:.8rem 0 1.15rem} textarea{resize:vertical;min-height:7rem} select{max-width:100%} fieldset{margin:1rem 0 0;padding:0;border:0} .options{display:flex;flex-wrap:wrap;gap:.45rem}
         .check{display:inline-flex;align-items:center;gap:.4rem;border:1px solid #d6dce7;border-radius:6px;padding:.4rem .55rem;margin-top:.35rem;font-weight:500} input[type=checkbox]{accent-color:#4338ca}
         button,a{font:inherit;font-weight:650;color:#4338ca} button{padding:.62rem .85rem;border:1px solid #b9c3d6;border-radius:7px;background:white;cursor:pointer}
         a{overflow-wrap:anywhere} button.primary{background:#4338ca;color:white;border-color:#4338ca} button:disabled{opacity:.55;cursor:default}
@@ -132,18 +135,36 @@ class AgentStudioView extends LitElement {
             if(this.scope===scope)this.notice=e.message==='profile'?'invalid':e.message==='source'?'stale':e.message==='proposal'?'quality':task==='model'?'unavailable':'error';
         } finally { if(this.scope===scope)this.busy=false; }
     }
+    startReadingMethod() {
+        if(this.profileId || this.form.name || this.form.objective) return;
+        const en=this.lang==='en';
+        this.form={...this.form, name:en?'Reading with evidence':'Čtení s důkazem',
+            objective:en?'Support a claim with a passage from the source and explain how they connect.':'Doložit tvrzení úryvkem z podkladu a vysvětlit, jak spolu souvisejí.'};
+        this.updateComplete.then(()=>this.renderRoot.querySelector('select[data-source]')?.focus());
+    }
     editOutput(id,text){this.proposal={...this.proposal,sections:this.proposal.sections.map(s=>s.id===id?{...s,text}:s)};this.notice='';}
     render(){
         const m=this.m,c=copy[this.lang],f=this.form,p=this.proposal;
-        return html`<header><h1>${m.title}</h1><p>${m.intro}</p></header>
+        const approved=this.notice==='approved' && this.receipts[0];
+        const studioGuide=classroomJourneys(this.lang).agent;
+        const guide=p ? {...studioGuide,example:{kind:'live', title:p.profile.name, rows:[
+            {label:m.objective,value:previewExcerpt(p.profile.objective)}, {label:copy[p.language][p.sections[0].id],value:previewExcerpt(p.sections[0].text)}
+        ]}} : approved ? {...studioGuide,example:{kind:'live',title:approved.name,rows:[
+            {label:m.source,value:approved.sourceTitle},
+            {label:this.lang==='en'?'Status':'Stav lekce',value:this.lang==='en'?'Private draft in your lesson library.':'Soukromý koncept v knihovně lekcí.'}
+        ]}} : studioGuide;
+        return html`<header><h1>${m.title}</h1></header>
+        <ante-module-guide .guide=${guide} .step=${p?'review':approved?'draft':'setup'} audience="teacher"></ante-module-guide>
         <div class="layout"><div><section aria-busy=${this.busy}><h2>${m.setup}</h2>
         <fieldset ?disabled=${this.busy || this.loadFailed}>
         <label>${m.profiles}<select .value=${this.profileId} @change=${e=>this.selectProfile(e.target.value)}>
           <option value="">${m.fresh}</option>${this.profiles.map(v=>html`<option value=${v.id} .selected=${this.profileId===v.id}>${v.name}</option>`)}
         </select></label>
+        ${!this.profileId && !f.name && !f.objective ? html`<button type="button" @click=${this.startReadingMethod}>
+            ${this.lang==='en'?'Use the reading-with-evidence method':'Použít metodu Čtení s důkazem'}</button>`:nothing}
         <label>${m.name}<input part="short-field" maxlength="80" placeholder=${m.nameHint} .value=${f.name} @input=${e=>this.change('name',e.target.value)}></label>
         <label>${m.objective}<textarea part="writing-field" maxlength="500" placeholder=${m.objectiveHint} .value=${f.objective} @input=${e=>this.change('objective',e.target.value)}></textarea></label>
-        <label>${m.source}<select .value=${f.lessonId} @change=${e=>this.change('lessonId',e.target.value)}>
+        <label>${m.source}<select data-source .value=${f.lessonId} @change=${e=>this.change('lessonId',e.target.value)}>
            <option value="">${m.choose}</option>${this.sources.map(l=>html`<option value=${l.id} .selected=${f.lessonId===l.id}>${l.title || l.topic || l.id}</option>`)}
         </select></label>
         ${!this.sources.length && !this.busy?html`<p class="hint">${m.nothingToRead} <a href="#library">${m.library}</a></p>`:nothing}

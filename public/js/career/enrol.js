@@ -1,3 +1,5 @@
+import '../components/module-guide.js';
+import {supportJourneys} from '../shared/journeys/support.mjs';
 import {LitElement,html,nothing} from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import {signInAnonymously} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {httpsCallable} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
@@ -22,7 +24,7 @@ class CareerPilotEntry extends LitElement {
     }catch(error){this.error=error.message;}finally{this.busy=false;}
   }
   render(){return html`<main class="growth-workspace" lang="cs"><h1 class="growth-title">Samostatný kariérní účet</h1>
-    ${this.enabled()?html`<form class="growth-form growth-section" @submit=${this.enroll}>
+    ${this.enabled()?html`<ante-module-guide .guide=${supportJourneys['career-enrol']} step="join" audience="student"></ante-module-guide><form class="growth-form growth-section" @submit=${this.enroll}>
       <p>Vyzkoušejte si kariérní prostor jako dospělý člověk mimo školu. Tento účet používá pouze fiktivní údaje. V prohlížečové ukázce se k němu vrátíte obnovením stejné karty.</p>
       <label>Pozvánka do testu<input name="invite" value="horizont-pokus" required maxlength="140"></label>
       <label><input name="adult" type="checkbox" required> V této ukázce zastupuji dospělého zájemce.</label>

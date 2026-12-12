@@ -1,3 +1,5 @@
+import '../../components/module-guide.js';
+import {supportJourneys} from '../../shared/journeys/support.mjs';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { ProfessorDataService } from '../../services/professor-data-service.js';
 import { Localized } from '../../utils/localization-mixin.js';
@@ -284,6 +286,8 @@ export class ProfessorAnalyticsView extends Localized(LitElement) {
                 <div class="flex-grow overflow-y-auto p-6 md:p-8">
                     <div class="max-w-7xl mx-auto space-y-10">
 
+                        <ante-module-guide .guide=${supportJourneys.analytics}
+                            .step=${this._classReport ? 'review' : this._selectedClassId ? 'generate' : 'select'} audience="teacher"></ante-module-guide>
                         <!-- GLOBAL METRICS -->
                         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                             ${this._renderMetricCard(this.t('research.roster'),metrics.students)}

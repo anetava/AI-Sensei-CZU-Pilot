@@ -6,10 +6,12 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/f
 import { initializeCourseMediaUpload } from '../../utils/upload-handler.js';
 import * as firebaseInit from '../../firebase-init.js';
 import { storage } from '../../firebase-init.js';
-import { ref, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+import { ref, deleteObject, getBlob } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { collection, query, where, getDocs, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { showToast } from '../../utils/utils.js';
 import { Localized } from '../../utils/localization-mixin.js';
+
+const localFiles = typeof __ANTE_LOCAL_PREVIEW__ !== 'undefined' && __ANTE_LOCAL_PREVIEW__;
 
 export class ProfessorMediaView extends Localized(LitElement) {
     static properties = {
@@ -42,7 +44,7 @@ export class ProfessorMediaView extends Localized(LitElement) {
                 console.error('User is not authenticated. Cannot load media files.');
                 this.errorMessage = this.t('media.login_required');
                 this._isAuthReady = false;
-                this.loading = false;
+                this._isLoading = false;
                 unsubscribe();
             }
         });
@@ -95,6 +97,16 @@ export class ProfessorMediaView extends Localized(LitElement) {
         return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
     }
 
+    async _downloadLocal(file) {
+        try {
+            const blob = await getBlob(ref(storage, file.fullPath));
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url; link.download = file.name; link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch { showToast(this.t('media.fetch_error'), true); }
+    }
+
     async _deleteFile(e, file) {
         e.stopPropagation(); // Prevent card click if we add one later
         if (!confirm(this.t('media.delete_confirm', { name: file.name }))) return;
@@ -106,7 +118,8 @@ export class ProfessorMediaView extends Localized(LitElement) {
             if (error.code === 'storage/object-not-found') {
                 console.warn(`File not found in Storage, proceeding to delete Firestore record: ${file.fullPath}`);
             } else {
-                console.error("Error deleting file from Storage:", error);
+                showToast(this.t('common.error'), true);
+                return;
             }
         }
 
@@ -147,6 +160,7 @@ export class ProfessorMediaView extends Localized(LitElement) {
                             <p class="text-sm font-semibold text-slate-700 w-full truncate px-2" title="${file.name}">${file.name}</p>
                             <p class="text-xs text-slate-400 mt-1">${this._formatFileSize(file.size)}</p>
 
+                            ${localFiles ? html`<button type="button" class="mt-2 text-indigo-700 font-semibold" @click=${() => this._downloadLocal(file)}>${this.t('media.download_pdf')}</button>` : ''}
                             <!-- Hover Action: Delete -->
                             <button @click=${(e) => this._deleteFile(e, file)}
                                     class="absolute top-2 right-2 p-2 rounded-full bg-white text-slate-400 hover:text-red-600 hover:bg-red-50 shadow-sm border border-slate-100 opacity-0 group-hover:opacity-100 transition-all transform scale-90 group-hover:scale-100"
@@ -173,12 +187,20 @@ export class ProfessorMediaView extends Localized(LitElement) {
 
                         <!-- Upload Area -->
                         <div class="bg-white p-8 rounded-3xl shadow-sm border border-slate-200" data-tour="media-upload">
+                            ${localFiles ? html`<p class="mb-3 text-sm text-slate-600">${this.t('media.local_files')}</p>` : ''}
                             <div id="course-media-upload-area"
                                  class="border-3 border-dashed border-slate-300 rounded-2xl p-12 text-center transition-all duration-200
                                         ${this._isAuthReady
                                             ? 'cursor-pointer hover:border-indigo-500 hover:bg-indigo-50/30 group'
                                             : 'cursor-not-allowed bg-slate-50 opacity-60'}"
-                                 ?disabled=${!this._isAuthReady}>
+                                 role="button" tabindex=${this._isAuthReady ? '0' : '-1'}
+                                 aria-label=${this.t('media.click_to_select')} aria-disabled=${!this._isAuthReady}
+                                 @keydown=${event => {
+                                     if (this._isAuthReady && ['Enter',' '].includes(event.key)) {
+                                         event.preventDefault();
+                                         this.querySelector('#course-media-file-input').click();
+                                     }
+                                 }}>
 
                                  <div class="flex flex-col items-center justify-center space-y-4 pointer-events-none">
                                      <div class="w-20 h-20 bg-indigo-50 rounded-full flex items-center justify-center mb-2 group-hover:scale-110 transition-transform duration-300">

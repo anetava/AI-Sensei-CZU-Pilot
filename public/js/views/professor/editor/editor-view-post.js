@@ -1,3 +1,4 @@
+import {renderMaterialGuide, manualStart} from './material-guide.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { Localized } from '../../../utils/localization-mixin.js';
 import './professor-header-editor.js';
@@ -105,7 +106,9 @@ export class EditorViewPost extends Localized(LitElement) {
                 <professor-header-editor .lesson="${this.lesson}" .isSaving="${this.isSaving}"></professor-header-editor>
 
                 <div class="flex-1 overflow-y-auto custom-scrollbar p-6">
-                    <div class="max-w-6xl mx-auto w-full">
+                    ${renderMaterialGuide(this.lesson, 'post')}
+                    ${!hasContent ? manualStart('Napsat příspěvek', () => this._updatePost({platform:'Twitter', content:'', hashtags:[]})) : ''}
+                    <div class="w-full">
 
                         ${hasContent ? html`
                             <div class="mb-6">

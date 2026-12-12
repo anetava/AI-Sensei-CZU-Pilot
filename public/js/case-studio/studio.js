@@ -6,6 +6,8 @@ import {caseTemplates,caseCompetencies} from './templates.mjs';
 import {createCaseSet,blankTeacherKey} from './author-model.mjs';
 import {validateAuditDraft} from './audit-model.mjs';
 import {careerCatalog} from '../career/domain.mjs';
+import {teacherCaseGuide,learnerCaseGuide,caseSkillsGuide} from '../shared/journeys/cases.mjs';
+import '../components/module-guide.js';
 import './author.js';
 import './audit-workspace.js';
 
@@ -14,6 +16,16 @@ const uuid=()=>crypto.randomUUID();
 const labels={evidence:'Práce s důkazy',argument:'Vlastní argumentace',transfer:'Přenos na změněnou situaci',accuracy:'Odborné řešení'};
 const phases={draft:'Rozpracováno',submitted:'K posouzení',accepted:'Přijato',returned:'Vráceno k dopracování'};
 const date=n=>new Date(n).toLocaleString('cs-CZ');
+let lawSetRequest;
+function legalCaseSet(){
+  if(!lawSetRequest){
+    lawSetRequest=fetch('/js/case-studio/assets/legislativa.students.json',{credentials:'same-origin'}).then(response=>{
+      if(!response.ok)throw Error('Cvičnou sadu se nepodařilo načíst.');
+      return response.json();
+    }).catch(error=>{lawSetRequest=undefined;throw error;});
+  }
+  return lawSetRequest;
+}
 const btn=(text,action,main=false,disabled=false)=>html`<button type="button" class=${main?'growth-primary':'growth-secondary'} ?disabled=${disabled} @click=${action}>${text}</button>`;
 const academicLengths={faculty:220,department:220,programme:320,courseCode:100,syllabus:9000,outcomes:3500};
 const textField=(name,label,value)=>html`<label>${label}${academicLengths[name]>1000?
@@ -25,7 +37,7 @@ function downloadJSON(name,data){
 }
 
 class CaseStudioView extends LitElement {
-  static properties={role:{type:String},university:{type:Boolean},page:{state:true},loading:{state:true},busy:{state:true},error:{state:true},note:{state:true},sets:{state:true},classes:{state:true},group:{state:true},releases:{state:true},work:{state:true},release:{state:true},submissions:{state:true},exam:{state:true},wallet:{state:true},versions:{state:true},doc:{state:true},key:{state:true},privateKeys:{state:true},cloud:{state:true},placementList:{state:true},frameworks:{state:true},roster:{state:true},historyRows:{state:true}};
+  static properties={role:{type:String},university:{type:Boolean},page:{state:true},loading:{state:true},busy:{state:true},error:{state:true},note:{state:true},sets:{state:true},classes:{state:true},group:{state:true},releases:{state:true},work:{state:true},release:{state:true},submissions:{state:true},exam:{state:true},wallet:{state:true},versions:{state:true},doc:{state:true},key:{state:true},privateKeys:{state:true},cloud:{state:true},placementList:{state:true},frameworks:{state:true},roster:{state:true},historyRows:{state:true},selectedTemplate:{state:true},legalExample:{state:true},selectedSkill:{state:true}};
   createRenderRoot(){return this;}
   constructor(){super();this.page='library';this.sets=[];this.classes=[];this.releases=[];this.submissions=[];this.wallet=[];this.versions=[];this.placementList=[];this.frameworks=[];this.roster=[];this.historyRows=[];this.version=0;this.ticket=0;this.dirty=0;this.queue=Promise.resolve();this.loading=true;}
   updated(changed){if(changed.has('role')||changed.has('university'))this.initialize();}
@@ -39,11 +51,28 @@ class CaseStudioView extends LitElement {
   async run(f){if(this.busy)return;this.busy=true;this.error='';this.note='';try{await f();}catch(e){this.error=e.message||'Požadavek se nezdařil.';}finally{this.busy=false;}}
   async initialize(){
     const n=++this.ticket;const user=auth.currentUser;if(!user)return;
-    this.owner=user.uid;this.loading=true;this.error='';this.page=this.role==='teacher'?'library':'assigned';this.doc=null;this.work=null;this.release=null;this.dirty=0;
+    this.loading=true;this.error='';
+    if(this.dirty && this.owner===user.uid && this.activeRole===this.role){
+      try{await this.flush();}
+      catch(error){
+        if(n===this.ticket){
+          this.error=error.message||'Změny se před přepnutím nepodařilo uložit.';
+          this.note='Rozpracovaná práce zůstává otevřená. Zopakujte uložení.';this.loading=false;
+        }
+        return;
+      }
+      if(n!==this.ticket || auth.currentUser?.uid!==user.uid)return;
+    }
+    if(this.owner!==user.uid || this.activeRole!==this.role){
+      this.imports=[];this.privateKeys=false;this.key=null;this.exam=null;this.wallet=[];this.sets=[];this.classes=[];this.releases=[];
+    }
+    clearTimeout(this.timer);
+    this.owner=user.uid;this.activeRole=this.role;this.note='';this.page=this.role==='teacher'?'library':'assigned';this.doc=null;this.work=null;this.release=null;this.dirty=0;
     try{
       const scope=await professionalWorkspace(user.uid).school();if(n!==this.ticket)return;
       this.school=scope?.id||'';this.group='';
       if(this.role==='teacher'){
+        this.selectTemplate(this.university?'studie':'legislativa');
         const data=await this.api('library');if(n!==this.ticket)return;
         this.sets=data.sets;this.privateKeys=data.privateKeys;
         this.cloud=false;httpsCallable(functions,'caseDesigner')({action:'availability'}).then(v=>{if(n===this.ticket)this.cloud=v.data?.available===true;}).catch(()=>{});
@@ -84,10 +113,15 @@ class CaseStudioView extends LitElement {
   }
   async template(id){
     if(id==='legislativa'){
-      const res=await fetch('/js/case-studio/assets/legislativa.students.json',{credentials:'same-origin'});if(!res.ok)throw Error('Cvičnou sadu se nepodařilo načíst.');
-      const data=await res.json();await this.start({...createCaseSet(),...data,policy:'after-own',stages:['A','D','E','F'],format:'oral',kind:'exam',requireInitial:true,duration:90});
+      const data=await legalCaseSet();await this.start({...createCaseSet(),...data,policy:'after-own',stages:['A','D','E','F'],format:'oral',kind:'exam',requireInitial:true,duration:90});
     }else if(id==='blank')await this.start(createCaseSet());
     else {const sample=caseTemplates.find(t=>t.id===id);if(sample)await this.start(sample.set);}
+  }
+  selectTemplate(id){
+    this.selectedTemplate=id;
+    if(id==='legislativa'&&!this.legalExample){
+      legalCaseSet().then(set=>{this.legalExample=set;}).catch(()=>{});
+    }
   }
   async importFile(file){
     if(!this.privateKeys||!file)return;if(file.size>950000)throw Error('Soubor je příliš velký.');
@@ -104,8 +138,11 @@ class CaseStudioView extends LitElement {
   authorChange(e){this.doc=e.detail.set;this.key=this.privateKeys?e.detail.key:null;this.mark();}
   async publish(e){
     if(!this.group)throw Error('Pro zveřejnění vyberte vlastní školní třídu.');
-    this.doc=e.detail.set;this.key=this.privateKeys?e.detail.key:null;this.mark();await this.flush();
-    const id=this.pendingRelease?.version===this.version?this.pendingRelease.id:uuid();this.pendingRelease={version:this.version,id};
+    const key=this.privateKeys?e.detail.key:null;
+    if(!this.version || this.doc!==e.detail.set || this.key!==key){this.doc=e.detail.set;this.key=key;this.mark();}
+    await this.flush();
+    const requestKey=[this.school,this.group,this.setId,this.version].join('|');
+    const id=this.pendingRelease?.requestKey===requestKey?this.pendingRelease.id:uuid();this.pendingRelease={requestKey,id};
     await this.api('publish',{setId:this.setId,version:this.version,releaseId:id,approved:true});this.pendingRelease=null;
     await this.changePage('assigned');this.note='Schválená verze byla zadána třídě.';
   }
@@ -138,14 +175,14 @@ class CaseStudioView extends LitElement {
         scores:Object.fromEntries(Object.keys(labels).map(k=>[k,Number(inputs[k])]))});await this.enter(this.release);this.note='Hodnocení bylo uloženo.';
     });
   }
-  groupPicker(){return this.classes.length?html`<label>Třída nebo seminární skupina<select .value=${this.group} @change=${e=>{const id=e.target.value;this.run(async()=>{await this.flush();this.group=id;this.release=null;await this.listAssigned();});}}>
+  groupPicker(){return this.classes.length?html`<label>Třída nebo seminární skupina<select .value=${this.group} ?disabled=${this.busy} @change=${e=>{const id=e.target.value;this.run(async()=>{await this.flush();this.group=id;this.release=null;await this.listAssigned();});}}>
       ${this.classes.map(c=>html`<option value=${c.id}>${c.title}</option>`)}</select></label>`:html`<p class="growth-note">Pro zadání třídě potřebujete členství v příslušné školní skupině.</p>`;}
   library(){return html`<div class="growth-layout"><section class="growth-section"><h2>${this.university?'Semináře a případové úlohy':'Moje sady'}</h2>
     ${this.sets.length?html`<ul class="growth-list">${this.sets.map(s=>html`<li>${btn(s.title||'Nepojmenovaná sada',()=>this.run(()=>this.openSet(s)))} <small>Verze ${s.version}</small></li>`)}</ul>`:html`<p>Zatím jste neuložili žádnou sadu.</p>`}
-    </section><section class="growth-section"><h2>Nová sada</h2><label>Výchozí materiál<select id="case-template">
-    <option value="legislativa">Legislativa kariérového poradenství · 10 cvičných karet</option>
-    ${caseTemplates.map(x=>html`<option value=${x.id}>${x.label} · ${x.set.title}</option>`)}<option value="blank">Vlastní předmět · nastavitelná šablona</option></select></label>
-    ${btn('Připravit pracovní kopii',()=>this.run(()=>this.template(this.querySelector('#case-template').value)),true)}
+    </section><section class="growth-section"><h2>Nová sada</h2><label>Výchozí materiál<select id="case-template" @change=${e=>this.selectTemplate(e.target.value)}>
+    <option value="legislativa" ?selected=${this.selectedTemplate==='legislativa'}>Legislativa kariérového poradenství · 10 cvičných karet</option>
+    ${caseTemplates.map(x=>html`<option value=${x.id} ?selected=${this.selectedTemplate===x.id}>${x.label} · ${x.set.title}</option>`)}<option value="blank" ?selected=${this.selectedTemplate==='blank'}>Vlastní předmět · nastavitelná šablona</option></select></label>
+    ${btn('Připravit pracovní kopii',()=>this.run(()=>this.template(this.selectedTemplate)),true)}
     ${this.privateKeys?html`<label>Soukromý import zadání a klíče<input type="file" accept=".json,application/json" @change=${e=>{const f=e.target.files[0];e.target.value='';this.run(()=>this.importFile(f));}}></label>${(this.imports||[]).map(p=>btn(p.set.title,()=>this.run(()=>this.importPair(p))))}`:
     html`<p class="growth-note">Tento náhled pracuje s cvičnými zadáními. Soukromé zkouškové klíče se importují po přihlášení do školní databázové sestavy.</p>`}</section></div>`;}
   academicLinks(){
@@ -161,12 +198,14 @@ class CaseStudioView extends LitElement {
       const items=new Set(this.doc.criterionIds||[]);if(e.target.checked)items.add(c.id);else items.delete(c.id);setFields({criterionIds:[...items]});
     }}>${c.title} · ${c.criterion}</label>`)}</fieldset>`:nothing}`;
   }
-  edit(){return html`<section class="growth-section case-destination">${this.groupPicker()}${this.version?btn('Historie verzí',()=>this.run(async()=>{this.versions=(await this.api('versions',{setId:this.setId})).versions.sort((a,b)=>b.version-a.version);})):nothing}
-    ${this.versions.map(v=>btn('Otevřít verzi '+v.version,()=>this.run(()=>this.openSet({id:this.setId},v.version))))}
-    ${this.university?html`<details open><summary>Akademický kurz a sylabus</summary><div class="growth-form" @input=${e=>{this.doc={...this.doc,[e.target.name]:e.target.value};this.mark();}}>
-      ${[['faculty','Fakulta'],['department','Katedra nebo ústav'],['programme','Studijní program'],['courseCode','Kód předmětu'],['syllabus','Sylabus'],['outcomes','Výstupy z učení']].map(([k,l])=>textField(k,l,this.doc[k]))}</div>${this.academicLinks()}</details>`:nothing}</section>
-    <case-set-author .recordId=${this.owner+'|'+this.setId} .set=${this.doc} .key=${this.key} .privateKeys=${this.privateKeys} .cloud=${this.cloud&&this.version>0} .busy=${this.busy}
-    @case-author-change=${this.authorChange} @case-save=${e=>this.run(async()=>{this.authorChange(e);await this.flush();})} @case-publish=${e=>this.run(()=>this.publish(e))} @case-generate=${e=>this.run(()=>this.generate(e))}></case-set-author>`;}
+  get groupName(){return this.classes.find(c=>c.id===this.group)?.title||'';}
+  edit(){const course=this.university?html`<details class="growth-section"><summary>Akademický kurz a sylabus</summary><div class="growth-form" @input=${e=>{this.doc={...this.doc,[e.target.name]:e.target.value};this.mark();}}>
+      ${[['faculty','Fakulta'],['department','Katedra nebo ústav'],['programme','Studijní program'],['courseCode','Kód předmětu'],['syllabus','Sylabus'],['outcomes','Výstupy z učení']].map(([k,l])=>textField(k,l,this.doc[k]))}</div>${this.academicLinks()}</details>`:nothing;
+    return html`<case-set-author .recordId=${this.owner+'|'+this.setId} .set=${this.doc} .key=${this.key} .privateKeys=${this.privateKeys} .cloud=${this.cloud&&this.version>0} .busy=${this.busy}
+    .university=${this.university} .destination=${this.groupName} .destinationPicker=${this.groupPicker()} .courseSettings=${course}
+    @case-author-change=${this.authorChange} @case-save=${e=>this.run(async()=>{this.authorChange(e);await this.flush();})} @case-publish=${e=>this.run(()=>this.publish(e))} @case-generate=${e=>this.run(()=>this.generate(e))}></case-set-author>
+    ${this.version?html`<section class="growth-section">${btn('Historie verzí',()=>this.run(async()=>{this.versions=(await this.api('versions',{setId:this.setId})).versions.sort((a,b)=>b.version-a.version);}))}
+      ${this.versions.map(v=>btn('Otevřít verzi '+v.version,()=>this.run(()=>this.openSet({id:this.setId},v.version))))}</section>`:nothing}`;}
   assigned(){return html`<section class="growth-section"><h2>${this.role==='teacher'?'Zadané sady':'Moje zadání'}</h2>${this.groupPicker()}
     ${this.releases.length?html`<ul class="growth-list">${this.releases.map(r=>html`<li><strong>${r.title}</strong><p>${r.subject} · ${r.count} karet · ${r.modelExample?'Modelové zadání · ':''}${r.active?'Zveřejněno':'Staženo'}</p>
     ${btn(this.role==='teacher'?'Odevzdané práce':'Otevřít přidělenou kartu',()=>this.run(()=>this.enter(r)),true)}
@@ -176,15 +215,20 @@ class CaseStudioView extends LitElement {
     return html`<section class="growth-section"><h2>${card.title}</h2>${configuration.courseCode?html`<p>${configuration.courseCode} · ${configuration.programme}</p><p>${configuration.outcomes}</p>`:nothing}
       ${this.work.approvedCourse?.partner?html`<details><summary>Projekt partnerského pracoviště</summary><strong>${this.work.approvedCourse.partner.title}</strong><p>${this.work.approvedCourse.partner.brief}</p></details>`:nothing}
       ${this.work.approvedCourse?.framework?html`<details><summary>Kritéria schválená univerzitou</summary><strong>${this.work.approvedCourse.framework.title} · v${this.work.approvedCourse.framework.version}</strong><ul>${this.work.approvedCourse.framework.criteria.map(c=>html`<li>${c.title} · ${c.criterion}</li>`)}</ul></details>`:nothing}
-      <p>${phases[work.state]} · Verze zadání ${this.release.version} · Termín ${date(work.deadline)}</p>
-      ${work.review?html`<h3>Zpětná vazba učitele</h3><p>${work.review.feedback}</p><p>${work.review.next}</p>${work.review.oralRecord?html`<p>Ústní obhajoba · ${work.review.oralRecord}</p>`:nothing}<p class="growth-meta">Doporučení vychází z posouzení této odevzdané karty.</p>`:nothing}
+      <p>${phases[work.state]} · Verze zadání ${this.release.version}${open&&work.deadline?' · Termín '+date(work.deadline):''}</p>
+      ${work.review?html`<h3>Zpětná vazba učitele</h3><p>${work.review.feedback}</p>${work.review.next?html`<p>${work.review.next}</p>`:nothing}${work.review.oralRecord?html`<p>Ústní obhajoba · ${work.review.oralRecord}</p>`:nothing}
+        ${work.state==='returned'?html`<p class="growth-note">Doplňte část, kterou vyučující označil ve zpětné vazbě, a práci znovu odevzdejte.</p>`:nothing}`:nothing}
       ${this.walletButton(work.state)}</section>
-      <case-audit-workspace .configuration=${configuration} .cases=${card.cases} .draft=${this.draft} .readOnly=${!open||this.busy} .activityKey=${this.release.id}
+      <case-audit-workspace .configuration=${configuration} .cases=${card.cases} .draft=${this.draft} .readOnly=${!open} .busy=${this.busy} .activityKey=${this.release.id}
       .lockedInitial=${work.frozen.initial} .frozenModels=${work.frozen.models} .xrRecords=${work.xr||{}}
-      @case-draft-change=${e=>{if(open){this.draft=e.detail;this.mark();}}}
+      @case-draft-change=${e=>{if(open){this.draft=e.detail;this.error='';this.mark();}}}
       @case-freeze=${e=>this.run(()=>this.advance('freeze',e.detail))} @case-xr-save=${e=>this.run(()=>this.advance('saveXR',e.detail))}></case-audit-workspace>
       ${open?html`<div class="growth-actions">${btn('Uložit rozpracovanou práci',()=>this.run(()=>this.flush()))}
-      ${btn('Odevzdat učiteli',()=>this.run(async()=>{const problems=validateAuditDraft(this.draft,configuration,card.cases,fr);if(problems.length)throw Error(problems.slice(0,4).join(' '));await this.advance('submit',{draft:this.draft});}),true,this.busy)}</div>`:nothing}`;
+      ${btn('Odevzdat učiteli',()=>this.run(async()=>{
+        const problems=validateAuditDraft(this.draft,configuration,card.cases,fr);
+        if(problems.length){this.querySelector('case-audit-workspace')?.showCheck();throw Error(problems.slice(0,4).join(' '));}
+        await this.advance('submit',{draft:this.draft});
+      }),true,this.busy)}</div>`:nothing}`;
   }
   walletButton(state){return state==='accepted'?btn('Přijmout výsledek do mého portfolia',()=>this.run(async()=>{await this.api('walletAdd',{releaseId:this.release.id});await this.changePage('wallet');this.note='Výsledek je ve vašem soukromém portfoliu.';}),true):nothing;}
   reviewList(){
@@ -204,11 +248,12 @@ class CaseStudioView extends LitElement {
     ${btn('Historie odevzdání a posouzení',()=>this.run(async()=>{this.historyRows=(await this.api('reviewHistory',{releaseId:this.release.id,student:this.exam.student})).history;}))}
     ${this.historyRows.length?html`<ol>${this.historyRows.map(v=>html`<li>Verze ${v.version} · ${phases[v.state]} · ${date(v.at)} ${v.feedback}</li>`)}</ol>`:nothing}
     ${this.exam.key?html`<details><summary>Soukromý odborný klíč</summary>${this.exam.key.cases.map((k,i)=>html`<h3>Případ ${i+1}</h3>${Object.values(k).map(s=>html`<p>${s}</p>`)}`)}</details>`:nothing}</section>
-    <case-audit-workspace .configuration=${this.exam.configuration} .cases=${this.exam.card.cases} .draft=${s.draft} .readOnly=${true}
+    <case-audit-workspace .configuration=${this.exam.configuration} .cases=${this.exam.card.cases} .draft=${s.draft} .readOnly=${true} .activityKey=${this.release.id+'|'+this.exam.student}
     .lockedInitial=${s.frozen.initial} .frozenModels=${s.frozen.models} .xrRecords=${s.xr||{}}></case-audit-workspace>
     ${s.state==='submitted'?html`<form class="growth-form growth-section" @submit=${this.assess}><h2>Odborné posouzení učitele</h2>
     ${Object.entries(labels).map(([k,l])=>html`<label>${l}<select name=${k} required><option value="">Vyberte posouzení</option>${['Zatím nedoloženo','Potřebuje podporu','Doloženo','Samostatně přeneseno'].map((l,i)=>html`<option value=${i}>${l}</option>`)}</select></label>`)}
-    ${this.exam.configuration.format==='oral'?html`<label>Záznam z ústní obhajoby<textarea name="oralRecord" maxlength="3000" placeholder="Doplňující otázka a pozorovaná odpověď studenta"></textarea></label>`:nothing}
+    ${this.exam.configuration.format==='oral'?html`<label>Záznam z ústní obhajoby<textarea name="oralRecord" aria-describedby="case-oral-help" rows="4" maxlength="3000" placeholder="Doplňující otázka a pozorovaná odpověď studenta"></textarea></label>
+      <p class="growth-meta" id="case-oral-help">Při přijetí ústní práce uveďte položenou otázku i to, jak student svou odpověď obhájil.</p>`:nothing}
     <details><summary>Dovednosti ESCO doložené tímto úkolem</summary><p>Volitelně vyberte až tři dovednosti. Doklad rozliší práci v kurzu a simulaci.</p>
     ${Object.entries(careerCatalog.skills).map(([id,label])=>html`<label><input type="checkbox" name="assessedSkill" value=${id}> ${label}</label>`)}</details>
     <label>Slovní zpětná vazba<textarea name="feedback" required maxlength="6000"></textarea></label><label>Rozhodnutí<select name="decision"><option value="accepted">Přijmout práci</option><option value="returned">Vrátit k dopracování</option></select></label>
@@ -218,14 +263,34 @@ class CaseStudioView extends LitElement {
     ${this.wallet.length?html`<ul class="growth-list">${this.wallet.map(w=>html`<li><strong>${w.title}</strong><p>${w.issuer} · ${w.subject} · ${date(w.issuedAt)}</p><p>${w.review.feedback}</p>
     ${btn('Stáhnout doklad (JSON)',()=>downloadJSON('ante-doklad.json',{format:'ANTE · interní doklad o práci',record:w}))}
     <details><summary>Správa dokladu</summary>${btn('Odebrat z mého výběru',()=>this.run(async()=>{await this.api('removeWallet',{walletId:w.id});await this.changePage('wallet');}))}</details></li>`)}</ul>`:html`<p>Po přijetí práce vyučujícím zde můžete uložit svůj první doklad.</p>`}</section>`;}
+  pageGuide(){
+    const page=this.page,teacher=this.role==='teacher';
+    if(page==='edit'||(page==='work'&&['draft','returned'].includes(this.work?.work.state)))return nothing;
+    let guide,stage;
+    if(page==='skills'){
+      const skill=caseCompetencies.find(s=>s.id===this.selectedSkill);
+      guide=caseSkillsGuide(skill||caseCompetencies[0]);stage=skill?'evidence':'criterion';
+    }else if(teacher){
+      const sample=this.selectedTemplate==='legislativa'?this.legalExample:caseTemplates.find(t=>t.id===this.selectedTemplate)?.set;
+      const card=sample?.cards?.[0];
+      guide=teacherCaseGuide({university:this.university,page,set:sample,card,item:card?.cases?.[0],destination:this.groupName,submission:this.exam?.submission});
+      stage=page==='library'?'choose':page==='review'?'assess':'collect';
+    }else{
+      const state=page==='work'?this.work?.work.state:'assigned';
+      guide=learnerCaseGuide({state,wallet:page==='wallet',entry:page==='wallet'?this.wallet[0]:undefined,
+        work:page==='work'?this.work?.work:undefined,cardTitle:page==='work'?this.work?.card.title:undefined});
+      stage=page==='wallet'?'portfolio':state==='submitted'?'submit':state==='accepted'?'feedback':'open';
+    }
+    return html`<ante-module-guide .guide=${guide} .step=${stage} audience=${teacher?'teacher':'student'} ?compact=${page!=='library'&&page!=='assigned'}></ante-module-guide>`;
+  }
   render(){const nav=this.role==='teacher'?{library:'Moje sady',assigned:'Zadáno třídě',skills:'Mapa kompetencí'}:{assigned:'Moje zadání',wallet:'Moje portfolio',skills:'Mapa kompetencí'};
     const working=['edit','work','review'].includes(this.page),tab=this.page==='edit'?'library':['reviews','review','work'].includes(this.page)?'assigned':this.page;
-    return html`<div class="growth-workspace case-workspace" ?data-working=${working}><header class="growth-header"><h1 class="growth-title">${this.university?'Univerzitní seminář':this.role==='teacher'?'Studio případových karet':'Případové karty a audit AI'}</h1>
-    <p>${this.university?'Sylabus, výstupy z učení a případová zkouška.':this.role==='teacher'?'Připravte zadání, vydejte ověřenou verzi a posuďte zdůvodnění studentů.':'Vyřešte přidělenou kartu, posuďte důkazy a obhajte vlastní rozhodnutí.'}</p></header>
-    <nav class="growth-tabs" aria-label="Případová výuka">${Object.entries(nav).map(([k,l])=>html`<button type="button" class="growth-secondary" aria-current=${tab===k?'page':nothing} ?disabled=${this.busy} @click=${()=>this.run(()=>this.changePage(k))}>${l}</button>`)}</nav>
+    return html`<div class="growth-workspace case-workspace" ?data-working=${working}><header><h1 class="growth-title" style="font-size:clamp(1.6rem,2.4vw,2.35rem)">${this.university?'Univerzitní seminář':this.role==='teacher'?'Studio případových karet':'Případové karty a audit AI'}</h1></header>
+    <nav class="growth-tabs" aria-label="Případová výuka">${Object.entries(nav).map(([k,l])=>html`<button type="button" class="growth-secondary" aria-current=${tab===k?'page':nothing} ?disabled=${this.busy||this.loading} @click=${()=>this.run(()=>this.changePage(k))}>${l}</button>`)}</nav>
     ${this.error?html`<p class="growth-error" role="alert">${this.error}</p>`:nothing}<p role="status" class="growth-status">${this.loading?'Načítání…':this.note}</p>
+    ${this.loading?nothing:this.pageGuide()}
     ${this.loading?nothing:this.page==='library'?this.library():this.page==='edit'?this.edit():this.page==='assigned'?this.assigned():this.page==='work'?this.studentWork():this.page==='reviews'?this.reviewList():this.page==='review'?this.review():this.page==='wallet'?this.myWallet():
-      html`<section class="growth-section"><h2>Práce s AI a odbornými důkazy</h2>${caseCompetencies.map(s=>html`<details><summary>${s.title}</summary><p>${s.criterion}</p><p>${s.task}</p><p>${s.evidence}</p></details>`)}</section>`}</div>`;
+      html`<section class="growth-section"><h2>Práce s AI a odbornými důkazy</h2>${caseCompetencies.map(s=>html`<details @toggle=${e=>{if(e.currentTarget.open)this.selectedSkill=s.id;}}><summary>${s.title}</summary><p>${s.criterion}</p><p>${s.task}</p><p>${s.evidence}</p></details>`)}</section>`}</div>`;
   }
 }
 customElements.define('case-studio-view',CaseStudioView);

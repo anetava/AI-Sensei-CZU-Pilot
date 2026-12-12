@@ -1,6 +1,8 @@
+import '../../components/module-guide.js';
+import {supportJourneys} from '../../shared/journeys/support.mjs';
 import { canReadLegacyLibrary } from '../../utils/legacy-access.mjs';
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
-import { collection, query, where, onSnapshot, addDoc, serverTimestamp, getDocs, doc, updateDoc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, query, where, onSnapshot, writeBatch, serverTimestamp, getDocs, doc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as firebaseInit from '../../firebase-init.js';
 import { showToast, getCollectionPath } from '../../utils/utils.js';
 import { translationService } from '../../utils/translation-service.js';
@@ -11,6 +13,7 @@ export class ProfessorClassesView extends LitElement {
         _lessons: { state: true, type: Array },
         _isLoading: { state: true, type: Boolean },
         _isCreateModalOpen: { state: true, type: Boolean },
+        _savingClass: {state: true},
         _newClassName: { state: true, type: String },
         _selectedLessonId: { state: true, type: String }
     };
@@ -106,6 +109,7 @@ export class ProfessorClassesView extends LitElement {
     }
 
     async _submitCreateClass() {
+        if (this._savingClass) return;
         const className = this._newClassName.trim();
         if (!className) {
             showToast(translationService.t('professor.enter_class_name'), true);
@@ -125,6 +129,7 @@ export class ProfessorClassesView extends LitElement {
             return;
         }
 
+        this._savingClass = true;
         try {
             const groupsPath = getCollectionPath('groups');
             // Unique Name Check
@@ -140,7 +145,9 @@ export class ProfessorClassesView extends LitElement {
             }
 
             // 1. Create the Group
-            const docRef = await addDoc(collection(firebaseInit.db, groupsPath), {
+            const batch = writeBatch(firebaseInit.db);
+            const docRef = doc(collection(firebaseInit.db, groupsPath));
+            batch.set(docRef, {
                 name: className,
                 ownerId: user.uid,
                 joinCode: this._generateJoinCode(),
@@ -150,9 +157,8 @@ export class ProfessorClassesView extends LitElement {
 
             // 2. Assign the Selected Lesson to the Group
             const lessonRef = doc(firebaseInit.db, 'lessons', this._selectedLessonId);
-            await updateDoc(lessonRef, {
-                assignedToGroups: arrayUnion(docRef.id)
-            });
+            batch.update(lessonRef, {assignedToGroups: arrayUnion(docRef.id)});
+            await batch.commit();
 
             showToast(translationService.t('classes.created_success'));
 
@@ -162,6 +168,8 @@ export class ProfessorClassesView extends LitElement {
         } catch (error) {
             console.error("Error creating class:", error);
             showToast(translationService.t('professor.error_create_class'), true);
+        } finally {
+            this._savingClass = false;
         }
     }
 
@@ -195,6 +203,7 @@ export class ProfessorClassesView extends LitElement {
                         <span class="mr-2">➕</span> ${t('classes.create_new')}
                     </button>
                 </header>
+                <ante-module-guide .guide=${supportJourneys.classes} .step=${this._isCreateModalOpen || !this._classes.length ? 'create' : 'invite'} compact></ante-module-guide>
 
                 <div class="flex-grow overflow-y-auto p-6">
                     <div>
@@ -213,8 +222,8 @@ export class ProfessorClassesView extends LitElement {
                             <h3 class="text-xl font-bold text-slate-900 mb-2">${t('professor.create_new_class')}</h3>
                             <p class="text-sm text-slate-500 mb-4">Zadejte název pro novou třídu a vyberte úvodní lekci.</p>
                             
-                            <label class="block text-sm font-bold text-slate-700 mb-1">Název třídy</label>
-                            <input
+                            <label for="new-class-name" class="block text-sm font-bold text-slate-700 mb-1">Název třídy</label>
+                            <input id="new-class-name"
                                 type="text"
                                 class="w-full border-2 border-slate-200 rounded-xl p-3 mb-4 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/20 outline-none transition-all font-bold text-slate-700"
                                 placeholder="${translationService.t('classes.name_placeholder')}"
@@ -223,7 +232,7 @@ export class ProfessorClassesView extends LitElement {
                                 autofocus
                             >
 
-                            <label class="block text-sm font-bold text-slate-700 mb-1">Přiřadit lekci</label>
+                            <label for="lesson-select" class="block text-sm font-bold text-slate-700 mb-1">Přiřadit lekci</label>
                             <select
                                 id="lesson-select"
                                 class="w-full border-2 border-slate-200 rounded-xl p-3 mb-6 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/20 outline-none transition-all font-medium text-slate-700 bg-white"
@@ -238,7 +247,7 @@ export class ProfessorClassesView extends LitElement {
                                 <button class="px-4 py-2 rounded-xl font-bold text-slate-500 hover:bg-slate-100 transition-colors" @click=${this._closeCreateModal}>${t('common.cancel')}</button>
                                 <button
                                     class="px-6 py-2 rounded-xl font-bold bg-indigo-600 text-white hover:bg-indigo-700 hover:shadow-lg hover:shadow-indigo-500/30 transition-all transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-                                    ?disabled=${!this._newClassName || !this._selectedLessonId}
+                                    ?disabled=${this._savingClass || !this._newClassName || !this._selectedLessonId}
                                     @click=${this._submitCreateClass}>
                                     ${t('common.save')}
                                 </button>
@@ -307,7 +316,7 @@ export class ProfessorClassesView extends LitElement {
                 </div>
 
                 <div class="flex-grow">
-                    <h3 class="text-xl font-bold text-slate-800 mb-2 group-hover:text-indigo-600 transition-colors line-clamp-1">${cls.name}</h3>
+                    <h3 class="text-xl font-bold text-slate-800 mb-2 group-hover:text-indigo-600 transition-colors line-clamp-1"><button type="button" class="text-left">${cls.name}</button></h3>
                     <div class="flex items-center text-slate-500 text-sm font-medium">
                          <svg class="w-4 h-4 mr-2 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
                          ${studentCount} ${t('classes.student_count_label')}

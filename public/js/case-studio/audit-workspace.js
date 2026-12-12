@@ -1,24 +1,18 @@
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { localPicture, sourceURL } from './author-model.mjs';
+import { auditCaseGuide } from '../shared/journeys/cases.mjs';
+import '../components/module-guide.js';
 import '../xr/workplace.js';
 import {
   activeStages, aiAllowedIn, auditCaseKey, auditPolicy, auditPolicyOptions, claimKindOptions,
   evidenceCheck, evidenceOptions, hasText, maxClaims, maxEvidence, maxModels, needsInitial,
-  publicSamples, readFrozen, safeSourceUrl, validateAuditCheckpoint, verdictOptions,
+  publicSamples, readFrozen, safeSourceUrl, validateAuditCheckpoint, validateAuditDraft, verdictOptions,
 } from './audit-model.mjs';
 
 const blankModel = () => ({tool:'',model:'',date:'',prompt:'',text:''});
 const blankClaim = () => ({text:'',origin:'case',kind:'',verdict:'',reason:'',evidence:[]});
 const blankEvidence = () => ({type:'source'});
 const asArray = value => Array.isArray(value) ? value : [];
-const stageHelp = {
-  A:'Oddělte fakta případu od předpokladů. Co byste zatím udělali sami?',
-  B:'Uchovejte původní znění. K vlastnímu rozboru přejdete v dalších etapách.',
-  C:'Vyberte přesné výroky, jejichž správnost nebo oporu chcete posoudit.',
-  D:'Ke každému výroku připojte dohledatelný podklad a vysvětlete jeho význam.',
-  E:'Odpovězte na otázky a obhajte, jak z Vašich podkladů vyplývá rozhodnutí.',
-  F:'Pojmenujte, co Vás přimělo upravit názor a jak svůj postup přenesete do jiné situace.',
-};
 const verdictDescription = type => type === 'search'
   ? 'Uveďte, kde a podle čeho jste hledali, co se podařilo zjistit a co zůstává otevřené.'
   : 'Uveďte podklad, který jste skutečně četli, vypočítali nebo pozorovali.';
@@ -27,7 +21,7 @@ export class CaseAuditWorkspace extends LitElement {
   static properties = {
     configuration:{attribute:false}, cases:{attribute:false}, draft:{attribute:false},
     readOnly:{type:Boolean}, lockedInitial:{attribute:false}, frozenModels:{attribute:false}, xrRecords:{attribute:false},
-    busy:{type:Boolean}, activityKey:{attribute:false}, _index:{state:true}, _stage:{state:true}, _message:{state:true},
+    busy:{type:Boolean}, activityKey:{attribute:false}, _index:{state:true}, _stage:{state:true}, _message:{state:true}, _checking:{state:true},
   };
   constructor() {
     super();
@@ -54,7 +48,8 @@ export class CaseAuditWorkspace extends LitElement {
     return this.stages.some(([id]) => id === this._stage) ? this._stage : this.stages[0][0];
   }
   willUpdate(changed) {
-    if (changed.has('activityKey')) { this._index=0; this._stage='A'; this._message=''; }
+    if (changed.has('activityKey')) { this._index=0; this._stage='A'; this._message=''; this._checking=false; }
+    if (changed.has('readOnly') && this.readOnly) this._checking=false;
     if (changed.has('cases') && this._index >= (this.cases?.length || 0)) this._index = 0;
   }
   change(fields) {
@@ -106,6 +101,34 @@ export class CaseAuditWorkspace extends LitElement {
     this._message = '';
     this.updateComplete.then(() => this.querySelector('.audit-step-heading')?.focus());
   }
+  openCase(index, focus = false) {
+    if (!this.cases?.[index]) return;
+    this._index=index;
+    this._stage='A';
+    this._message='';
+    if (focus) this.updateComplete.then(() => this.querySelector('.audit-case h3')?.focus());
+  }
+  showCheck() {
+    this._checking=true;
+    this.updateComplete.then(() => this.querySelector('.audit-check')?.focus());
+  }
+  handoffCheck() {
+    if (!this._checking || this.readOnly) return nothing;
+    const frozen={initial:this.lockedInitial, models:this.frozenModels, xr:this.xrRecords};
+    const issues=validateAuditDraft(this.draft,this.configuration,this.cases,frozen);
+    return html`<section class="audit-check growth-section" tabindex="-1" aria-label="Kontrola před odevzdáním">
+      <h3>Kontrola před odevzdáním</h3>
+      ${issues.length ? html`<p>Doplňte označené části a potom kartu odevzdejte vyučujícímu.</p>
+        ${this.cases.map((item,index) => {
+          const prefix='Případ '+(index+1)+' · ';
+          const missing=issues.filter(issue => issue.startsWith(prefix));
+          if (!missing.length) return nothing;
+          return html`<section><h4>${index+1}. ${item.title || 'Kazuistika'}</h4>
+            <ul>${missing.map(issue => html`<li>${issue.slice(prefix.length)}</li>`)}</ul>
+            <button type="button" class="growth-secondary" @click=${() => this.openCase(index,true)}>Přejít na případ ${index+1}</button></section>`;
+        })}` : html`<p>Všechny povinné části jsou vyplněny. Tlačítkem „Odevzdat učiteli“ předejte kartu k odbornému posouzení.</p>`}
+    </section>`;
+  }
   material() {
     const item = this.item;
     const allowed = this.configuration.allowedSources;
@@ -114,7 +137,7 @@ export class CaseAuditWorkspace extends LitElement {
     const image = localPicture(item.media);
     const external = !image && sourceURL(item.media);
     return html`<div class="audit-case">
-      <h3>${item.title || 'Případ '+(this._index+1)}</h3>
+      <h3 tabindex="-1">${item.title || 'Případ '+(this._index+1)}</h3>
       <p class="audit-excerpt">${item.story}</p>
       ${image ? html`<figure><img src=${image} alt=${item.mediaAlt || 'Podklad k případu'} loading="lazy">
         ${item.mediaCaption ? html`<figcaption>${item.mediaCaption}</figcaption>` : nothing}</figure>` : nothing}
@@ -135,7 +158,7 @@ export class CaseAuditWorkspace extends LitElement {
       ${this.field('Co zatím nevím',answer.unknowns,v=>this.change({unknowns:v}))}</div>
       ${this.field('Můj prvotní návrh',hasText(locked) ? locked : answer.initial,v=>this.change({initial:v}),{fixed:hasText(locked),rows:4})}
       ${needsInitial(this.configuration,this.item) ? hasText(locked)
-        ? html`<p class="growth-status">Prvotní návrh je uložený. Nové zdůvodnění doplňte v dalších etapách.</p>`
+        ? html`<p class="growth-status">Prvotní návrh je uložený.${this.readOnly?'':' Nové zdůvodnění doplňte v dalších etapách.'}</p>`
         : html`<p class="growth-meta">Potvrzením uzavřete prvotní návrh a zpřístupníte pokračování této kazuistiky.</p>
           ${this.button('Potvrdit můj prvotní návrh',()=>this.freeze('initial',answer.initial),true)}`
         : nothing}`;
@@ -150,8 +173,8 @@ export class CaseAuditWorkspace extends LitElement {
       ${samples.map((sample,i)=>html`<details class="audit-original" open><summary>Text ${String.fromCharCode(65+i)} · ${sample.kind==='training'?'výukový výrok':'doložená odpověď vložená učitelem'}</summary>
         <blockquote>${sample.text}</blockquote></details>`)}
       ${policy === 'none' ? nothing : html`
-        <p class="growth-meta">${policy === 'assistant' ? 'Při práci s AI žádejte o otázku nebo připomínku k Vašemu postupu. ' : ''}
-        ${policy==='audit' && !samples.some(s=>s.kind==='source') ? 'Pro povinný audit vložte odpověď, kterou jste skutečně získali v jiném nástroji.' : 'Pro vlastní srovnání můžete vložit odpověď, kterou jste skutečně získali v jiném nástroji.'} Vynechte osobní údaje.</p>
+        ${!this.readOnly ? html`<p class="growth-meta">${policy === 'assistant' ? 'Při práci s AI žádejte o otázku nebo připomínku k vašemu postupu. ' : ''}
+        ${policy==='audit' && !samples.some(s=>s.kind==='source') ? 'Pro povinný audit vložte odpověď, kterou jste skutečně získali v jiném nástroji.' : 'Pro vlastní srovnání můžete vložit odpověď, kterou jste skutečně získali v jiném nástroji.'} Vynechte osobní údaje.</p>` : nothing}
         ${rows.map((entry,i) => {
           const title = 'Odpověď '+String.fromCharCode(65+samples.length+i);
           if (originals) return html`<details class="audit-original" open><summary>${title} · původní záznam</summary>
@@ -180,9 +203,12 @@ export class CaseAuditWorkspace extends LitElement {
           ${rows.length ? this.button('Potvrdit původní odpovědi',()=>this.freeze('models',rows),true) : nothing}
         </div>${rows.length ? html`<p class="growth-meta">Před potvrzením vložte všechny odpovědi pro toto srovnání. Jejich původní znění se tím uzavře.</p>` : nothing}` : nothing}
         ${originals?.length ? html`<p class="growth-status">Původní odpovědi jsou uložené. Vaše rozbory a opravy se zapisují samostatně.</p>` : nothing}`}
-      ${(samples.length+rows.length>1) ? html`${this.field('Srovnání odpovědí',this.answer.comparison,v=>this.change({comparison:v}),
-        {rows:5,placeholder:'Porovnejte konkrétní tvrzení, použitou oporu, předpoklady a přiznanou nejistotu.'})}` : nothing}
+      ${this.comparison(samples.length+rows.length)}
     </section>`;
+  }
+  comparison(count) {
+    return count>1 ? this.field('Srovnání odpovědí',this.answer.comparison,v=>this.change({comparison:v}),
+      {rows:5,placeholder:'Porovnejte konkrétní tvrzení, použitou oporu, předpoklady a přiznanou nejistotu.'}) : nothing;
   }
   originOptions() {
     const samples = publicSamples(this.item);
@@ -300,10 +326,14 @@ export class CaseAuditWorkspace extends LitElement {
     const items = asArray(this.cases);
     if (!items.length) return html`<p class="growth-note">K této kartě zatím není přiřazena kazuistika.</p>`;
     const stage = this.stage, stages = this.stages, policy = auditPolicy(this.configuration);
+    const canEnterModels=aiAllowedIn(this.configuration,'B');
+    const readingCount=this.gated?0:publicSamples(this.item).length+asArray(this.frozen.models).length;
+    const guide=auditCaseGuide({stages,active:stage,gated:this.gated,oral:this.configuration.format==='oral',
+      index:this._index,total:items.length,canEnterModels,readingCount,answer:this.answer,initial:this.frozen.initial});
     const position = stages.findIndex(([id])=>id===stage);
     const last = position===stages.length-1;
     const ownsQuestions = stage==='E' || (!stages.some(([id])=>id==='E') && last);
-    const panels = {A:()=>this.initial(),B:()=>aiAllowedIn(this.configuration,'B') ? this.models() : this.sourcesForReading(),
+    const panels = {A:()=>this.initial(),B:()=>canEnterModels ? this.models() : html`${this.sourcesForReading()}${this.comparison(readingCount)}`,
       C:()=>this.claimList(),D:()=>this.claimList(true),E:()=>this.conclusion(),F:()=>this.reflection()};
     return html`<section class="growth-workspace audit-workspace">
       <style>
@@ -338,25 +368,26 @@ export class CaseAuditWorkspace extends LitElement {
         case-audit-workspace :is(select,button,summary,input,textarea):focus-visible { outline:3px solid var(--gr-ring); outline-offset:2px; }
         case-audit-workspace .audit-step-heading:focus { outline:none; }
       </style>
-      ${items.length>1 ? html`<label class="audit-field"><span>Vyberte případ na kartě</span><select @change=${e=>{
-        this._index=Number(e.target.value); this._stage='A'; this._message='';
-      }}>${items.map((item,i)=>html`<option value=${i} ?selected=${i===this._index}>${i+1}. ${item.title || 'Kazuistika'}</option>`)}</select></label>` : nothing}
+      ${items.length>1 ? html`<label class="audit-field"><span>Vyberte případ na kartě</span><select @change=${e=>this.openCase(Number(e.target.value))}>${items.map((item,i)=>html`<option value=${i} ?selected=${i===this._index}>${i+1}. ${item.title || 'Kazuistika'}</option>`)}</select></label>` : nothing}
       ${this.material()}
       <nav class="audit-steps" aria-label="Etapy auditu">${stages.map(([id,label])=>
         html`<button type="button" class="growth-secondary" aria-current=${id===stage?'step':nothing}
           ?disabled=${this.gated && id!=='A'} @click=${()=>this.go(id)}>${id} · ${label}</button>`)}</nav>
       <section class="audit-step">
         <p class="growth-meta">${auditPolicyOptions.find(([id])=>id===policy)?.[1]}</p>
-        <h3 class="audit-step-heading" tabindex="-1">${stages[position][1]}</h3><p>${stageHelp[stage]}</p>
-        ${stage==='E' && this.configuration.format==='oral' ? html`<p class="growth-note">Připravte si stručné opěrné body. Při ústní obhajobě vysvětlíte svůj postup vyučujícímu a odpovíte na doplňující otázku.</p>` : nothing}
+        ${this.readOnly ? html`<h3 class="audit-step-heading" tabindex="-1">${stages[position][1]}</h3><p>Odpovědi v odevzdané práci</p>`
+          : html`<div class="audit-step-heading" tabindex="-1"><ante-module-guide .guide=${guide} .step=${stage} audience="student" compact></ante-module-guide></div>`}
         ${panels[stage]()}
         ${ownsQuestions && (this.item.xr || this.configuration.xr) ? this.simulation() : nothing}
         ${stage!=='B' && aiAllowedIn(this.configuration,stage) && !this.gated ? this.models() : nothing}
         ${ownsQuestions ? this.questions() : nothing}
         ${this._message ? html`<p class="growth-error" role="alert">${this._message}</p>` : nothing}
         <div class="audit-actions">${position>0 ? html`<button type="button" class="growth-secondary" @click=${()=>this.go(stages[position-1][0])}>Předchozí etapa</button>` : nothing}
-          ${!last && !this.gated ? html`<button type="button" class="growth-primary" @click=${()=>this.go(stages[position+1][0])}>Pokračovat · ${stages[position+1][1]}</button>` : nothing}</div>
+          ${!last && !this.gated ? html`<button type="button" class="growth-primary" @click=${()=>this.go(stages[position+1][0])}>Pokračovat · ${stages[position+1][1]}</button>` : nothing}
+          ${last && !this.gated && this._index+1<items.length ? html`<button type="button" class="growth-primary" @click=${()=>this.openCase(this._index+1,true)}>Pokračovat na další případ</button>` : nothing}
+          ${last && !this.readOnly && this._index+1===items.length ? this.button('Zkontrolovat úplnost karty',()=>this.showCheck()) : nothing}</div>
       </section>
+      ${this.handoffCheck()}
     </section>`;
   }
 }

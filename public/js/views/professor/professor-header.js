@@ -1,3 +1,4 @@
+import {moduleLabels} from '../../shared/module-directory.mjs';
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { handleLogout } from '../../auth.js';
 import { auth } from '../../firebase-init.js';
@@ -6,7 +7,8 @@ import { Localized } from '../../utils/localization-mixin.js';
 export class ProfessorHeader extends Localized(LitElement) {
     static properties = {
         userEmail: { state: true },
-        menuOpen: { type: Boolean }
+        menuOpen: { type: Boolean },
+        currentView: { type: String }
     };
 
     constructor() {
@@ -39,9 +41,9 @@ export class ProfessorHeader extends Localized(LitElement) {
                                 </svg>
                             </button>
 
-                            <div class="hidden md:flex items-center gap-2 text-slate-400">
-                                <span class="text-sm font-medium text-slate-900">${this.t('studio.title')}</span>
-                            </div>
+                            <nav class="workbench-trail" aria-label=${this.t('studio.title')}>
+                                ${this.currentView && this.currentView !== 'dashboard' ? html`<a href="#dashboard">${this.t('studio.title')}</a><span aria-hidden="true">/</span><strong aria-current="page">${moduleLabels[this.currentView] ? this.t(moduleLabels[this.currentView]) : this.t('studio.page_missing')}</strong>` : html`<span aria-current="page">${this.t('studio.title')}</span>`}
+                            </nav>
                         </div>
 
                         <div class="flex items-center gap-4">

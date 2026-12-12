@@ -6,6 +6,8 @@ import { teachingSignals } from '../../services/teaching-signals.js';
 import { downloadGrowthPortfolio } from '../../services/growth-export.js';
 import { careerRoutes, learningPaths } from '../../shared/teacher-learning.mjs';
 import { competencyGroups } from '../../shared/teacher-competencies.mjs';
+import { professionalJourneys, nextGrowthStep } from '../../shared/journeys/professional.mjs';
+import '../../components/module-guide.js';
 import './growth-plan.js';
 import './growth-rehearsal.js';
 import './growth-spatial.js';
@@ -40,6 +42,7 @@ class TeacherGrowth extends LitElement {
             const n=++this.serial;
             this.uid=user?.uid;this.api=user?professionalWorkspace(user.uid):null;
             this.rows=[];this.pairs=[];this.picks=[];this.school=null;this.request=null;this.signals=[];this.suggestion=null;this.evidenceId=null;this.goalId=null;
+            this.pathId=null;this.priorityId=null;this.noticeFilter='open';this.note='';this.busy=false;
             if(this.api)await this.load(n);else this.loading=false;
         });
     }
@@ -98,20 +101,37 @@ class TeacherGrowth extends LitElement {
         finally{if(n===this.serial)this.busy=false;}
     }
     record(type,id,version=0){return this.rows.find(r=>r.id===id && r.type===type) || {id,type,title:'',version,fields:{}};}
-    goal(){return this.rows.find(r=>r.type==='goal' && r.id===this.goalId) || this.rows.find(r=>r.type==='goal');}
+    goal(){
+        const goals=this.rows.filter(r=>r.type==='goal');
+        return goals.find(r=>r.id===this.goalId) || goals.find(r=>r.fields.status!=='done') || goals[0];
+    }
     path(){const profile=this.record('profile','career');return learningPaths.find(p=>p.id===(this.pathId || this.goal()?.fields.pathId || careerRoutes.find(c=>c.id===profile.fields.route)?.pathId)) || learningPaths[0];}
     header(){
-        return html`<header class="growth-header"><p class="growth-meta">ADAPTIO · ANTE Studio</p><h1 class="growth-title">Můj profesní rozvoj</h1>
-        <p>${this.school?.name || 'Osobní kabinet učitele'}</p></header>
+        return html`<header><p class="growth-meta">Adaptio · ${this.school?.name || 'Osobní kabinet učitele'}</p>
+        <h1 class="growth-title">${this.page==='today'?'Můj profesní rozvoj':tabs[this.page]}</h1></header>
         <nav class="growth-tabs" aria-label="Profesní rozvoj">${Object.entries(tabs).map(([v,l])=>html`<a href=${'#adaptio/'+v} aria-current=${this.page===v?'page':nothing}>${l}</a>`)}</nav>`;
     }
     today(){
-        const profile=this.record('profile','career'),fields=profile.fields,route=careerRoutes.find(c=>c.id===fields.route)||careerRoutes[0],goal=this.goal(),path=this.path();
+        const profile=this.record('profile','career'),fields=profile.fields,route=careerRoutes.find(c=>c.id===fields.route)||careerRoutes[0],goal=this.goal();
+        const path=learningPaths.find(p=>p.id===goal?.fields.pathId) || this.path();
         const priority=this.rows.filter(r=>r.type==='priority' && r.fields.status!=='done').sort((a,b)=>(a.fields.due||'9999').localeCompare(b.fields.due||'9999'))[0];
-        return html`<div class="growth-layout"><section class="growth-section"><h2>Váš další krok</h2>
+        const step=nextGrowthStep(goal,this.rows);
+        const evidence=this.rows.find(r=>goal && r.type==='evidence' && r.fields.goalId===goal.id && r.fields.performance==='real');
+        return html`<ante-module-guide .guide=${professionalJourneys.today} .step=${step} audience="teacher"></ante-module-guide>
+        <div class="growth-layout"><section class="growth-section"><h2>Váš další krok</h2>
         ${goal?html`<p class="growth-meta">Váš rozvojový cíl</p><h3>${goal.title}</h3><p>${goal.fields.summary}</p><p>${goal.fields.nextStep}</p>
-        ${anchor('training','Otevřít doporučený nácvik','growth-primary')}`:html`<p>Vyberte jednu situaci z poslední hodiny, kterou chcete příště zvládnout lépe. K cíli si pak přiřadíte nácvik a doklad z reálné výuky.</p>${anchor('goals','Stanovit první cíl','growth-primary')}`}
-        <h3>Doporučená mikrolekce</h3><p>${path.title}</p>${anchor('training','Přejít k mikrolekci')}
+        ${step==='finish'?html`<p class="growth-meta">Cíl je uzavřený.</p><a class="growth-primary" href="#adaptio/goals"
+            @click=${()=>{this.goalId='';this.pathId='';}}>Stanovit navazující cíl</a>`:
+        step==='review'?html`<p>${evidence.title}</p><div class="growth-actions"><button class="growth-primary" @click=${()=>{
+            this.suggestion=null;this.evidenceId=evidence.id;location.hash='adaptio/portfolio';
+        }}>Otevřít doklad a doplnit reflexi</button>
+        ${evidence.fields.reflection?.trim()?html`<button class="growth-secondary" ?disabled=${this.busy}
+            @click=${()=>this.save({...goal,fields:{...goal.fields,status:'done'}},'Rozvojový cíl byl uzavřen.',()=>{this.goalId=goal.id;})}>Uzavřít vyhodnocený cíl</button>`:nothing}</div>`:
+        step==='apply'?html`<button class="growth-primary" @click=${()=>this.recordClassroomEvidence(path,goal)}>Zapsat výsledek z hodiny</button>`:
+        html`<a href="#adaptio/training" class="growth-primary" @click=${()=>{this.pathId=path.id;}}>Otevřít doporučený nácvik</a>`}`:
+        html`<p>Vyberte jednu situaci z poslední hodiny, kterou chcete příště zvládnout lépe.</p>${anchor('goals','Stanovit první cíl','growth-primary')}`}
+        ${step!=='finish'?html`<h3>Doporučená mikrolekce</h3><p>${path.title}</p>
+        <a href="#adaptio/training" class="growth-secondary" @click=${()=>{this.pathId=path.id;}}>Přejít k mikrolekci</a>`:nothing}
         ${priority?html`<h3>Nejbližší vlastní úkol</h3><p>${priority.title} · ${priority.fields.due}</p>${anchor('priorities','Otevřít pracovní priority')}`:nothing}</section>
         <section class="growth-section"><h2>Moje profesní cesta</h2><form class="growth-form" @submit=${e=>{e.preventDefault();this.save({...profile,title:'Moje profesní cesta',fields:readForm(e.target)});}}>
         ${choose('Profesní role','route',careerRoutes.map(c=>[c.id,c.title]),route.id)}
@@ -122,30 +142,36 @@ class TeacherGrowth extends LitElement {
     }
     goals(){
         const goals=this.rows.filter(r=>r.type==='goal'),g=this.record('goal',this.goalId || ''),f=g.fields;
-        return html`<div class="growth-layout"><section class="growth-section"><h2>Rozvojové cíle</h2>
+        return html`<ante-module-guide .guide=${professionalJourneys.goals} .step=${g.version?'revisit':'define'} audience="teacher"></ante-module-guide>
+        <div class="growth-layout"><section class="growth-section"><h2>Uložené cíle</h2>
         <button class="growth-secondary" @click=${()=>{this.goalId='';this.pathId='';}}>Nový cíl</button>
-        <ul class="growth-list">${goals.map(r=>html`<li><button class="growth-secondary" @click=${()=>{this.goalId=r.id;this.pathId=r.fields.pathId;}}>${r.title}</button><p class="growth-meta">${r.fields.due}</p></li>`)}</ul>
+        <ul class="growth-list">${goals.map(r=>html`<li><button class="growth-secondary" @click=${()=>{this.goalId=r.id;this.pathId=r.fields.pathId;}}>${r.title}</button><p class="growth-meta">${[r.fields.status==='done'?'Uzavřeno':'Otevřeno',r.fields.due].filter(Boolean).join(' · ')}</p></li>`)}</ul>
         ${!goals.length?html`<p>Zatím nemáte uložený vlastní cíl.</p>`:nothing}</section>
         <section class="growth-section"><form class="growth-form" @submit=${e=>{e.preventDefault();const {title,...fields}=readForm(e.target);const id=g.id || uuid();
-            this.save({id,type:'goal',title,fields,version:g.version},'Rozvojový cíl byl uložen.',()=>{this.goalId=id;this.pathId=fields.pathId;});}}>
+            this.save({id,type:'goal',title,fields:{...f,...fields},version:g.version},'Rozvojový cíl byl uložen.',()=>{this.goalId=id;this.pathId=fields.pathId;});}}>
         <h2>${g.version?'Upravit cíl':'Můj nový cíl'}</h2>${field('Název cíle','title',g.title,true,'text')}
         ${field('Co jsem zaznamenal/a ve výuce','summary',f.summary||'',true)}
         ${field('Co příště vyzkouším a podle čeho poznám změnu','nextStep',f.nextStep||'',true)}
         ${choose('Metodická cesta','pathId',learningPaths.map(p=>[p.id,p.title]),f.pathId || this.path().id)}
-        ${field('Termín vyhodnocení','due',f.due||'',false,'date')}<button class="growth-primary" ?disabled=${this.busy}>Uložit rozvojový cíl</button>
+        ${field('Termín vyhodnocení','due',f.due||'',false,'date')}
+        ${g.version?choose('Stav cíle','status',[['open','Otevřený'],['done','Uzavřený']],f.status||'open'):nothing}
+        <button class="growth-primary" ?disabled=${this.busy}>Uložit rozvojový cíl</button>
         </form></section></div>`;
     }
     training(){
-        const p=this.path(),goal=this.goal();
-        return html`<section class="growth-section"><h2>Nácvik a pozorování</h2><label>Vybraná mikrolekce<select @change=${e=>{this.pathId=e.target.value;}}>${options(learningPaths.map(x=>[x.id,x.title]),p.id)}</select></label>
+        const p=this.path(),chosen=this.goal(),goal=chosen?.fields.status==='done'?undefined:chosen;
+        const attempts=this.rows.filter(r=>r.type==='rehearsal' && r.fields.pathId===p.id);
+        return html`<section class="growth-section"><h2>Metodická mikrolekce</h2><label>Vybraná mikrolekce<select @change=${e=>{this.pathId=e.target.value;}}>${options(learningPaths.map(x=>[x.id,x.title]),p.id)}</select></label>
         ${goal?html`<p class="growth-meta">Váš cíl · ${goal.title}</p>`:nothing}<h3>${p.title}</h3><p>${p.lesson}</p>
         <div class="growth-prompt"><h4>Příklad z výuky</h4><p>${p.example}</p></div><p><a href=${p.sourceUrl} target="_blank" rel="noopener noreferrer">Metodický zdroj</a></p>
-        <growth-rehearsal .uid=${this.uid} @growth-media-changed=${e=>{this.rows=this.rows.map(r=>r.id===e.detail.id?e.detail:r);}} .path=${p} .attempts=${this.rows.filter(r=>r.type==='rehearsal' && r.fields.pathId===p.id)} .saving=${this.busy}
+        <growth-rehearsal .uid=${this.uid} .goalId=${goal?.id} .initialMode=${this.initialAgent==='recording'?'recording':'simulation'}
+        @growth-media-changed=${e=>{this.rows=this.rows.map(r=>r.id===e.detail.id?e.detail:r);}} .path=${p} .attempts=${attempts} .saving=${this.busy}
         @growth-save-attempt=${e=>this.save({id:uuid(),type:'rehearsal',version:0,title:e.detail.title,fields:{...e.detail.fields,goalId:goal?.id||''}},'Pokus je uložený v soukromé historii. Do portfolia ho můžete přijmout samostatně.')}></growth-rehearsal>
         <details class="growth-section"><summary>3D nácvik · uspořádání prostoru v gastronomii</summary><growth-spatial .busy=${this.busy} @growth-save-attempt=${e=>this.save({id:uuid(),type:'rehearsal',version:0,title:e.detail.title,fields:{...e.detail.fields,goalId:goal?.id||''}},'Prostorový nácvik byl uložen do soukromé historie.')}></growth-spatial></details>
         <h3>Použití v příští hodině</h3><p>${p.experiment}</p><p>${p.check}</p>
-        <button class="growth-secondary" @click=${()=>this.draftEvidence({title:p.title,fields:{performance:'real',sourceTitle:p.title,pathId:p.id,goalId:goal?.id||''}})}>Zapsat doklad z reálné hodiny</button></section>`;
+        <button class="growth-secondary" @click=${()=>this.recordClassroomEvidence(p,goal)}>Zapsat doklad z reálné hodiny</button></section>`;
     }
+    recordClassroomEvidence(path,goal){this.draftEvidence({title:path.title,fields:{performance:'real',sourceTitle:path.title,pathId:path.id,goalId:goal?.id||''}});}
     draftEvidence(s){this.suggestion=s;this.evidenceId='';location.hash='adaptio/portfolio';}
     async exportSelected(){
         const selected=this.rows.filter(r=>r.type==='evidence' && this.picks.includes(r.id));
@@ -158,9 +184,15 @@ class TeacherGrowth extends LitElement {
         const accepted=new Set(approved.map(v=>v.fields.sourceId).filter(Boolean));
         const recent=this.rows.filter(v=>['rehearsal','milestone','competency'].includes(v.type)&&!accepted.has(v.id));
         const lessons=(this.lessons||[]).filter(l=>l.ownerId===this.uid && !accepted.has('lesson-'+l.id));
-        return html`<section class="growth-section"><h2>Moje profesní portfolio</h2><p>Výběr a popis dokladů patří Vám. Do PDF se dostanou jen přijaté a zaškrtnuté položky.</p>
+        const selected=approved.filter(v=>this.picks.includes(v.id));
+        const guide=selected.length?{...professionalJourneys.portfolio,example:{kind:'live',title:'Váš výběr pro PDF',rows:selected.map(v=>({
+            label:v.title,value:[performances[v.fields.performance],categories[v.fields.category]].filter(Boolean).join(' · ') || 'Přijatý doklad'
+        }))}}:professionalJourneys.portfolio;
+        const step=selected.length?'export':approved.length && !draft && this.evidenceId!==''?'select':'capture';
+        return html`<ante-module-guide .guide=${guide} .step=${step} audience="teacher"></ante-module-guide>
+        <section class="growth-section"><h2>Moje profesní portfolio</h2><p>Výběr a popis dokladů patří Vám. Do PDF se dostanou jen přijaté a zaškrtnuté položky.</p>
         <h3>Navržené doklady</h3>${!recent.length&&!lessons.length?html`<p>Zatím není co nabídnout. Můžete přidat vlastní doklad níže.</p>`:nothing}
-        <ul class="growth-list">${recent.slice(0,12).map(v=>html`<li><button class="growth-secondary" @click=${()=>this.draftEvidence({title:v.title,fields:{sourceId:v.id,sourceTitle:v.title,performance:v.fields.performance || 'development',summary:v.fields.reflection || v.fields.evidence || '',pathId:v.fields.pathId||'',category:v.type==='rehearsal'?'rehearsal':'reflection',competency:v.fields.competency||''}})}>Připravit doklad · ${v.title}</button></li>`)}
+        <ul class="growth-list">${recent.slice(0,12).map(v=>html`<li><button class="growth-secondary" @click=${()=>this.draftEvidence({title:v.title,fields:{sourceId:v.id,sourceTitle:v.title,performance:v.fields.performance || 'development',summary:v.fields.reflection || v.fields.evidence || '',pathId:v.fields.pathId||'',goalId:v.fields.goalId||'',category:v.type==='rehearsal'?'rehearsal':'reflection',competency:v.fields.competency||''}})}>Připravit doklad · ${v.title}</button></li>`)}
         ${lessons.slice(0,6).map(l=>html`<li><button class="growth-secondary" @click=${()=>this.draftEvidence({title:l.title||l.topic,fields:{sourceId:'lesson-'+l.id,sourceTitle:l.title||l.topic,performance:'development',category:'lesson'}})}>Připravit doklad · ${l.title||l.topic}</button></li>`)}</ul>
         <h3>Přijaté doklady</h3><ul class="growth-list">${approved.map(v=>html`<li><label><input type="checkbox" .checked=${this.picks.includes(v.id)} @change=${e=>{this.picks=e.target.checked?[...this.picks,v.id]:this.picks.filter(id=>id!==v.id);}}> ${v.title}</label>
         <p class="growth-meta">${performances[v.fields.performance]} · ${categories[v.fields.category]||''}</p><button class="growth-secondary" @click=${()=>{this.evidenceId=v.id;this.suggestion=null;}}>Upravit doklad</button></li>`)}</ul>
@@ -180,7 +212,8 @@ class TeacherGrowth extends LitElement {
     }
     priorities(){
         const pr=this.record('priority',this.priorityId||'');
-        return html`<section class="growth-section"><h2>Moje pracovní priority</h2><p>Soukromý plán úkolů a podpory.</p>
+        return html`<ante-module-guide .guide=${professionalJourneys.priorities} .step=${pr.version?'close':'plan'} audience="teacher"></ante-module-guide>
+        <section class="growth-section"><h2>Soukromý plán úkolů</h2>
         <ul class="growth-list">${this.rows.filter(r=>r.type==='priority').map(r=>html`<li><button class="growth-secondary" @click=${()=>{this.priorityId=r.id;}}>${r.title}</button> · ${r.fields.due} · ${r.fields.status==='done'?'Uzavřeno':'Otevřeno'}</li>`)}</ul>
         <button class="growth-secondary" @click=${()=>{this.priorityId='';}}>Přidat nový úkol</button>
         <form class="growth-form" @submit=${e=>{e.preventDefault();const {title,...fields}=readForm(e.target),id=pr.id||uuid();this.save({id,type:'priority',title,fields,version:pr.version},'Soukromý úkol byl uložen.',()=>{this.priorityId=id;});}}>
@@ -201,7 +234,8 @@ class TeacherGrowth extends LitElement {
         const items=all.filter(r=>Boolean(r.paused)===(this.noticeFilter==='later')).sort((a,b)=>Number(b.state.priority==='high'||b.signal.priority==='high')-Number(a.state.priority==='high'||a.signal.priority==='high'));
         const update=(r,patch)=>this.save({id:r.rec.id,type:'notice',title:r.signal.title.slice(0,200),version:r.rec.version,
             fields:{...r.state,...patch,signature:String(r.signal.count)+'/'+r.signal.limit}},'Předvolba podnětu byla uložena.');
-        return html`<section class="growth-section"><h2>Upozornění pro učitele</h2><p>Podněty vycházejí z dostupných odevzdávek, zpráv o výuce a Vašich termínů.</p>
+        return html`<ante-module-guide .guide=${professionalJourneys.alerts} .step=${this.noticeFilter==='later'?'follow':'check'} audience="teacher"></ante-module-guide>
+        <section class="growth-section"><h2>Upozornění pro učitele</h2><p>Podněty vycházejí z dostupných odevzdávek, zpráv o výuce a Vašich termínů.</p>
         <div class="growth-actions"><button class="growth-secondary" @click=${()=>{this.noticeFilter='open';}}>K řešení</button><button class="growth-secondary" @click=${()=>{this.noticeFilter='later';}}>Odložené a uzavřené</button><button class="growth-secondary" @click=${this.loadSignals}>Obnovit podklady</button></div>
         ${this.signalsError?html`<p class="growth-error" role="alert">${this.signalsError}</p>`:nothing}
         ${this.signalsBusy?html`<p role="status">Načítání podkladů…</p>`:!items.length&&!this.signalsError?html`<p>Pro tento výběr nejsou aktuální podněty.</p>`:nothing}
@@ -227,8 +261,8 @@ class TeacherGrowth extends LitElement {
             case 'skills':case 'start':{
                 const plan=html`<growth-plan .uid=${this.uid} .view=${this.page} .records=${this.rows} .pairs=${this.pairs} .people=${this.pairs.map(p=>({id:p.mentorId,displayName:p.mentorName}))} .busy=${this.busy}></growth-plan>`;
                 if(this.page==='start')return plan;
-                const academic=this.record('profile','career').fields.route==='academic';
-                return html`<university-frameworks .school=${this.school} .uid=${this.uid} @growth-academic-evidence=${e=>this.draftEvidence(e.detail)}></university-frameworks>
+                const academic=this.record('profile','career').fields.route==='academic' && ['admin','teacher'].includes(this.school?.role);
+                return html`<university-frameworks .guided=${academic} .school=${this.school} .uid=${this.uid} @growth-academic-evidence=${e=>this.draftEvidence(e.detail)}></university-frameworks>
                     ${academic?html`<details class="growth-section"><summary>Další rámce pro výuku</summary>${plan}</details>`:plan}`;
             }
             case 'training':return this.training();
@@ -236,7 +270,7 @@ class TeacherGrowth extends LitElement {
             case 'priorities':return this.priorities();
             case 'alerts':return this.notices();
             case 'coach':return html`<growth-coach .initialAgent=${this.initialAgent} .records=${this.rows} .uid=${this.uid} .busy=${this.busy}></growth-coach>`;
-            default:return html`<section class="growth-section"><h2>${tabs[this.page]}</h2><growth-school .api=${this.api} .school=${this.school} .uid=${this.uid} .view=${this.page}></growth-school></section>`;
+            default:return html`<growth-school .api=${this.api} .school=${this.school} .uid=${this.uid} .view=${this.page}></growth-school>`;
         }
     }
     render(){

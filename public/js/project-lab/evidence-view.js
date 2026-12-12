@@ -73,6 +73,15 @@ class ProjectEvidence extends Localized(LitElement) {
                         : snapshot.exists()
                           ? [snapshot.data()]
                           : [];
+                    if (this.teacher) this.dispatchEvent(new CustomEvent('project-review-count', {
+                        detail:{lessonId:this.lesson.id, uid:actor, submitted:this.rows.length,
+                            reviewed:this.rows.filter(row=>row.review).length}
+                    }));
+                    else this.dispatchEvent(new CustomEvent('project-submission-state', {
+                        detail:{lessonId:this.lesson.id, uid:actor, submission:this.rows[0] ? {
+                            choice:this.rows[0].choice, evidence:this.rows[0].evidence, comment:this.rows[0].review?.comment
+                        } : null}
+                    }));
                     this.loading = false;
                     this.failure = false;
                 },

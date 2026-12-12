@@ -1,3 +1,4 @@
+import {renderMaterialGuide, manualStart} from './material-guide.js';
 // public/js/views/professor/editor/editor-view-test.js
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { Localized } from '../../../utils/localization-mixin.js';
@@ -152,7 +153,9 @@ export class EditorViewTest extends Localized(LitElement) {
                 <!-- Scrollable Content Area -->
                 <div class="flex-1 overflow-hidden relative">
                     <div class="absolute inset-0 overflow-y-auto custom-scrollbar p-8">
-                        <div class="max-w-4xl mx-auto space-y-8">
+                    ${renderMaterialGuide(this.lesson, 'test')}
+                    ${!hasContent ? manualStart('Napsat první otázku testu', this._addQuestion) : ''}
+                        <div class="w-full space-y-8">
 
                             <!-- Paper & Desk Container -->
                             <div class="bg-white shadow-2xl relative min-h-[800px] flex flex-col" style="box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.2);">

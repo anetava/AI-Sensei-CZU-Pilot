@@ -1,10 +1,10 @@
+import '../../components/module-workbench.js';
 import { LitElement, html } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { collection, query, where, onSnapshot, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as firebaseInit from '../../firebase-init.js';
 import { showToast } from '../../utils/utils.js';
 import { translationService, SUPPORTED_LANGUAGES } from '../../utils/translation-service.js';
 import { Localized } from '../../utils/localization-mixin.js';
-import { handleLogout } from '../../auth.js';
 
 export class ProfessorDashboardView extends Localized(LitElement) {
     static properties = {
@@ -132,14 +132,6 @@ export class ProfessorDashboardView extends Localized(LitElement) {
         const userName = user?.displayName || user?.email || t('professor.default_name');
         const currentLang = translationService.currentLanguage;
 
-        const routes = [
-            ['editor', 'studio.plan', 'studio.plan_desc', 'M4 5h10a3 3 0 0 1 3 3v11H7a3 3 0 0 1-3-3z M8 9h5m-5 4h3'],
-            ['project-editor', 'studio.projects', 'studio.projects_desc', 'M3 5h8v6H3z M13 13h8v6h-8z M7 11v5h6'],
-            ['live-classroom', 'studio.live', 'studio.live_desc', 'M4 16v-3m5 3V7m5 9V4m5 12V9 M3 20h18'],
-            ['agent-studio', 'studio.agents', 'studio.agents_desc', 'M3 7h8m4 0h6M3 17h3m4 0h11 M11 4v6m-5 4v6'],
-            ['decision-lab', 'studio.lab', 'studio.lab_desc', 'M4 12h5l4-6h7 M9 12l4 6h7 M16 3l4 3-4 3m0 6 4 3-4 3'],
-            ['library', 'nav.library', 'studio.library_desc', 'M4 4h4v15H4z M11 4h3v15h-3z M16 6l3-1 3 13-3 1z']
-        ];
         const workDate = row => {
             const value = row.updatedAt || row.createdAt;
             if (!value) return 0;
@@ -147,36 +139,15 @@ export class ProfessorDashboardView extends Localized(LitElement) {
             return Number.isFinite(timestamp) ? timestamp : 0;
         };
         const recent = [...this._lessons].sort((a,b) => workDate(b) - workDate(a) || a.id.localeCompare(b.id)).slice(0,4);
-        const navigate = (view, intent) => this.dispatchEvent(new CustomEvent('navigate', {
-            detail: {view, intent}, bubbles: true, composed: true
-        }));
-
         return html`
             <div class="ante-studio">
-                <header class="ante-studio-header" data-tour="dashboard-header">
-                    <div class="studio-heading"><h1>${t('studio.title')}</h1><p>${userName}</p></div>
-                    <div class="ante-studio-controls">
-                        <label class="ante-language"><span>${t('studio.language')}</span><select aria-label=${t('studio.language')} @change=${this._handleLanguageChange}>
-                            ${SUPPORTED_LANGUAGES.map(lang => html`<option value=${lang.code} ?selected=${lang.code === currentLang}>${lang.name}</option>`)}
-                        </select></label>
-                        <button class="ante-quiet" @click=${handleLogout}>${t('common.logout')}</button>
-                    </div>
+                <header class="workbench-mast" data-tour="dashboard-header">
+                    <div class="workbench-identity"><h1>${t('studio.title')}</h1><p>${userName}</p></div>
+                    <div class="workbench-controls"><label class="ante-language"><span>${t('studio.language')}</span><select aria-label=${t('studio.language')} @change=${this._handleLanguageChange}>
+                        ${SUPPORTED_LANGUAGES.map(lang => html`<option value=${lang.code} ?selected=${lang.code === currentLang}>${lang.name}</option>`)}
+                    </select></label></div>
                 </header>
-                <section data-tour="creative-studio" aria-labelledby="studio-teaching">
-                    <h2 id="studio-teaching">${t('studio.teaching')}</h2>
-                    <div class="ante-actions">${routes.map(([path, label, description, glyph]) => html`
-                        <a class="ante-action" href=${'#'+path}>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${glyph}></path></svg>
-                            <span><strong>${t(label)}</strong><small>${t(description)}</small></span><i aria-hidden="true">↗</i>
-                        </a>`)}
-                    </div>
-                    <div class="ante-tools-row">
-                        <button @click=${() => navigate('editor','magic')}>${t('professor.magic_generator')}</button>
-                        <a href="#media">${t('professor.media_files')}</a>
-                        <a href="#feedback">${t('teacher_tools.feedback')}</a>
-                        <a href="#adaptio">${t('teacher_tools.adaptio')}</a>
-                    </div>
-                </section>
+                <ante-module-workbench data-tour="creative-studio"></ante-module-workbench>
                 ${this._loadError ? html`<p role="alert">${t('studio.data_error')}</p>` : html`
                 <div class="ante-overview">
                     <section aria-labelledby="studio-latest">

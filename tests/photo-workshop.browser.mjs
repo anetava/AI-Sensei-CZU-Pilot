@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, expect } from '@playwright/test';
@@ -86,6 +86,8 @@ test(
         await model.getByLabel('Zpětná vazba učitele').fill('Upřesněte místo kontroly.');
         await model.getByText('Vrátit k dopracování').click();
         await expect(work).toContainText('Upřesněte místo kontroly.');
+        await expect(work.locator('ante-module-guide aside')).toContainText('Vráceno k dopracování');
+        await expect(work.locator('ante-module-guide aside')).toContainText('Upřesněte místo kontroly.');
         await work.getByRole('button', { name: 'Uprostřed', exact: true }).click();
         await work
             .getByLabel('Jaký další krok navrhujete a proč?')
@@ -95,6 +97,19 @@ test(
         await model.getByLabel('Zpětná vazba učitele').fill('Místo kontroly i způsob ověření jsou zřejmé.');
         await model.getByText('Potvrdit splnění').click();
         await expect(work).toContainText('Pokus 2 · Splněno');
+        const accepted = work.locator('ante-module-guide aside');
+        await expect(accepted).toContainText('Splnění potvrzeno');
+        await expect(accepted).toContainText('Oba díly odděluje mezera.');
+        await expect(accepted).toContainText('Porovnám šířku ve středu spoje s tolerancí ve výkresu.');
+        await expect(accepted).toContainText('Místo kontroly i způsob ověření jsou zřejmé.');
+        await expect(work.locator('img')).toHaveCount(1);
+        const evidence = process.env.ANTE_JOURNEY_EVIDENCE_DIR;
+        if (evidence) {
+            await mkdir(evidence, { recursive: true });
+            await student.setViewportSize({ width: 1480, height: 940 });
+            await work.evaluate(el => el.scrollIntoView({ block: 'start' }));
+            await student.screenshot({ path: join(evidence, 'fotografie-vysledek.png') });
+        }
         await work.getByText('Předchozí pokusy').click();
         await expect(work.locator('details[open]')).toContainText('Upřesněte místo kontroly.');
         await model.getByText('Uzavřít příjem odpovědí').click();

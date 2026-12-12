@@ -16,6 +16,9 @@ import './workshop-capacity-view.js';
 import { capacityEvidence, standardCapacity, validCapacity } from './workshop-capacity.mjs';
 import { cases, nextStep, validAttempt, validDecision } from './decision-cases.mjs';
 
+import '../../components/module-guide.js';
+import { classroomJourneys, previewExcerpt } from '../../shared/journeys/classroom.mjs';
+
 export const decisionLabLabel = (lang) =>
   lang === 'en' ? 'Decision lab' : lang === 'pt-br' ? 'Laboratório de decisões' : 'Rozhodovací laboratoř';
 const uuids = /^[a-f0-9-]{36}$/;
@@ -83,7 +86,7 @@ class DecisionLabView extends LitElement {
       font-size: 1rem;
     }
     .wrap {
-      max-width: 62rem;
+      min-width: 0;
       margin: 0 auto 4rem;
     }
     .top,
@@ -208,7 +211,7 @@ class DecisionLabView extends LitElement {
       background: white;
     }
     textarea {
-      min-height: 5rem;
+      min-height: 8rem;
       resize: vertical;
     }
     .result {
@@ -438,6 +441,10 @@ class DecisionLabView extends LitElement {
       <p class="field">${s.field[this.lang]}</p>
       <h2 tabindex="-1" data-focus>${s.title[this.lang]}</h2>
       <p>${s.brief[this.lang]}</p>
+      <button type="button" class="jump" @click=${()=>{
+        const field=this.renderRoot.querySelector('[data-decision-prompt]');
+        field?.focus({preventScroll:true}); field?.scrollIntoView({block:'center'});
+      }}>${current ? this.l('Přejít k volbě postupu','Go to decision') : this.l('Přejít k reflexi','Go to reflection')}</button>
       ${this.sourceList(s)}
       ${current && d.caseId === 'workshop'
         ? html`<workshop-capacity-view
@@ -456,7 +463,7 @@ class DecisionLabView extends LitElement {
       ${current
         ? html`<form @submit=${this.advance}>
             <fieldset>
-              <legend>
+              <legend data-decision-prompt tabindex="-1">
                 <span class="progress">${this.l('Rozhodnutí', 'Decision')} ${d.decisions.length + 1}/2</span
                 ><br />${current.prompt[this.lang]}
               </legend>
@@ -512,7 +519,7 @@ class DecisionLabView extends LitElement {
                   'Co byste příště ověřili nebo udělali jinak?',
                   'What would you verify or do differently next time?',
                 )}</span
-              ><textarea part="writing-field"
+              ><textarea data-decision-prompt part="writing-field"
                 required
                 maxlength="1500"
                 ?disabled=${this.saving}
@@ -605,17 +612,34 @@ class DecisionLabView extends LitElement {
         : nothing}
     </article>`;
   }
+  guide() {
+    const catalog=classroomJourneys(this.lang);
+    const teacher=Boolean(this.closest('professor-app'));
+    const base=teacher ? catalog.decision : catalog.decisionStudent;
+    const saved=this.history.find(item=>item.id===this.activeId);
+    const attempt=this.draft || saved;
+    const stage=this.draft ? ['first','change','reflect'][this.draft.decisions.length] : saved ? 'portfolio' : 'case';
+    let guide=base;
+    if(attempt?.decisions.length) {
+      const scenario=cases[attempt.caseId];
+      const rows=attempt.decisions.map((answer,i)=>{
+        const choice=nextStep(scenario,attempt.decisions.slice(0,i)).options.find(item=>item.id===answer.choice);
+        const source=scenario.sources.find(item=>item.id===answer.source);
+        return {label:this.l('Rozhodnutí','Decision')+' '+(i+1),value:choice.label[this.lang]+' · '+source.title[this.lang]+' · '+previewExcerpt(answer.reason)};
+      });
+      if(attempt.reflection?.trim()) rows.push({label:this.l('Reflexe','Reflection'),value:previewExcerpt(attempt.reflection)});
+      guide={...base,example:{kind:'live',title:scenario.title[this.lang],rows}};
+    }
+    return html`<ante-module-guide .guide=${guide} .step=${stage}
+      audience=${teacher?'teacher':'student'}></ante-module-guide>`;
+  }
+
   render() {
     return html`<div class="wrap" lang=${this.lang}>
       <header class="top">
         <div>
           <h1>${decisionLabLabel(this.lang)}</h1>
-          <p class="muted">
-            ${this.l(
-              'Vyberte postup, doložte ho podkladem a sledujte důsledky. Každý dokončený pokus můžete uložit samostatně.',
-              'Choose an action, justify it with case evidence and observe the consequences. Each completed attempt can be saved separately.',
-            )}
-          </p>
+
         </div>
         <label
           >${this.l('Jazyk případu', 'Case language')}<select
@@ -630,6 +654,7 @@ class DecisionLabView extends LitElement {
           </select></label
         >
       </header>
+      ${this.owner ? this.guide() : nothing}
       ${!this.owner
         ? html`<p>${this.l('Pro vlastní portfolio se přihlaste.', 'Sign in to use your portfolio.')}</p>`
         : html` <div role="status">

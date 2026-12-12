@@ -1,3 +1,4 @@
+import {localPreview, renderMaterialGuide} from './material-guide.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { callGenerateContent } from '../../../gemini-api.js';
 import { Localized } from '../../../utils/localization-mixin.js';
@@ -51,7 +52,7 @@ export class EditorViewFlashcards extends Localized(LitElement) {
 
     // Manual re-generation triggered from the toolbar button
     async _generateCards() {
-        if (this._isGenerating) return;
+        if (localPreview || this._isGenerating) return;
 
         const title = this.lesson?.title || '';
         if (!title) {
@@ -134,11 +135,12 @@ export class EditorViewFlashcards extends Localized(LitElement) {
                 <professor-header-editor .lesson="${this.lesson}" .isSaving="${this.isSaving || this._isGenerating}"></professor-header-editor>
                 <div class="flex-1 overflow-hidden relative">
                     <div class="absolute inset-0 overflow-y-auto custom-scrollbar">
-                        <div class="max-w-6xl mx-auto p-8 space-y-8">
+                    ${renderMaterialGuide(this.lesson, 'flashcards')}
+                        <div class="w-full p-8 space-y-8">
                             <div class="flex justify-between items-center" data-tour="flashcards-toolbar">
                                 <h2 class="text-2xl font-bold text-slate-800">${this.t('editor.flashcards.title')}</h2>
                                 <div class="flex gap-2">
-                                    <button @click=${this._generateCards} ?disabled=${this._isGenerating}
+                                    <button @click=${this._generateCards} ?disabled=${localPreview || this._isGenerating} title=${localPreview ? 'Generování vyžaduje cloudovou AI. Kartičky můžete vytvořit ručně.' : ''}
                                         class="flex items-center px-4 py-2 bg-indigo-50 text-indigo-700 rounded-lg font-medium hover:bg-indigo-100 transition-colors">
                                         ${this._isGenerating ? html`<span class="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mr-2"></span>` : html`<span class="mr-2">✨</span>`}
                                         ${this.t('editor.flashcards.generate_ai_btn')}

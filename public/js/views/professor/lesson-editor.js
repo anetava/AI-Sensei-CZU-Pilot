@@ -1,3 +1,5 @@
+import '../../components/module-guide.js';
+import {lessonEditorGuide, materialAction, materialTypes, hasMaterial} from '../../shared/journeys/lessons.mjs';
 import { html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { BaseView } from './base-view.js';
 import { doc, getDoc, updateDoc, setDoc, collection, getDocs, where, query, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -27,7 +29,6 @@ import './editor/editor-view-mission.js';
 import './editor/ai-generator-panel.js';
 import './editor/professor-header-editor.js';
 
-import { sanitizeMermaidCode } from './editor/utils-parsing.mjs';
 import { processFileForRAG, uploadMultipleFiles, uploadSingleFile, renderMediaLibraryFiles, getSelectedFiles, clearSelectedFiles } from '../../utils/upload-handler.js';
 
 // Reopening a lesson while its previous write is still in flight reuses that writer.
@@ -574,6 +575,13 @@ export class LessonEditor extends BaseView {
           await this._applyPatch({ files: this._uploadedFiles }, true);
           if (!this._isActive(session)) return;
 
+          if (uploadResult.failed.length) {
+              showToast(uploadResult.failed.map(({file,error}) => file.name + ' · ' + error.message).join(' / '), true);
+          }
+          if (typeof __ANTE_LOCAL_PREVIEW__ !== 'undefined' && __ANTE_LOCAL_PREVIEW__) {
+              if (newFiles.length) showToast(translationService.t('media.local_files'));
+              return;
+          }
           this._processingRAG = true;
           for (const file of newFiles) {
               if (!this._isActive(session)) return;
@@ -994,107 +1002,8 @@ export class LessonEditor extends BaseView {
       }
   }
 
-  // --- STRICT CONTENT VALIDATION ---
   _hasMeaningfulContent(type) {
-      if (!this.lesson) return false;
-      const l = this.lesson;
-
-      switch (type) {
-          case 'text':
-              // Text: Must have > 10 meaningful chars
-              if (l.text_content && typeof l.text_content === 'string' && l.text_content.replace(/\s/g, '').length > 10) return true;
-              if (l.content) {
-                  if (typeof l.content === 'string' && l.content.replace(/\s/g, '').length > 10) return true;
-                  if (l.content.text_content && typeof l.content.text_content === 'string' && l.content.text_content.replace(/\s/g, '').length > 10) return true;
-                  // l.content.blocks is robust
-                  if (Array.isArray(l.content.blocks) && l.content.blocks.length > 0) return true;
-              }
-              break;
-
-          case 'presentation':
-               // Arrays must have items
-               if (Array.isArray(l.slides) && l.slides.length > 0) return true;
-               if (l.presentation && Array.isArray(l.presentation.slides) && l.presentation.slides.length > 0) return true;
-               break;
-
-          case 'quiz':
-          case 'test':
-              if (l[type]) {
-                  if (Array.isArray(l[type]) && l[type].length > 0) return true;
-                  if (l[type].questions && Array.isArray(l[type].questions) && l[type].questions.length > 0) return true;
-              }
-              // Legacy/Fallback for Quiz
-              if (type === 'quiz' && Array.isArray(l.questions) && l.questions.length > 0) return true;
-              // Check content.questions
-              if (l.content && l.content.questions && Array.isArray(l.content.questions) && l.content.questions.length > 0) return true;
-              break;
-
-          case 'post':
-              // Post: Text > 10
-              if (l.postContent && typeof l.postContent === 'string' && l.postContent.replace(/\s/g, '').length > 10) return true;
-              if (l.social_post) {
-                  if (typeof l.social_post.content === 'string' && l.social_post.content.replace(/\s/g, '').length > 10) return true;
-              }
-              // Treat same as Text
-              if (l.content) {
-                  if (typeof l.content === 'string' && l.content.replace(/\s/g, '').length > 10) return true;
-                  if (l.content.text_content && typeof l.content.text_content === 'string' && l.content.text_content.replace(/\s/g, '').length > 10) return true;
-              }
-              break;
-
-          case 'video':
-              // Video: URL exists and sane length
-              if (l.videoUrl && typeof l.videoUrl === 'string' && l.videoUrl.length > 5) return true;
-              break;
-
-          case 'audio':
-              if (l.audioContent && typeof l.audioContent === 'string' && l.audioContent.length > 5) return true;
-              if (l.podcast_script) {
-                  if (Array.isArray(l.podcast_script) && l.podcast_script.length > 0) return true;
-                  if (Array.isArray(l.podcast_script.script) && l.podcast_script.script.length > 0) return true;
-              }
-              // EXPAND: Check ALL possible URL keys
-              if ((l.audioUrl || l.url || l.fileUrl) && String(l.audioUrl || l.url || l.fileUrl).length > 5) return true;
-              if (l.content) {
-                  if (typeof l.content === 'string' && l.content.startsWith('http')) return true;
-                  if ((l.content.audioUrl || l.content.url) && String(l.content.audioUrl || l.content.url).length > 5) return true;
-              }
-              break;
-
-          case 'comic':
-               if (l.comic_script && Array.isArray(l.comic_script) && l.comic_script.length > 0) return true;
-               if (l.comic && Array.isArray(l.comic.panels) && l.comic.panels.length > 0) return true;
-               // EXPAND: Check if block.content IS the array of panels
-               if (Array.isArray(l.content) && l.content.length > 0) return true;
-               if (l.content && Array.isArray(l.content.panels) && l.content.panels.length > 0) return true;
-               break;
-
-          case 'flashcards':
-               if (l.flashcards) {
-                   if (Array.isArray(l.flashcards) && l.flashcards.length > 0) return true;
-                   if (Array.isArray(l.flashcards.cards) && l.flashcards.cards.length > 0) return true;
-               }
-               break;
-
-          case 'mindmap':
-               // Strict check using sanitizer
-               const code = sanitizeMermaidCode(l.mindmap);
-               // Must be longer than empty config and NOT an error
-               if (code && code.length > 10 && !code.includes("Error[")) return true;
-               break;
-
-          case 'whiteboard':
-               return false; // Requires checking subcollection, assuming false for now
-
-          case 'mission':
-               if (l.mission_config && l.mission_config.active) return true;
-               break;
-
-          default:
-              break;
-      }
-
-      return false;
+      return Boolean(this.lesson && hasMaterial(this.lesson, type));
   }
 
   _renderWizardMode() {
@@ -1132,6 +1041,7 @@ export class LessonEditor extends BaseView {
                 <h1 id="via-lesson-heading">${t('lesson.new')}</h1>
                 <p>${t('lesson_workspace.intro')}</p>
             </header>
+            <ante-module-guide .guide=${lessonEditorGuide(this.lesson)} step="draft" audience="teacher"></ante-module-guide>
             <div class="via-columns">
                 <section class="via-brief" aria-labelledby="via-brief-title">
                     <h2 id="via-brief-title">${t('lesson_workspace.details')}</h2>
@@ -1266,7 +1176,9 @@ export class LessonEditor extends BaseView {
 
         <div class="flex-1 overflow-hidden relative">
           <div class="absolute inset-0 overflow-y-auto custom-scrollbar">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+            <div class="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+              <ante-module-guide .guide=${lessonEditorGuide(this.lesson, this._availableClasses)}
+                  .step=${this._editorStep()} audience="teacher"></ante-module-guide>
 
               <section class="rounded-xl border border-slate-200 bg-white p-5 flex flex-wrap items-center justify-between gap-4">
                 <div><h3 class="text-xl font-bold text-slate-800">${methodText('title')}</h3><p class="mt-1 text-slate-600">${methodText('intro')}</p></div>
@@ -1286,18 +1198,18 @@ export class LessonEditor extends BaseView {
                   </div>
 
                   <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                      ${this._renderContentCard('text', '📝', translationService.t('content_types.text'), this._hasMeaningfulContent('text'))}
-                      ${this._renderContentCard('presentation', '📊', translationService.t('content_types.presentation'), this._hasMeaningfulContent('presentation'))}
-                      ${this._renderContentCard('quiz', '❓', translationService.t('content_types.quiz'), this._hasMeaningfulContent('quiz'))}
-                      ${this._renderContentCard('test', '📝', translationService.t('content_types.test'), this._hasMeaningfulContent('test'))}
-                      ${this._renderContentCard('post', '📰', translationService.t('content_types.post'), this._hasMeaningfulContent('post'))}
-                      ${this._renderContentCard('video', '🎥', translationService.t('content_types.video'), this._hasMeaningfulContent('video'))}
-                      ${this._renderContentCard('audio', '🎙️', translationService.t('content_types.audio'), this._hasMeaningfulContent('audio'))}
-                      ${this._renderContentCard('comic', '💬', translationService.t('content_types.comic'), this._hasMeaningfulContent('comic'))}
-                      ${this._renderContentCard('flashcards', '🃏', translationService.t('content_types.flashcards'), this._hasMeaningfulContent('flashcards'))}
-                      ${this._renderContentCard('mindmap', '🧠', translationService.t('content_types.mindmap'), this._hasMeaningfulContent('mindmap'))}
-                      ${this._renderContentCard('whiteboard', '🎨', translationService.t('content_types.whiteboard'), this._hasMeaningfulContent('whiteboard'))}
-                      ${this._renderContentCard('mission', '🚀', translationService.t('editor.tabs.mission'), this._hasMeaningfulContent('mission'))}
+                      ${this._renderContentCard('text', translationService.t('content_types.text'), this._hasMeaningfulContent('text'))}
+                      ${this._renderContentCard('presentation', translationService.t('content_types.presentation'), this._hasMeaningfulContent('presentation'))}
+                      ${this._renderContentCard('quiz', translationService.t('content_types.quiz'), this._hasMeaningfulContent('quiz'))}
+                      ${this._renderContentCard('test', translationService.t('content_types.test'), this._hasMeaningfulContent('test'))}
+                      ${this._renderContentCard('post', translationService.t('content_types.post'), this._hasMeaningfulContent('post'))}
+                      ${this._renderContentCard('video', translationService.t('content_types.video'), this._hasMeaningfulContent('video'))}
+                      ${this._renderContentCard('audio', translationService.t('content_types.audio'), this._hasMeaningfulContent('audio'))}
+                      ${this._renderContentCard('comic', translationService.t('content_types.comic'), this._hasMeaningfulContent('comic'))}
+                      ${this._renderContentCard('flashcards', translationService.t('content_types.flashcards'), this._hasMeaningfulContent('flashcards'))}
+                      ${this._renderContentCard('mindmap', translationService.t('content_types.mindmap'), this._hasMeaningfulContent('mindmap'))}
+                      ${this._renderContentCard('whiteboard', translationService.t('content_types.whiteboard'), this._hasMeaningfulContent('whiteboard'))}
+                      ${this._renderContentCard('mission', translationService.t('editor.tabs.mission'), this._hasMeaningfulContent('mission'))}
                   </div>
               </div>
 
@@ -1308,28 +1220,26 @@ export class LessonEditor extends BaseView {
       `;
   }
 
-  _renderContentCard(type, icon, label, hasContent) {
+  _editorStep() {
+      if (this.lesson.isPublished && this._selectedClassIds?.length) return 'publish';
+      if (!materialTypes.some(type => this._hasMeaningfulContent(type)) && !this.lesson.methodScenario) return 'content';
+      if (!this._selectedClassIds?.length) return 'assign';
+      return 'publish';
+  }
+
+  _renderContentCard(type, label, hasContent) {
       return html`
-        <button @click="${() => { this._activeTool = type; this._applyPatch({ contentType: type }); }}"
-            class="relative flex flex-col items-center justify-center p-6 rounded-3xl border-2 transition-all group
-            ${hasContent
-                ? 'bg-white border-emerald-100 hover:border-emerald-300 hover:shadow-lg'
-                : 'bg-white border-slate-100 hover:border-indigo-200 hover:shadow-md'}">
-
-            ${hasContent ? html`
-                <div class="absolute top-3 right-3 text-emerald-500 bg-emerald-50 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
-                    ${translationService.t('common.done')}
-                </div>
-            ` : nothing}
-
-            <span class="text-4xl mb-3 transform group-hover:scale-110 transition-transform duration-300">${icon}</span>
-            <span class="font-bold text-slate-700 text-sm">${label}</span>
-
-            ${!hasContent ? html`
-                <span class="text-xs text-slate-400 mt-1 opacity-0 group-hover:opacity-100 transition-opacity">Klikni pro vytvoření</span>
-            ` : nothing}
-        </button>
-      `;
+          <button type="button" @click=${() => { this._activeTool = type; }}
+              class="group w-full rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-indigo-500 focus-visible:outline-indigo-600">
+              <span class="flex items-start justify-between gap-2">
+                  <strong class="text-base text-slate-900">${label}</strong>
+                  <span aria-hidden="true" class="text-indigo-700">↗</span>
+              </span>
+              <span class="mt-2 block text-sm leading-relaxed text-slate-600">${materialAction(type)}</span>
+              <span class="mt-4 block text-xs font-semibold text-indigo-700">
+                  ${type === 'whiteboard' ? 'Otevřít tabuli' : hasContent ? 'Upravit obsah' : 'Vytvořit obsah'}
+              </span>
+          </button>`;
   }
 
   _renderSpecificToolEditor() {
@@ -1343,7 +1253,7 @@ export class LessonEditor extends BaseView {
           <div class="flex flex-col md:flex-row justify-between items-center py-4 gap-4">
 
             <div class="flex items-center gap-4 w-full">
-              <button @click="${this._handleBackClick}"
+              <button aria-label="Zpět do knihovny" @click="${this._handleBackClick}"
                       class="p-2 -ml-2 text-slate-400 hover:text-indigo-600 hover:bg-white/50 rounded-xl transition-all">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
@@ -1369,8 +1279,8 @@ export class LessonEditor extends BaseView {
                <button @click="${() => this._handlePublishChanged({ detail: { isPublished: !this.lesson.isPublished } })}"
                        class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-full shadow-sm text-white transition-all ${this.lesson?.isPublished ? 'bg-green-600 hover:bg-green-700' : 'bg-slate-500 hover:bg-slate-600'}"
                        title="${this.lesson?.isPublished ? (translationService.t('lesson.status_published') || 'Publikované') : (translationService.t('lesson.status_draft') || 'Koncept')}">
-                   <span class="mr-2">${this.lesson?.isPublished ? '🚀' : '📝'}</span>
-                   ${this.lesson?.isPublished ? (translationService.t('lesson.status_published') || 'Publikované') : (translationService.t('lesson.status_draft') || 'Koncept')}
+
+                   ${this.lesson?.isPublished ? 'Publikováno · stáhnout' : 'Koncept · zveřejnit'}
                </button>
 
                 <div class="flex items-center px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${this.isSaving ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-500'}">

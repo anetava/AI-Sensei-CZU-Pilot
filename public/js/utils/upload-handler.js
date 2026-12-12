@@ -37,24 +37,25 @@ export function renderSelectedFiles(listElementId = "selected-files-list-rag") {
     const listEl = document.getElementById(listElementId);
     if (!listEl) return;
 
-    if (selectedFiles.length === 0) {
-        listEl.innerHTML = `<li>${translationService.t('common.no_files_selected')}</li>`;
-    } else {
-        listEl.innerHTML = selectedFiles.map((file, index) => `
-            <li class="flex items-center justify-between text-xs text-slate-700 group">
-                <span class="truncate pr-2" title="${file.fullPath}">${file.name}</span>
-                <button data-index="${index}" class="remove-rag-file-btn p-0.5 text-slate-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity">&times;</button>
-            </li>
-        `).join('');
-
-        listEl.querySelectorAll('.remove-rag-file-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                const indexToRemove = parseInt(e.currentTarget.dataset.index);
-                selectedFiles.splice(indexToRemove, 1);
-                renderSelectedFiles(listElementId);
-            });
-        });
+    listEl.replaceChildren();
+    if (!selectedFiles.length) {
+        const empty = document.createElement('li');
+        empty.textContent = translationService.t('common.no_files_selected');
+        listEl.append(empty);
+        return;
     }
+    selectedFiles.forEach((file,index) => {
+        const row = document.createElement('li');
+        row.className = 'flex items-center justify-between text-xs text-slate-700 group';
+        const label = document.createElement('span');
+        label.className = 'truncate pr-2'; label.title = file.fullPath; label.textContent = file.name;
+        const remove = document.createElement('button');
+        remove.className = 'remove-rag-file-btn p-0.5 text-slate-400 hover:text-red-600';
+        remove.type = 'button'; remove.textContent = '×';
+        remove.setAttribute('aria-label',translationService.t('lesson_workspace.remove') + ' · ' + file.name);
+        remove.addEventListener('click', () => { selectedFiles.splice(index,1); renderSelectedFiles(listElementId); });
+        row.append(label,remove); listEl.append(row);
+    });
 }
 
 // SECURITY FIX: Explicit Owner ID Filter
@@ -169,6 +170,12 @@ export async function uploadMultipleFiles(files, courseId, onProgress) {
 export async function uploadSingleFile(file, courseId, onProgress) {
     const user = auth.currentUser;
     if (!user) throw new Error("User not authenticated");
+
+    if (typeof __ANTE_LOCAL_PREVIEW__ !== 'undefined' && __ANTE_LOCAL_PREVIEW__) {
+        const {data} = await httpsCallable(functions, 'saveLocalLibraryPdf')({file, courseId});
+        if (onProgress) onProgress(100);
+        return data;
+    }
 
     // 0. Check for duplicates (Client-side pre-check)
     try {
@@ -345,23 +352,24 @@ async function handleFileUploadAdaptor(files, courseId, progressContainer, onCom
 
      if (progressContainer) {
          progressContainer.classList.remove('hidden');
-         progressContainer.innerHTML = '<div class="text-xs text-slate-500">Uploading...</div>';
+         progressContainer.textContent = translationService.t('media.uploading_files');
      }
 
      try {
-         await uploadMultipleFiles(files, courseId, (progress) => {
-             if (progressContainer) {
-                 progressContainer.innerHTML = `<div class="w-full bg-slate-200 rounded-full h-1.5"><div class="bg-blue-600 h-1.5 rounded-full" style="width: ${progress}%"></div></div>`;
-             }
-         });
-         showToast(translationService.t('common.upload_success_all'));
-         if (onCompleteCallback) onCompleteCallback();
-     } catch (e) {
-         console.error(e);
-         showToast(translationService.t('common.upload_error'), true);
-     } finally {
-         setTimeout(() => {
-             if (progressContainer) progressContainer.classList.add('hidden');
-         }, 2000);
+         const {successful, failed} = await uploadMultipleFiles(files, courseId);
+         if (successful.length && onCompleteCallback) await onCompleteCallback();
+         const message = failed.length
+             ? failed.map(({file,error}) => file.name + ' · ' + (error.message || translationService.t('common.upload_error'))).join(' / ')
+             : translationService.t('common.upload_success_all');
+         if (progressContainer) {
+             progressContainer.setAttribute('role', failed.length ? 'alert' : 'status');
+             progressContainer.textContent = message;
+         }
+         if (!failed.length) showToast(message);
+     } catch {
+         if (progressContainer) {
+             progressContainer.setAttribute('role','alert');
+             progressContainer.textContent = translationService.t('common.upload_error');
+         }
      }
 }

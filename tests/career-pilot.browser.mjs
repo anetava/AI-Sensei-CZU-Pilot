@@ -28,6 +28,9 @@ test('a fictitious adult and employer control each disclosure through separate w
   const email='souhlas@example.invalid',walletTitle='Cvičný výsledek projektu';
   await candidate.goto(origin+'/?previewRole=candidate&careerDesk=1#career');
   await expect(c.getByRole('heading',{name:'ANTE Career'})).toBeVisible();
+  const currentStep=surface=>surface.locator('ante-module-guide li[aria-current="step"]');
+  await expect(currentStep(c)).toHaveText('Nastavte podmínky');
+  await expect(c.locator('ante-module-guide')).toContainText('Stáž na recepci · rozsah předání');
   await expect(c.getByText('Porovnávání pozastaveno',{exact:true})).toBeVisible();
   await employer.goto(origin+'/?previewRole=employer&careerDesk=1#talent');
   await expect(e.getByRole('heading',{name:'ANTE Talent'})).toBeVisible();
@@ -40,6 +43,7 @@ test('a fictitious adult and employer control each disclosure through separate w
     localStorage.setItem(key,JSON.stringify(documents));
   },{walletTitle});
   await button(e,'Vytvořit nabídku').click();
+  await expect(currentStep(e)).toHaveText('Připravte nabídku');
   await e.getByLabel('Název příležitosti').fill(title);
   for(const [label,value] of [['Druh příležitosti','internship'],['Obor','hospitality'],['Oblast pracoviště','prague'],['Způsob práce','onsite']])
     await e.getByRole('combobox',{name:label,exact:true}).selectOption(value);
@@ -49,6 +53,7 @@ test('a fictitious adult and employer control each disclosure through separate w
   await expect(e.getByRole('heading',{name:title})).toBeVisible();
   await button(c,'Obnovit údaje').click();
   await button(c,'Soukromý kontakt').click();
+  await expect(currentStep(c)).toHaveText('Doplňte kontakt');
   await c.getByLabel('Modelové jméno',{exact:true}).fill(privateName);
   await c.getByLabel('Modelový e-mail',{exact:true}).fill(email);
   await button(c,'Uložit soukromý kontakt').click();
@@ -71,6 +76,8 @@ test('a fictitious adult and employer control each disclosure through separate w
   await c.getByLabel('Souhlasím s předáním tohoto výběru',{exact:false}).check();
   await button(c,'Odeslat zájem').click();
   await expect(c.getByText('Zájem odeslán',{exact:true})).toBeVisible();
+  await expect(currentStep(c)).toHaveText('Řiďte přístup');
+  await expect(c.locator('article .next-action')).toContainText('Vyčkejte na rozhodnutí firmy');
 
   await button(e,'Zájemci').click();
   await expect(e.getByText(/^Zájemce [a-f\d-]{8}$/)).toBeVisible();
@@ -80,6 +87,7 @@ test('a fictitious adult and employer control each disclosure through separate w
   await expect(button(e,'Otevřít povolené údaje')).toHaveCount(0);
   await button(e,'Potvrdit zájem firmy').click();
   await expect(e.getByText('Oboustranný zájem',{exact:true})).toBeVisible();
+  await expect(e.locator('article .next-action')).toContainText('Zájemce nyní rozhoduje');
   await button(c,'Obnovit údaje').click();
   await c.getByText('Vybrat údaje pro tuto firmu',{exact:true}).click();
   await c.getByLabel('Modelový e-mail · '+email).check();
@@ -91,6 +99,7 @@ test('a fictitious adult and employer control each disclosure through separate w
   await button(e,'Obnovit údaje').click();
   await button(e,'Otevřít povolené údaje').click();
   await expect(e.getByText(email,{exact:true})).toBeVisible();
+  await expect(e.locator('article .next-action')).toContainText('Máte otevřený povolený výběr');
   await expect(e.getByText(privateName,{exact:true})).toHaveCount(0);
   await e.getByText(walletTitle,{exact:true}).click();
   await expect(e.getByText('Ověření vstupních údajů',{exact:true})).toBeVisible();
@@ -122,6 +131,7 @@ test('a fictitious adult and employer control each disclosure through separate w
   await button(c,'Sdílení').click();
   await button(c,'Odvolat zájem a přístup').click();
   await expect(c.getByText('Odvoláno',{exact:true})).toBeVisible();
+  await expect(c.locator('article .next-action')).toContainText('Přístup je ukončený');
   await expect(e.getByText(email,{exact:true})).toHaveCount(0);
   await button(e,'Obnovit údaje').click();
   await expect(button(e,'Otevřít povolené údaje')).toHaveCount(0);
@@ -165,6 +175,7 @@ test('a fictitious adult and employer control each disclosure through separate w
   await button(e,'Testovací licence').click();
   const ledger=e.locator('pilot-licence');await ledger.getByText('Modelová licence a vyúčtování',{exact:true}).click();
   await ledger.getByRole('button',{name:'Načíst testovací licenci'}).click();
+  await expect(currentStep(e)).toHaveText('Vystavte doklad');
   await ledger.getByLabel('Počet míst').fill('3');
   await ledger.getByLabel('Základ za období v Kč').fill('50');
   await ledger.getByLabel('Cena za jedno místo v Kč').fill('25');
@@ -172,7 +183,9 @@ test('a fictitious adult and employer control each disclosure through separate w
   await ledger.getByRole('button',{name:'Vystavit testovací doklad'}).click();
   await expect(ledger.locator('li')).toContainText('125');
   const outsider=await context.newPage();outsider.on('pageerror',err=>errors.push(err.message));
-  await outsider.goto(origin+'/?careerJoin=1');await outsider.getByLabel('V této ukázce zastupuji dospělého zájemce.').check();
+  await outsider.goto(origin+'/?careerJoin=1');
+  await expect(currentStep(outsider)).toHaveText('Potvrďte vstup');
+  await outsider.getByLabel('V této ukázce zastupuji dospělého zájemce.').check();
   await outsider.getByLabel('Použiji pouze modelové kontakty a dovednosti.').check();
   await outsider.getByRole('button',{name:'Založit testovací účet'}).click();
   const independent=outsider.locator('ante-career-workspace');

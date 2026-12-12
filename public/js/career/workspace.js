@@ -1,3 +1,5 @@
+import '../components/module-guide.js';
+import {supportJourneys} from '../shared/journeys/support.mjs';
 import '../case-studio/licence.js';
 import { LitElement, html, css, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { repeat } from 'https://cdn.jsdelivr.net/npm/lit-html@3.3.3/directives/repeat.js';
@@ -48,14 +50,14 @@ function walletDetails(item) {
 
 class AnteCareerWorkspace extends LitElement {
   static properties = {data:{state:true},page:{state:true},busy:{state:true},message:{state:true},fault:{state:true},
-    selected:{state:true},editId:{state:true},events:{state:true},opened:{state:true}};
+    licenceLoaded:{state:true},selected:{state:true},editId:{state:true},events:{state:true},opened:{state:true}};
   static styles = css`
     :host{display:block;width:100%;min-width:0;color:var(--studio-ink,#251b3b);font:1rem/1.5 var(--studio-sans,'Segoe UI',sans-serif);--edge:var(--studio-rule,#ddd6e8);--accent:var(--studio-deep,#48209f);--tint:var(--studio-lilac,#f1ebff);--soft:var(--studio-muted,#60596e)}
     *,*::before,*::after{box-sizing:border-box} .desk{width:100%;min-height:75vh;background:#faf9fc;padding:clamp(.85rem,2.4vw,2.4rem)}
     header,.panel{background:#fff;border:1px solid var(--edge);border-radius:1rem;padding:clamp(1rem,2.2vw,2rem)}
     header{border-top:.33rem solid var(--accent);display:flex;gap:1rem;align-items:flex-start;justify-content:space-between}
     h1,h2,h3,h4,p{margin:0} h1{font-size:clamp(1.7rem,3vw,2.8rem);line-height:1.13;letter-spacing:-.045em} h2{font-size:clamp(1.35rem,2vw,1.8rem);line-height:1.24;letter-spacing:-.025em} h3{font-size:1.16rem} h4{font-size:1rem} p,.dim,dt{color:var(--soft)} .intro{margin-top:.5rem} .tabs,.bar,.choices,.tokens{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
-    .tabs{margin:1rem 0}.tabs button[aria-current="page"],button.primary{color:#fff;border-color:var(--accent);background:var(--accent)} .bar{margin-top:.35rem}
+    .next-action{border-inline-start:3px solid var(--accent);padding:.35rem .7rem;background:var(--tint)}.tabs{margin:1rem 0}.tabs button[aria-current="page"],button.primary{color:#fff;border-color:var(--accent);background:var(--accent)} .bar{margin-top:.35rem}
     button,input,select{font:inherit} button{cursor:pointer;line-height:1.3;font-weight:650;min-height:2.7rem;border:1px solid #cdbfe0;background:white;color:var(--accent);border-radius:.65rem;padding:.55rem .85rem}
     button:hover:enabled{box-shadow:0 0 0 1px var(--accent)} button:disabled{opacity:.55;cursor:default}
     :is(button,input,select,summary):focus-visible{outline:3px solid #956fe2;outline-offset:3px} [tabindex="-1"]:focus{outline:none}
@@ -132,7 +134,7 @@ class AnteCareerWorkspace extends LitElement {
   }
   async go(page) {
     if (this.busy) return;
-    this.clearDisclosure(); this.notify(''); this.page=page;
+    this.clearDisclosure(); this.notify(''); this.page=page; this.licenceLoaded=false;
     if (page==='history' || page==='shares') await this.refresh();
     await this.updateComplete; this.renderRoot.querySelector('[data-page-title]')?.focus();
   }
@@ -336,21 +338,37 @@ class AnteCareerWorkspace extends LitElement {
       },10000);
     }).finally(()=>{ if (readGeneration===this.readGeneration) this.pendingDisclosure=false; });
   }
+  disclosureAction(intro,expired) {
+    const employer=this.data.role==='employer';
+    if (expired) return employer ? 'Platnost souhlasu skončila. K dalšímu otevření potřebujete nový souhlas.'
+      : 'Předchozí souhlas vypršel. Nové otevření povolíte jen dalším výběrem rozsahu a doby.';
+    switch (intro.status) {
+      case 'interested': return employer ? 'Posuďte vybrané dovednosti a rozhodněte, zda potvrdíte zájem firmy.'
+        : 'Vyčkejte na rozhodnutí firmy. Svůj projevený zájem můžete odvolat.';
+      case 'mutual': return employer ? 'Zájemce nyní rozhoduje, zda vám povolí přístup ke konkrétním údajům.'
+        : 'Vyberte, co smí tato firma otevřít a na jak dlouho. Předání potvrďte samostatným souhlasem.';
+      case 'shared': return employer ? (this.opened?.id===intro.id ? 'Máte otevřený povolený výběr. Po kontrole jej zavřete.' : 'Otevřete povolený výběr údajů v době platnosti souhlasu.')
+        : 'Zkontrolujte rozsah a konec platnosti. Výběr můžete změnit nebo přístup odvolat.';
+      case 'revoked': return 'Přístup je ukončený.';
+      default: return 'Obnovte údaje a ověřte stav této nabídky.';
+    }
+  }
   shareCard(intro) {
     const employer=this.data.role==='employer',shared=intro.status==='shared';
     const skills=employer?intro.skills:intro.preview?.skills;
-    const expired=!employer && shared && Number.isFinite(intro.expires) && intro.expires<=Date.now();
+    const expired=shared && Number.isFinite(intro.expires) && intro.expires<=Date.now();
     return html`<article class="panel stack"><div class="stack tight">
       <span class="tag">${expired?'Souhlas vypršel':introductionNames[intro.status] || 'Změněný stav'}</span>
       <h3>${intro.offerTitle}</h3>
+      <p class="next-action"><strong>Další krok</strong> · ${this.disclosureAction(intro,expired)}</p>
       <p>${employer ? intro.alias : html`${intro.company} · Vaše označení pro tuto nabídku <strong>${intro.alias}</strong>`}</p></div>
       <div><h4>Dovednosti vybrané pro tuto nabídku</h4>${skills?.length
         ? html`<ul>${skills.map(s=>html`<li>${s.label} · ${s.basisLabel}</li>`)}</ul>`
         : html`<p>Žádná dovednost nebyla zpřístupněna.</p>`}</div>
       ${employer ? html`
         ${intro.status==='interested' ? html`<div>${this.btn('Potvrdit zájem firmy',()=>this.mutate('mutual',{id:intro.id},'Potvrzeno. O výběru a předání údajů nyní rozhoduje zájemce.'),'primary')}</div>` : nothing}
-        ${intro.status==='mutual' ? html`<p>Čeká se na samostatný souhlas zájemce s konkrétním rozsahem předání.</p>` : nothing}
-        ${shared && this.opened?.id!==intro.id ? html`<div>${this.btn('Otevřít povolené údaje',()=>this.showContact(intro),'primary')}</div>` : nothing}
+
+        ${shared && !expired && this.opened?.id!==intro.id ? html`<div>${this.btn('Otevřít povolené údaje',()=>this.showContact(intro),'primary')}</div>` : nothing}
         ${this.opened?.id===intro.id ? html`<div class="stack note"><h4>Povolené údaje</h4>
           <dl class="facts">${Object.entries(contactNames).filter(([field])=>this.opened.contact[field]).map(([field,label])=>
             html`<div><dt>${label}</dt><dd>${this.opened.contact[field]}</dd></div>`)}</dl>
@@ -391,10 +409,20 @@ class AnteCareerWorkspace extends LitElement {
         <div>${company.get(event.companyId) || 'Modelová firma'} · ${title.get(event.offerId) || 'Modelová příležitost'}</div><small>${stamp(event.at)}</small></li>`)}</ol>`
         : html`<p>U Vašeho účtu zatím není evidováno žádné sdílení.</p>`}</section>`;
   }
+  workflowGuide() {
+    const employer=this.data.role==='employer';
+    const licence=this.page==='licence';
+    const guide=licence ? supportJourneys['talent-licence'] : employer ? supportJourneys.talent : supportJourneys.career;
+    let step=this.page;
+    if (licence) step=this.licenceLoaded ? 'issue' : 'load';
+    if (step==='offers' && !employer && !this.data.settings.active) step='profile';
+    if (step==='offers' && employer && !this.data.offers.length) step='editor';
+    return html`<ante-module-guide .guide=${guide} .step=${step} audience=${employer?'teacher':'student'}></ante-module-guide>`;
+  }
   render() {
     const employer=this.data?.role==='employer';
     const nav=employer?{offers:'Nabídky firmy',shares:'Zájemci',licence:'Testovací licence'}:{offers:'Příležitosti',profile:'Preference',identity:'Soukromý kontakt',shares:'Sdílení',history:'Historie'};
-    const pages={licence:()=>html`<section class="panel"><h2 data-page-title tabindex="-1">Testovací licence firmy</h2><pilot-licence scope="employer"></pilot-licence></section>`,offers:()=>this.offers(),profile:()=>this.profile(),identity:()=>this.identity(),editor:()=>this.offerEditor(),shares:()=>this.shares(),history:()=>this.history()};
+    const pages={licence:()=>html`<section class="panel"><h2 data-page-title tabindex="-1">Testovací licence firmy</h2><pilot-licence scope="employer" @licence-loaded=${()=>{this.licenceLoaded=true;}}></pilot-licence></section>`,offers:()=>this.offers(),profile:()=>this.profile(),identity:()=>this.identity(),editor:()=>this.offerEditor(),shares:()=>this.shares(),history:()=>this.history()};
     return html`<main class="desk" lang="cs"><header><div><h1>${employer?'ANTE Talent':this.data?'ANTE Career':'Kariérní prostor'}</h1>
       <p class="intro">${employer?this.data.company:this.data?'Příležitosti pro dospělé zájemce':'Modelová zkouška pro dospělé zájemce a zaměstnavatele'}</p>
       <p class="meta">${localDemo?'Fiktivní role a data v tomto prohlížeči. Ukázka používá pravidla porovnání bez cloudové AI.':'Oddělený pilot pro povolené fiktivní účty. Nabídky se porovnávají podle zadaných pravidel.'}</p></div>
@@ -404,7 +432,7 @@ class AnteCareerWorkspace extends LitElement {
       </header><div class=${this.fault?'notice issue':'notice'} aria-live="polite" role=${this.fault?'alert':'status'}>${this.message}</div>
       ${this.data ? html`<nav class="tabs" aria-label="Kariérní prostor">${Object.entries(nav).map(([page,label])=>
         html`<button type="button" aria-current=${this.page===page?'page':nothing} ?disabled=${this.busy} @click=${()=>this.go(page)}>${label}</button>`)}</nav>
-        <div aria-busy=${this.busy?'true':'false'}>${pages[this.page]()}</div>` : !this.fault ? html`<p class="notice">Načítání oprávnění…</p>` : nothing}
+        ${this.workflowGuide()}<div aria-busy=${this.busy?'true':'false'}>${pages[this.page]()}</div>` : !this.fault ? html`<p class="notice">Načítání oprávnění…</p>` : nothing}
       </main>`;
   }
 }

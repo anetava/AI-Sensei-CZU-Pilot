@@ -16,6 +16,8 @@ import { auth, db } from '../firebase-init.js';
 import { Localized } from '../utils/localization-mixin.js';
 import { translationService } from '../utils/translation-service.js';
 import { photoLabels } from './labels.mjs';
+import '../components/module-guide.js';
+import { photoJourney, photoPhase } from '../shared/journeys/practice.mjs';
 import { preparePhoto, saveReflection, saveResponse } from './store.js';
 
 const input = 'block w-full rounded-xl border border-slate-300 p-3 text-slate-900 bg-white';
@@ -28,6 +30,11 @@ class PhotoPanel extends Localized(LitElement) {
     }
     get l() {
         return photoLabels(translationService.currentLanguage);
+    }
+    renderJourney(phase, response = null) {
+        const audience = this.teacher ? 'teacher' : 'student';
+        const { guide, step } = photoJourney(audience, phase, Boolean(this.task?.preparationQuestion), response);
+        return html`<ante-module-guide .guide=${guide} .step=${step} audience=${audience}></ante-module-guide>`;
     }
     errorMessage(e) {
         if (e.message === 'readiness') return this.l.needReadiness;
@@ -194,7 +201,15 @@ class PhotoWorkshop extends PhotoPanel {
                 <label class="block">${l.preparationText}<textarea class=${input} name="preparationText" rows="3" maxlength="1600" required></textarea></label>
                 <label class="block">${l.preparationQuestion}<textarea class=${input} name="preparationQuestion" rows="2" maxlength="400" required></textarea></label>
             </fieldset>
-            <button class=${primary} ?disabled=${this.busy || !this.jpeg}>${l.publish}</button>
+            <div class="flex flex-wrap gap-3">
+                <button class=${primary} ?disabled=${this.busy || !this.jpeg}>${l.publish}</button>
+                <button type="button" class=${button} ?disabled=${this.busy} @click=${() => {
+                    this.imageRequest++;
+                    this.creating = false;
+                    this.jpeg = '';
+                    this.message = '';
+                }}>${this.t('common.cancel')}</button>
+            </div>
         </form>`;
     }
     render() {
@@ -203,6 +218,8 @@ class PhotoWorkshop extends PhotoPanel {
         if (!this.groupId || !this.host) return nothing;
         return html`<section class=${card}>
             <h2 class="text-xl font-bold">${l.heading}</h2>
+            ${this.tasks !== null && !this.failed && (this.creating || !task)
+                ? this.renderJourney(this.creating ? this.jpeg ? 'ready' : 'compose' : 'empty') : nothing}
             ${this.failed
                 ? html`<p role="alert">
                       ${l.failed}
@@ -546,16 +563,16 @@ class PhotoExercise extends PhotoPanel {
             >●</span
         >`;
     }
-    record(row) {
+    record(row, summarized = false) {
         const l = this.l;
         return html`<h4 class="font-bold">${l.attempt} ${row.attempt} · ${l[row.state]}</h4>
             ${row.readiness ? html`<p class="whitespace-pre-wrap"><strong>${l.submittedReadiness}</strong><br />${row.readiness}</p>` : nothing}
-            <p><strong>${l.pick}</strong> · ${l.zones[row.zone]}</p>
+            ${!summarized ? html`<p><strong>${l.pick}</strong> · ${l.zones[row.zone]}</p>
             <p class="whitespace-pre-wrap"><strong>${l.observation}</strong><br />${row.observation}</p>
             <p class="whitespace-pre-wrap"><strong>${l.action}</strong><br />${row.action}</p>
             ${row.feedback
                 ? html`<p class="whitespace-pre-wrap"><strong>${l.feedback}</strong><br />${row.feedback}</p>`
-                : nothing}
+                : nothing}` : nothing}
             ${row.reflection ? html`<p class="whitespace-pre-wrap"><strong>${l.studentReflection}</strong><br />${row.reflection}</p>` : nothing}`;
     }
     render() {
@@ -567,14 +584,24 @@ class PhotoExercise extends PhotoPanel {
         if (!this.jpeg || !this.rows) return html`<p>${l.loading}</p>`;
         const row = this.rows.find((r) => r.id === this.inspected);
         const editable = !this.teacher && !this.task.closed && (!row || row.state === 'revise') && !!this.draft;
-        return html`<article class="space-y-4">
-            <h3 class="font-bold text-lg">${this.task.title}</h3>
+        const submitted = row && (this.teacher || row.id === auth.currentUser?.uid) ? row : null;
+        const guide = this.renderJourney(photoPhase(this.task, submitted), submitted);
+        const showResultPhoto = submitted && !editable;
+        return html`<article class="space-y-4" style="scroll-margin-top:1rem">
+            <h3 class="text-2xl font-bold">${this.task.title}</h3>
+            ${showResultPhoto ? html`<section data-workshop-result style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:1rem;align-items:start">
+                <figure class="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-3">
+                    <figcaption class="mb-3"><strong class="block">Zadání učitele</strong><span class="whitespace-pre-wrap">${this.task.prompt}</span></figcaption>
+                    ${this.picture(submitted.zone ?? -1, false)}
+                </figure>
+                ${guide}
+            </section>` : guide}
             ${this.task.preparationQuestion ? html`<section class="space-y-2 rounded-xl border border-slate-200 p-4">
                 <h4 class="font-semibold">${l.preparation}</h4>
                 <p class="whitespace-pre-wrap">${this.task.preparationText}</p>
                 <p class="whitespace-pre-wrap"><strong>${this.task.preparationQuestion}</strong></p>
             </section>` : nothing}
-            <p class="whitespace-pre-wrap">${this.task.prompt}</p>
+            ${!showResultPhoto ? html`<p class="whitespace-pre-wrap">${this.task.prompt}</p>` : nothing}
             ${this.teacher
                 ? html`<button class=${button} ?disabled=${this.busy} @click=${this.toggleClosed}>
                           ${this.task.closed ? l.reopen : l.close}
@@ -598,7 +625,7 @@ class PhotoExercise extends PhotoPanel {
                             >`
                           : html`<p>${l.none}</p>`}`
                 : nothing}
-            ${!editable ? this.picture(row?.zone ?? -1, false) : nothing} ${row ? this.record(row) : nothing}
+            ${!editable && !showResultPhoto ? this.picture(row?.zone ?? -1, false) : nothing} ${row ? this.record(row, Boolean(submitted)) : nothing}
             ${this.history.length
                 ? html`<details>
                       <summary>${l.history}</summary>

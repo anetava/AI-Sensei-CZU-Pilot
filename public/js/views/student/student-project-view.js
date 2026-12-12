@@ -3,7 +3,8 @@ import { Localized } from '../../utils/localization-mixin.js';
 import { doc, onSnapshot, setDoc, updateDoc, arrayUnion, arrayRemove, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { db, auth, functions } from '../../firebase-init.js';
-import confetti from 'https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/+esm';
+import '../../components/module-guide.js';
+import { classroomJourneys, previewExcerpt } from '../../shared/journeys/classroom.mjs';
 import { showToast } from '../../utils/utils.js';
 
 import { currentMilestone, validLab } from '../../project-lab/catalog.mjs';
@@ -17,6 +18,7 @@ export class StudentProjectView extends Localized(LitElement) {
         _progress: { state: true },
         _loading: { state: true },
         _loadError: {state:true},
+        _submission: {state:true}, _workingOnDefence: {state:true},
         _activeCrisis: { state: true },
         _isResolvingCrisis: { state: true }
     };
@@ -41,6 +43,7 @@ export class StudentProjectView extends Localized(LitElement) {
         const scope=JSON.stringify([uid,id]);
         if (this._scope===scope) return;
         this._scope=scope;
+        this._submission=null; this._workingOnDefence=false;
         this._unsubscribe?.(); this._crisisUnsubscribe?.();
         this._loading=Boolean(uid && id); this._loadError=!this._loading; this._progress=null; this._activeCrisis=null;
         if (!this._loading) return;
@@ -67,12 +70,7 @@ export class StudentProjectView extends Localized(LitElement) {
         try {
             await setDoc(progressRef,{selectedRole:roleId, startedAt:this._progress?.startedAt || new Date().toISOString()}, {merge:true});
         } catch { showToast(this.labels.failure, 'error'); return; }
-        if (!roleId) return;
-        confetti({
-            particleCount: 100,
-            spread: 70,
-            origin: { y: 0.6 }
-        });
+        this._workingOnDefence=false;
     }
 
     async _toggleTask(taskId) {
@@ -82,21 +80,12 @@ export class StudentProjectView extends Localized(LitElement) {
         const isCompleted = this._progress?.completedTasks?.includes(taskId);
         const progressRef = doc(db, `students/${user.uid}/progress/${this.lesson.id}`);
 
-        if (isCompleted) {
-             await updateDoc(progressRef, {
-                completedTasks: arrayRemove(taskId)
-            });
-        } else {
+        try {
             await updateDoc(progressRef, {
-                completedTasks: arrayUnion(taskId)
+                completedTasks: isCompleted ? arrayRemove(taskId) : arrayUnion(taskId)
             });
-            confetti({
-                particleCount: 30,
-                spread: 50,
-                origin: { y: 0.7 },
-                scalar: 0.7
-            });
-        }
+            this._workingOnDefence=false;
+        } catch { this.requestUpdate(); showToast(this.labels.failure, 'error'); }
     }
 
     _handleChangeRole() {
@@ -112,12 +101,6 @@ export class StudentProjectView extends Localized(LitElement) {
             const resolveFunc = httpsCallable(functions, 'resolveCrisis');
             await resolveFunc({ lessonId: this.lesson.id });
 
-            confetti({
-                particleCount: 150,
-                spread: 100,
-                origin: { y: 0.6 },
-                colors: ['#22c55e', '#ffffff'] // Green and White
-            });
             showToast(this.labels.crisisDone, 'success');
         } catch (error) {
             console.error("Failed to resolve crisis:", error);
@@ -138,8 +121,8 @@ export class StudentProjectView extends Localized(LitElement) {
 
         return html`
             ${this._renderCrisisOverlay()}
-            ${!this._progress?.selectedRole
-                ? this._renderRoleSelection(projectData.roles)
+            ${!projectData.roles?.some(role=>role.id===this._progress?.selectedRole)
+                ? this._renderRoleSelection(projectData.roles || [])
                 : this._renderDashboard(projectData)}
         `;
     }
@@ -193,23 +176,32 @@ export class StudentProjectView extends Localized(LitElement) {
         `;
     }
 
+    _guide(stage, currentWork) {
+        const guides = classroomJourneys(translationService.currentLanguage);
+        const base = validLab(this.lesson.projectData.lab) ? guides.projectStudent : guides.projectTasks;
+        const row = this._submission, en=translationService.currentLanguage==='en';
+        const guide = row ? {...base,example:{kind:'live',title:this.labels.submitted,rows:[
+            {label:en?'Decision':'Rozhodnutí',value:previewExcerpt(row.choice)}, {label:en?'Evidence':'Důkaz',value:previewExcerpt(row.evidence)},
+            {label:en?'Teacher review':'Posouzení učitele',value:row.comment?previewExcerpt(row.comment):this.labels.pending}
+        ]}} : currentWork ? {...base,example:currentWork} : base;
+        return html`<ante-module-guide .guide=${guide} .step=${stage} audience="student"></ante-module-guide>`;
+    }
+
     _renderRoleSelection(roles) {
         return html`
-            <div class="max-w-5xl mx-auto py-10 px-4">
-                <div class="text-center mb-10">
+            <div class="py-6 px-4 space-y-6">
+                <div>
                     <h1 class="text-3xl font-extrabold text-slate-800 mb-2">${this.t('roles.selection_title')}</h1>
                     <p class="text-slate-500">${this.t('roles.selection_desc')}</p>
                 </div>
 
+                ${this._guide('role')}
+                ${this._progress?.selectedRole ? html`<p role="status">${translationService.currentLanguage==='en' ? 'Your previous role is no longer in this brief. Choose an available role.' : 'Vaše původní role již v zadání není. Vyberte si některou z dostupných rolí.'}</p>` : nothing}
                 ${this.lesson.projectData.lab ? html`<p class="mb-6">${this.lesson.projectData.lab.brief}</p>` : nothing}
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     ${roles.map(role => html`
-                        <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 hover:shadow-xl hover:-translate-y-1 transition-all flex flex-col h-full group cursor-pointer"
-                            @click="${() => this._selectRole(role.id)}">
-                            <div class="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center text-2xl mb-4 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                                🎭
-                            </div>
-                            <h3 class="text-xl font-bold text-slate-800 mb-2">${role.title}</h3>
+                        <div class="bg-white rounded-xl p-5 border border-slate-200 flex flex-col h-full">
+                            <h3 class="text-xl font-bold text-slate-800 mb-2"><button type="button" class="text-left" @click=${()=>this._selectRole(role.id)}>${role.title}</button></h3>
                             <p class="text-slate-500 text-sm mb-4 flex-grow">${role.description}</p>
 
                             <div class="space-y-2 mb-6">
@@ -220,7 +212,7 @@ export class StudentProjectView extends Localized(LitElement) {
                                 `) : ''}
                             </div>
 
-                            <button class="w-full py-2 bg-slate-50 text-slate-700 font-bold rounded-xl group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+                            <button type="button" class="w-full py-2 bg-indigo-600 text-white font-semibold rounded-xl" aria-label=${this.t('roles.select_btn')+' · '+role.title} @click=${()=>this._selectRole(role.id)}>
                                 ${this.t('roles.select_btn')}
                             </button>
                         </div>
@@ -238,13 +230,28 @@ export class StudentProjectView extends Localized(LitElement) {
         const completedTasks = this._progress.completedTasks || [];
 
         const activeMilestone=currentMilestone(projectData,roleId,completedTasks);
+        const hasDefence=validLab(projectData.lab);
+        const stage = this._submission ? 'feedback' : hasDefence && (activeMilestone < 0 || this._workingOnDefence || this._progress.projectLabDraft)
+            ? 'defend' : activeMilestone >= 0 ? 'work' : 'done';
+        let currentWork;
+        if(stage==='work' || stage==='done') {
+            const en=translationService.currentLanguage==='en';
+            const ids=milestones.flatMap(m=>(roleTasks[m.id]?.[roleId] || []).map((_,i)=>m.id+'_'+roleId+'_'+i));
+            const milestone=milestones[activeMilestone];
+            const nextTask=milestone && roleTasks[milestone.id][roleId].find((_,i)=>!completedTasks.includes(milestone.id+'_'+roleId+'_'+i));
+            currentWork={kind:'live',title:role.title,rows:[
+                {label:en?'Tasks complete':'Splněné úkoly',value:ids.filter(id=>completedTasks.includes(id)).length+' / '+ids.length},
+                {label:en?'Current milestone':'Probíhající etapa',value:milestone?.title},
+                {label:en?'Next task':'Další úkol',value:previewExcerpt(nextTask)}
+            ]};
+        }
         return html`
-            <div class="max-w-6xl mx-auto py-8 px-4 space-y-8">
+            <div class="py-6 px-4 space-y-6">
                 <!-- Header -->
-                <div class="flex justify-between items-center bg-indigo-600 rounded-3xl p-8 text-white shadow-lg relative overflow-hidden">
+                <div class="flex justify-between items-center bg-indigo-900 rounded-xl p-5 text-white">
                     <div class="relative z-10">
                         <div class="inline-flex items-center gap-2 px-3 py-1 bg-white/20 backdrop-blur-sm rounded-full text-xs font-bold mb-3">
-                            <span>🎭</span> ${role?.title || this.labels.role}
+                            ${role?.title || this.labels.role}
                         </div>
                         <h1 class="text-3xl font-extrabold mb-2">${this.lesson.title}</h1>
                         <p class="text-indigo-100 max-w-2xl text-sm opacity-90">${projectData.lab?.brief || this.lesson.description || ''}</p>
@@ -254,11 +261,15 @@ export class StudentProjectView extends Localized(LitElement) {
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
                     </button>
 
-                    <!-- Decor -->
-                    <div class="absolute right-0 top-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none"></div>
+
                 </div>
 
-                ${validLab(projectData.lab) ? html`<project-evidence .lesson=${this.lesson} .roleTitle=${role?.title} .initialDraft=${this._progress.projectLabDraft}></project-evidence>` : nothing}
+                ${this._guide(stage,currentWork)}
+                ${hasDefence ? html`<button type="button" class="px-4 py-2 bg-indigo-50 text-indigo-800 rounded-xl font-semibold" @click=${()=>{
+                    this._workingOnDefence=true;
+                    const pane=this.querySelector('[data-student-defence]');
+                    pane?.focus({preventScroll:true}); pane?.scrollIntoView({block:'start'});
+                }}>${this._submission ? this.labels.submitted : this.labels.portfolio}</button>` : nothing}
                 <!-- Timeline & Tasks -->
                 <div class="space-y-8">
                     ${milestones.map((milestone, idx) => {
@@ -312,6 +323,11 @@ export class StudentProjectView extends Localized(LitElement) {
                         `;
                     })}
                 </div>
+                ${hasDefence ? html`<section tabindex="-1" data-student-defence @focusin=${()=>this._workingOnDefence=true}>
+                    <project-evidence .lesson=${this.lesson} .roleTitle=${role?.title} .initialDraft=${this._progress.projectLabDraft}
+                        @project-submission-state=${e=>{
+                            if(e.detail.lessonId===this.lesson.id && e.detail.uid===auth.currentUser?.uid) this._submission=e.detail.submission;
+                        }}></project-evidence></section>` : nothing}
             </div>
         `;
     }

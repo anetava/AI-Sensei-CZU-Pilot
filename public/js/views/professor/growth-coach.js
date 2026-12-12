@@ -1,6 +1,8 @@
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { httpsCallable } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
 import { auth, functions } from '../../firebase-init.js';
+import '../../components/module-guide.js';
+import { professionalJourneys } from '../../shared/journeys/professional.mjs';
 
 const perspectives = {
     growth: ['Profesní rozvoj', 'Který jediný projev učení chcete v příští hodině podpořit?', 'Určete konkrétní situaci a doklad, který vám pomůže posoudit změnu.'],
@@ -250,10 +252,12 @@ export class GrowthCoach extends LitElement {
     render() {
         if (!this._current()) return html`<p role="status">Pro soukromý rozhovor otevřete kabinet pod svým učitelským účtem.</p>`;
         const saved = this._draftId && !this._awaitingRecords && (this.records || []).some(r => r.type === 'coach' && r.id === this._draftId);
-        if (saved) return html`<p role="status">Reflexe je uložená mezi vašimi soukromými záznamy.</p>
+        const guide = html`<ante-module-guide .guide=${professionalJourneys.coach}
+            .step=${saved ? 'save' : this._question.trim() ? 'reflect' : 'ask'} audience="teacher"></ante-module-guide>`;
+        if (saved) return html`${guide}<p role="status">Reflexe je uložená mezi vašimi soukromými záznamy.</p>
             <button type="button" class="growth-secondary" @click=${() => { this._reset(); this.requestUpdate(); }}>Nová soukromá reflexe</button>`;
         const [title, prompt, action] = perspectives[this._agent];
-        return html`<section class="growth-form" aria-label="Soukromý profesní kouč">
+        return html`${guide}<section class="growth-form" aria-label="Soukromý profesní kouč">
             <h2>Soukromý profesní kouč</h2>
             <label>Zaměření rozhovoru
                 <select name="coach-agent" .value=${this._agent} @change=${e => { this._agent = e.target.value; this._invalidate(); }}>

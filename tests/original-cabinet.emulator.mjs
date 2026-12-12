@@ -70,7 +70,7 @@ test('signed-in workshop links a student photo and teacher feedback to native tr
   const growthNav = growth.getByRole('navigation',{name:'Profesní rozvoj'});
   await teacher.locator('professor-navigation [data-view="adaptio"]').click();
   await expect(growth.getByRole('heading', {name:'Můj profesní rozvoj'})).toBeVisible();
-  await expect(growth.locator('.growth-header')).toContainText('Akademie Horizont');
+  await expect(growth.locator('header').getByText(/Akademie Horizont/)).toBeVisible();
   await expect(growthNav.getByRole('link',{name:'Adaptační plán'})).toHaveAttribute('href','#adaptio/start');
   await expect(growth.locator('iframe')).toHaveCount(0);
   await teacher.getByRole('button',{name:/Zpětná vazba/}).click();

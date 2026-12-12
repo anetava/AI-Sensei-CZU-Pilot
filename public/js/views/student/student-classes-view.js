@@ -7,7 +7,8 @@ import { getCollectionPath } from '../../utils/utils.js';
 export class StudentClassesView extends LitElement {
     static properties = {
         _groups: { type: Array, state: true },
-        _isLoading: { type: Boolean, state: true }
+        _isLoading: { type: Boolean, state: true },
+        _failed: {state: true}
     };
 
     createRenderRoot() { return this; }
@@ -17,6 +18,7 @@ export class StudentClassesView extends LitElement {
         this._groups = [];
         this._isLoading = true;
         this._studentUnsubscribe = null;
+        this._loadEpoch = 0;
     }
 
     connectedCallback() {
@@ -27,6 +29,7 @@ export class StudentClassesView extends LitElement {
 
     disconnectedCallback() {
         super.disconnectedCallback();
+        this._loadEpoch++;
         if (this._studentUnsubscribe) this._studentUnsubscribe();
         if (this._langUnsubscribe) this._langUnsubscribe();
     }
@@ -38,38 +41,28 @@ export class StudentClassesView extends LitElement {
         // ARCHITECT UPDATE: Reading from 'users' to resolve split-brain anomaly
         const usersPath = getCollectionPath("users");
         const userDocRef = doc(firebaseInit.db, usersPath, user.uid);
-        this._studentUnsubscribe = onSnapshot(userDocRef, async (docSnapshot) => {
-            if (docSnapshot.exists()) {
-                const data = docSnapshot.data();
-                const groupIds = data.memberOfGroups || [];
-
-                if (groupIds.length > 0) {
-                    await this._fetchGroupsInfo(groupIds);
-                } else {
-                    this._groups = [];
-                    this._isLoading = false;
+        this._studentUnsubscribe?.();
+        this._failed = false;
+        this._isLoading = true;
+        this._studentUnsubscribe = onSnapshot(userDocRef, async row => {
+            const epoch = ++this._loadEpoch;
+            const current = () => this.isConnected && this._loadEpoch === epoch && firebaseInit.auth.currentUser?.uid === user.uid;
+            const groupIds = [...new Set(row.data()?.memberOfGroups || [])];
+            try {
+                const batches = [];
+                for (let offset=0; offset<groupIds.length; offset+=30) {
+                    const groups = collection(firebaseInit.db, getCollectionPath('groups'));
+                    batches.push(getDocs(query(groups,where('__name__','in',groupIds.slice(offset,offset+30)))));
                 }
-            } else {
-                this._isLoading = false;
-            }
-        });
-    }
-
-    async _fetchGroupsInfo(groupIds) {
-        const safeGroupIds = groupIds.slice(0, 30);
-        if (safeGroupIds.length === 0) return;
-
-        try {
-            const groupsPath = getCollectionPath("groups");
-            const q = query(collection(firebaseInit.db, groupsPath), where("__name__", "in", safeGroupIds));
-            const querySnapshot = await getDocs(q);
-            this._groups = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        } catch (error) {
-            console.error("Error fetching groups:", error);
-            this._groups = [];
-        } finally {
-            this._isLoading = false;
-        }
+                const snapshots = await Promise.all(batches);
+                if (current()) {
+                    this._groups = snapshots.flatMap(batch=>batch.docs.map(group=>({...group.data(),id:group.id})));
+                    this._failed = false;
+                }
+            } catch {
+                if (current()) { this._groups = []; this._failed = true; }
+            } finally { if (current()) this._isLoading = false; }
+        }, () => {this._groups=[]; this._failed=true; this._isLoading=false;});
     }
 
     _handleJoinClassClick() {
@@ -101,11 +94,14 @@ export class StudentClassesView extends LitElement {
                 </div>`;
         }
 
+        if (this._failed) return html`<p role="alert">${t('classes.fetch_error')}</p>
+            <button type="button" @click=${this._fetchData}>${t('common.reload')}</button>`;
+
         return html`
             <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
                 <div class="flex items-center justify-between mb-8">
                     <div>
-                        <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">Moje Třídy</h2>
+                        <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">${t('student.my_classes','Moje třídy')}</h2>
                         <p class="text-slate-500 mt-1">Přehled tříd, ve kterých jste členem</p>
                     </div>
                     <button @click=${this._handleJoinClassClick}
@@ -123,7 +119,7 @@ export class StudentClassesView extends LitElement {
                                         ${group.name.substring(0, 1).toUpperCase()}
                                     </div>
                                     <div>
-                                        <h4 class="font-bold text-slate-800 text-lg group-hover:text-indigo-600 transition-colors">${group.name}</h4>
+                                        <h4 class="font-bold text-slate-800 text-lg group-hover:text-indigo-600 transition-colors"><button type="button" class="text-left">${group.name}</button></h4>
                                         <p class="text-sm text-slate-400 flex items-center gap-1">
                                             👨‍🏫 ${group.ownerName || 'Učitel'}
                                         </p>

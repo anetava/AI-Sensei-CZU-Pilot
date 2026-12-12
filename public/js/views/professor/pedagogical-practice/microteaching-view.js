@@ -2,6 +2,7 @@ import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@
 import { Localized } from '../../../utils/localization-mixin.js';
 import { PracticeService } from '../../../services/practice-service.js';
 import { auth } from '../../../firebase-init.js';
+import { microteachingGuide } from '../../../shared/journeys/practice.mjs';
 
 export class MicroteachingView extends Localized(LitElement) {
     static properties = {
@@ -11,6 +12,8 @@ export class MicroteachingView extends Localized(LitElement) {
         openSections: { type: Object }, // Track open accordion sections
         analysisFeedback: { type: Object }, // Feedback from "Analyze Verb"
         isSaving: { type: Boolean },
+        saveError: { state: true },
+        loadError: { state: true },
         studentId: { type: String }
     };
 
@@ -48,40 +51,37 @@ export class MicroteachingView extends Localized(LitElement) {
 
     createRenderRoot() { return this; }
 
-    async connectedCallback() {
-        super.connectedCallback();
-        if (this.lessonId) {
-            await this._loadAnalysis(this.lessonId);
-        }
+    disconnectedCallback() {
+        this.flushPending();
+        super.disconnectedCallback();
     }
 
-    willUpdate(changedProperties) {
-        if (changedProperties.has('lessonId') && this.lessonId) {
+    willUpdate(changed) {
+        if (changed.has('lessonId') && this.lessonId && this.currentAnalysis?.id !== this.lessonId) {
             this._loadAnalysis(this.lessonId);
         }
     }
 
     async _loadAnalysis(id) {
+        const owner = this.studentId || auth.currentUser?.uid;
         this.isLoading = true;
+        this.loadError = false;
         try {
             const data = await this.practiceService.getAnalysis(id);
-            if (data) {
-                this.currentAnalysis = data;
-            } else {
-                // If ID provided but not found, or maybe ID is just lesson ID and we need to find analysis for it?
-                // For now, assume ID is the analysis ID.
-                console.warn(`Analysis with ID ${id} not found.`);
-                this.currentAnalysis = null;
-            }
-        } catch (e) {
-            console.error("Failed to load analysis", e);
+            if (this.lessonId !== id || !this.isConnected) return;
+            this.currentAnalysis = data && data.studentId === owner ? data : null;
+            this.loadError = !this.currentAnalysis;
+        } catch {
+            if (this.lessonId === id) this.loadError = true;
         } finally {
-            this.isLoading = false;
+            if (this.lessonId === id) this.isLoading = false;
         }
     }
 
     async _createAnalysis() {
+        if (this.isLoading || !auth.currentUser?.uid) return;
         this.isLoading = true;
+        this.loadError = false;
         try {
             const initialData = {
                 criteria: {},
@@ -90,10 +90,11 @@ export class MicroteachingView extends Localized(LitElement) {
                 studentId: this.studentId || auth.currentUser?.uid
             };
             const id = await this.practiceService.createAnalysis(initialData);
-            this.lessonId = id; // Set ID
+            if (!this.isConnected || (this.studentId || auth.currentUser?.uid) !== initialData.studentId) return;
+            this.lessonId = id;
             this.currentAnalysis = { id, ...initialData };
         } catch (e) {
-            console.error("Failed to create analysis", e);
+            this.loadError = true;
         } finally {
             this.isLoading = false;
         }
@@ -142,22 +143,42 @@ export class MicroteachingView extends Localized(LitElement) {
     }
 
     _triggerAutoSave() {
-        if (this._saveDebounceTimer) clearTimeout(this._saveDebounceTimer);
+        clearTimeout(this._saveDebounceTimer);
+        this._dirty = true;
         this.isSaving = true;
-        this._saveDebounceTimer = setTimeout(async () => {
-            if (this.currentAnalysis && this.currentAnalysis.id) {
+        this._saveDebounceTimer = setTimeout(() => this.flushPending(), 550);
+    }
+
+    async flushPending() {
+        clearTimeout(this._saveDebounceTimer);
+        if (this._writing) return this._writing;
+        const actor = auth.currentUser?.uid;
+        if (!this._dirty) return !this.saveError;
+        if (!actor || this.currentAnalysis?.studentId !== (this.studentId || actor)) return false;
+        const drain = async () => {
+            while (this._dirty) {
+                const record = this.currentAnalysis;
+                if (auth.currentUser?.uid !== actor || !record?.id || record.studentId !== (this.studentId || actor)) return false;
+                this._dirty = false;
                 try {
-                    await this.practiceService.updateAnalysis(this.currentAnalysis.id, {
-                        criteria: this.currentAnalysis.criteria,
-                        goalFormulation: this.currentAnalysis.goalFormulation
+                    await this.practiceService.updateAnalysis(record.id, {
+                        criteria: record.criteria || {}, goalFormulation: record.goalFormulation || ''
                     });
-                } catch (e) {
-                    console.error("Auto-save failed", e);
-                } finally {
-                    this.isSaving = false;
+                } catch {
+                    this._dirty = true;
+                    this.saveError = true;
+                    return false;
                 }
             }
-        }, 1000);
+            this.saveError = false;
+            return true;
+        };
+        this._writing = drain().finally(() => { this._writing = null; this.isSaving = false; });
+        return this._writing;
+    }
+
+    _guide(step) {
+        return html`<ante-module-guide .guide=${microteachingGuide} .step=${step} audience=${this.studentId ? 'student' : 'teacher'}></ante-module-guide>`;
     }
 
     _analyzeGoal() {
@@ -176,20 +197,34 @@ export class MicroteachingView extends Localized(LitElement) {
             `;
         }
 
+        if (this.loadError && this.lessonId) {
+            return html`<p role="alert">Rozbor se nepodařilo otevřít. <button class="underline" @click=${() => this._loadAnalysis(this.lessonId)}>Načíst znovu</button></p>`;
+        }
         if (!this.currentAnalysis) {
-            return this._renderEmptyState();
+            return html`${this._guide('start')}<div data-tour="microteaching-start">
+                ${this.loadError ? html`<p role="alert">${this.t('common.save_failed')}</p>` : nothing}
+                <button @click=${this._createAnalysis} class="rounded-xl bg-indigo-600 text-white px-6 py-3 font-semibold hover:bg-indigo-700">
+                    ${this.t('microteaching.start_btn')}</button>
+            </div>`;
         }
 
+        const withEvidence = Object.values(this.currentAnalysis.criteria || {}).some(item => item?.value && item.comment?.trim());
+        const step = !this.currentAnalysis.goalFormulation?.trim() ? 'goal' : withEvidence ? 'portfolio' : 'criteria';
+
         return html`
-            <div class="max-w-4xl mx-auto p-6 space-y-6 pb-24">
+            <div class="w-full space-y-4 pb-8">
+                ${this._guide(step)}
                 <!-- Header -->
-                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 flex justify-between items-center">
+                <div class="bg-white p-4 rounded-xl border border-slate-200 flex flex-wrap gap-3 justify-between items-center">
                     <div>
                         <h1 class="text-2xl font-bold text-slate-800">${this.t('microteaching.title')}</h1>
                         <p class="text-slate-500">${this.t('microteaching.subtitle')}</p>
                     </div>
-                    <div class="flex items-center gap-3">
-                        ${this.isSaving ? html`
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button class="rounded-lg border px-4 py-2 font-semibold text-indigo-800" type="button"
+                            @click=${() => this.dispatchEvent(new CustomEvent('practice-open', { bubbles: true, detail: { tab: 'portfolio' } }))}>Přejít do portfolia</button>
+                        ${this.saveError ? html`<span role="alert">${this.t('common.save_failed')}
+                            <button @click=${this.flushPending} class="underline">Zkusit znovu</button></span>` : this.isSaving ? html`
                             <span class="text-xs text-slate-400 animate-pulse">${this.t('common.saving')}</span>
                         ` : html`
                             <span class="text-xs text-green-600 font-medium">✓ ${this.t('common.saved')}</span>
@@ -203,31 +238,12 @@ export class MicroteachingView extends Localized(LitElement) {
         `;
     }
 
-    _renderEmptyState() {
-        return html`
-            <div class="p-6 bg-white rounded-xl shadow-sm border border-slate-200 h-full flex items-center justify-center">
-                <div class="text-center py-12">
-                    <div class="text-6xl mb-4">👩‍🏫</div>
-                    <h2 class="text-2xl font-bold text-slate-800 mb-2">${this.t('microteaching.new_evaluation')}</h2>
-                    <p class="text-slate-500 mb-6 max-w-lg mx-auto">
-                        ${this.t('microteaching.empty_desc')}
-                    </p>
-                    <button
-                        @click="${this._createAnalysis}"
-                        class="bg-indigo-600 text-white px-6 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center gap-2 mx-auto">
-                        <span>➕</span> ${this.t('microteaching.start_btn')}
-                    </button>
-                </div>
-            </div>
-        `;
-    }
-
     _renderSection(section) {
         const isOpen = this.openSections[section.id];
         return html`
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                 <button
-                    @click="${() => this._toggleSection(section.id)}"
+                    aria-expanded=${String(Boolean(isOpen))} @click="${() => this._toggleSection(section.id)}"
                     class="w-full flex justify-between items-center p-4 bg-slate-50 hover:bg-slate-100 transition-colors text-left">
                     <h3 class="font-bold text-slate-700 text-lg">
                         ${this.t(`microteaching.sections.${section.id}`)}
@@ -255,14 +271,14 @@ export class MicroteachingView extends Localized(LitElement) {
     _renderBloomsAuditor() {
         return html`
             <div class="bg-indigo-50 border border-indigo-100 rounded-lg p-4 mb-6">
-                <label class="block text-sm font-medium text-indigo-900 mb-2">
+                <label for="microteaching-goal" class="block text-sm font-medium text-indigo-900 mb-2">
                     ${this.t('microteaching.labels.goal_formulation')}
                 </label>
-                <div class="flex gap-2 items-start">
-                    <textarea
+                <div class="flex flex-col gap-2 items-start">
+                    <textarea id="microteaching-goal" rows="4"
                         .value="${this.currentAnalysis.goalFormulation || ''}"
                         @input="${e => this._updateGoalFormulation(e.target.value)}"
-                        class="flex-1 rounded-lg border-indigo-200 focus:border-indigo-500 focus:ring-indigo-500 text-sm min-h-[80px]"
+                        class="w-full rounded-lg border-indigo-200 focus:border-indigo-500 focus:ring-indigo-500 p-3 text-base"
                         placeholder="Žák bude schopen..."></textarea>
                     <button
                         @click="${this._analyzeGoal}"
@@ -327,7 +343,7 @@ export class MicroteachingView extends Localized(LitElement) {
                         <input
                             type="text"
                             .value="${itemData.comment || ''}"
-                            @change="${e => this._updateComment(key, e.target.value)}"
+                            @input="${e => this._updateComment(key, e.target.value)}"
                             class="w-full text-sm border-0 border-b border-slate-200 focus:border-indigo-500 focus:ring-0 px-0 py-1 bg-transparent placeholder-slate-400"
                             placeholder="${this.t('microteaching.labels.comment_placeholder')}">
                     </div>
@@ -349,7 +365,7 @@ export class MicroteachingView extends Localized(LitElement) {
             <button
                 @click="${() => this._updateCriterion(key, value)}"
                 class="${classes} px-3 py-1.5 rounded-md text-sm transition-all flex items-center gap-1"
-                title="${label}">
+                aria-pressed=${String(isSelected)} title="${label}">
                 <span>${icon}</span>
                 <span class="hidden sm:inline">${label}</span>
             </button>

@@ -1,3 +1,4 @@
+import {inspectPdf,pdfBytes} from './library-pdf.mjs';
 import {careerAccounts,schoolLabDocuments} from './school-labs.mjs';
 import { learningRollup } from '../../functions/src/school-rollup.ts';
 import { demoPeople, schoolAccounts, schoolFixtures, schoolId, professionalSchoolDocuments } from './professional-school.mjs';
@@ -63,7 +64,7 @@ function fixtures() {
   };
   records['conversations/' + student.uid + '/messages/prvni'] = {
     text: msg,
-    sender: 'student',
+    sender: 'student', type: 'professor', lessonId: 'general',
     timestamp: now,
   };
   return records;
@@ -277,6 +278,12 @@ function snapshot(ref) {
   requireUser();
   const records = loadDocuments();
   frameworkAccess(ref.path,records);
+  if (ref.path.split('/')[0] === 'fileMetadata') {
+    const row=records[ref.path];
+    if (auth.currentUser.role !== 'professor' || (row && row.ownerId !== auth.currentUser.uid)) {
+      throw Error('Tento dokument není ve vaší testovací knihovně.');
+    }
+  }
   if (ref.kind === 'doc') return documentSnapshot(ref, records);
   const prefix = ref.path + '/';
   let docs = Object.keys(records)
@@ -284,6 +291,7 @@ function snapshot(ref) {
       (path) =>
         path.startsWith(prefix) && !path.slice(prefix.length).includes('/'),
     )
+    .filter(path => ref.path !== 'fileMetadata' || records[path].ownerId === auth.currentUser.uid)
     .map((path) =>
       documentSnapshot(doc(ref, path.slice(prefix.length)), records),
     );
@@ -537,9 +545,49 @@ async function previewClassReport(action, data) {
   if(!summary.length) throw Object.assign(new Error('Nedostatek měření.'),{code:'functions/failed-precondition'});
   return {data:formatSummary(summary,data.format)};
 }
+const libraryPdfPath = /^courses\/([^/]+)\/media\/([a-f0-9-]{36})\.pdf$/;
+function requirePdfOwner(path) {
+  const match=libraryPdfPath.exec(path);
+  if (!match || auth.currentUser?.role !== 'professor' || auth.currentUser.uid !== match[1]) {
+    throw Error('Tento dokument není ve vaší testovací knihovně.');
+  }
+  return match[2];
+}
+async function saveLibraryPdf({file,courseId}) {
+  const actor=auth.currentUser?.uid;
+  if (!actor || auth.currentUser.role !== 'professor') throw Error('Do knihovny může ukládat pouze vyučující.');
+  const checked=await inspectPdf(file);
+  return withDatabaseLock(async () => {
+    if (actor !== auth.currentUser?.uid) throw Error('Přihlášený účet se změnil.');
+    const records=loadDocuments();
+    const files=Object.entries(records).filter(([path,row])=>path.startsWith('fileMetadata/') && row.ownerId===actor);
+    const previous=files.find(([,row])=>row.fileName===file.name);
+    if (previous && previous[1].digest!==checked.digest) {
+      throw Error('Pod tímto názvem je uložen jiný soubor. Nový dokument před nahráním přejmenujte.');
+    }
+    const fileId=previous ? previous[0].slice('fileMetadata/'.length) : crypto.randomUUID();
+    const storagePath=`courses/${actor}/media/${fileId}.pdf`;
+    requirePdfOwner(storagePath);
+    // Re-saving the same document also restores its bytes if browser storage was cleared.
+    await pdfBytes('readwrite',files=>files.put(file,storagePath));
+    try {
+      if (actor !== auth.currentUser?.uid) throw Error('Přihlášený účet se změnil.');
+      if (!previous) applyOperations(records,[{
+        kind:'set', ref:doc(db,'fileMetadata',fileId),
+        data:{fileName:file.name,ownerId:actor,storagePath,courseId,size:file.size,contentType:'application/pdf',
+          pages:checked.pages,digest:checked.digest,createdAt:Timestamp.now()}
+      }]);
+    } catch (error) {
+      if (!previous) await pdfBytes('readwrite',files=>files.delete(storagePath));
+      throw error;
+    }
+    return {data:{fileId,fileName:file.name,storagePath,url:null}};
+  });
+}
 export function httpsCallable(_functions, name) {
   return async (data) => {
     requireUser();
+    if(name==='saveLocalLibraryPdf')return saveLibraryPdf(data);
     if(name==='caseDesigner' && data?.action==='availability')return {data:{available:false}};
     if(name==='caseStudio'||name==='careerPilot'||name==='universityFramework'){
       const uid=auth.currentUser.uid,role=auth.currentUser.role;
@@ -629,11 +677,12 @@ export function httpsCallable(_functions, name) {
         throw new Error('Zadejte kratší zprávu.');
       const time = Timestamp.now(),
         batch = writeBatch();
-      batch.set(doc(collection(conversation, 'messages')), {
-        sender: role,
-        text,
-        timestamp: time,
-      });
+      // A student's chat panel already stored their message. The callable updates the inbox.
+      if (name === 'sendMessageToStudent') {
+        batch.set(doc(collection(conversation, 'messages')), {
+          sender: 'professor', type: 'professor', lessonId: 'general', text, timestamp: time,
+        });
+      }
       batch.update(conversation, {
         lastMessage: text,
         lastMessageTimestamp: time,
@@ -665,13 +714,30 @@ export async function uploadBytes(reference,blob) {
   return {ref:reference};
 }
 export async function getBlob(reference) {
+  if (libraryPdfPath.test(reference.path)) {
+    requirePdfOwner(reference.path);
+    const file=await pdfBytes('readonly',files=>files.get(reference.path));
+    requirePdfOwner(reference.path);
+    if (!file) throw Object.assign(Error('Soubor již není v prohlížeči uložen.'),{code:'storage/object-not-found'});
+    return file;
+  }
   const value=localStorage.getItem(practicalFile(reference.path,false));
   if(!value) return unavailable();
   return new Blob([Uint8Array.from(atob(value.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/jpeg'});
 }
 export const getDownloadURL = unavailable,
   uploadString = unavailable;
-export const deleteObject = unavailable,
-  uploadBytesResumable = unavailable;
+export async function deleteObject(reference) {
+  if (!libraryPdfPath.test(reference.path)) return unavailable();
+  return withDatabaseLock(async()=>{
+    const fileId=requirePdfOwner(reference.path);
+    const records=loadDocuments(),metadata=records['fileMetadata/'+fileId];
+    if (metadata && metadata.ownerId !== auth.currentUser.uid) throw Error('Dokument se změnil.');
+    // Removing the index first prevents a visible entry from ever pointing at missing bytes.
+    if (metadata) applyOperations(records,[{kind:'delete',ref:doc(db,'fileMetadata',fileId)}]);
+    await pdfBytes('readwrite',files=>files.delete(reference.path));
+  });
+}
+export const uploadBytesResumable = unavailable;
 export const getAuth = () => auth;
 export const getStorage = () => storage;

@@ -1,6 +1,8 @@
 import {LitElement, html, nothing} from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import {httpsCallable} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
 import {auth, functions} from '../../firebase-init.js';
+import '../../components/module-guide.js';
+import { leadershipJourneys, professionalJourneys } from '../../shared/journeys/professional.mjs';
 
 const newCriterion = () => ({id:crypto.randomUUID(),title:'',criterion:'',evidence:''});
 const newDraft = () => ({id:crypto.randomUUID(),title:'',audience:'educator',programme:'',source:'',sourceUrl:'',criteria:[newCriterion()],version:0,status:'draft'});
@@ -8,7 +10,7 @@ const order = (a,b) => a.title.localeCompare(b.title,'cs');
 
 class UniversityFrameworks extends LitElement {
   static properties = {
-    school:{attribute:false}, uid:{attribute:false}, manage:{type:Boolean},
+    school:{attribute:false}, uid:{attribute:false}, manage:{type:Boolean}, guided:{type:Boolean},
     _rows:{state:true},_selected:{state:true},_doc:{state:true},_busy:{state:true},
     _dirty:{state:true},_notice:{state:true},_error:{state:true},_loaded:{state:true},
   };
@@ -119,7 +121,10 @@ class UniversityFrameworks extends LitElement {
   }
   render() {
     if (!this._authorized()) return nothing;
-    return html`<section class="growth-section" aria-label="Institucionální rámce"><h2>${this.manage?'Schvalování kompetenčních rámců':'Schválené rámce pro vysokoškolské vyučující'}</h2>
+    const guide = this.manage ? leadershipJourneys.frameworks : professionalJourneys.academicSkills;
+    const step = this.manage ? (this._doc?.status==='approved' && !this._dirty ? 'published' : this._doc?.version && !this._dirty ? 'approve' : 'draft') : this._doc ? 'capture' : 'choose';
+    return html`${this.manage || this.guided ? html`<ante-module-guide .guide=${guide} .step=${step} audience="teacher"></ante-module-guide>`:nothing}
+      <section class="growth-section" aria-label="Institucionální rámce"><h2>${this.manage?'Schvalování kompetenčních rámců':'Schválené rámce pro vysokoškolské vyučující'}</h2>
       ${this._busy?html`<p role="status">Načítání nebo ukládání rámce…</p>`:nothing}
       ${this._error?html`<p class="growth-error" role="alert">${this._error}</p>`:nothing}
       ${this._notice?html`<p role="status">${this._notice}</p>`:nothing}

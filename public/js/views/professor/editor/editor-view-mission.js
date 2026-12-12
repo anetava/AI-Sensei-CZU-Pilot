@@ -1,3 +1,4 @@
+import {localPreview, renderMaterialGuide} from './material-guide.js';
 import { LitElement, html, css } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { translationService } from '../../../utils/translation-service.js';
 import { showToast } from '../../../utils/utils.js';
@@ -51,6 +52,7 @@ export class EditorViewMission extends LitElement {
     }
 
     async _handleAnalyze() {
+        if (localPreview) return;
         if (!this.files || this.files.length === 0) {
             // Warn or handle empty files if critical, but proceed for now
         }
@@ -254,6 +256,7 @@ export class EditorViewMission extends LitElement {
 
                 <!-- Main Content -->
                 <div class="flex-1 overflow-y-auto">
+                    ${renderMaterialGuide(this.lesson, 'mission')}
                     ${this._isDesignPhase ? this._renderDesignPhase(t) : this._renderCommandPhase(t)}
                 </div>
             </div>
@@ -264,7 +267,7 @@ export class EditorViewMission extends LitElement {
         const data = this._generatedData || (this.lesson?.mission_config && this._editMode ? { mission: this.lesson.mission_config, graph: this.lesson.mission_config.graph } : null);
 
         return html`
-            <div class="p-6 max-w-7xl mx-auto space-y-8">
+            <div class="p-6 w-full space-y-8">
 
                 <!-- 1. Analyze Section -->
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
@@ -285,12 +288,13 @@ export class EditorViewMission extends LitElement {
 
                         <button
                             @click=${this._handleAnalyze}
-                            ?disabled=${this._isGenerating}
+                            ?disabled=${localPreview || this._isGenerating}
                             class="px-6 py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-lg shadow-indigo-200 transition-all disabled:opacity-50">
                             ${this._isGenerating ? html`<span class="animate-spin inline-block mr-2">⏳</span> ${t('mission.analyzing')}` : html`✨ ${t('mission.analyze_btn')}`}
                         </button>
                     </div>
 
+                    ${localPreview ? html`<p class="text-sm text-slate-600">Návrh nové mise vyžaduje připojenou cloudovou AI. V této ukázce je generování vypnuté.</p>` : ''}
                     <!-- Graph Container -->
                     <div class="relative h-[400px] bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
                         ${!data?.graph ? html`

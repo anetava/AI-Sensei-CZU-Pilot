@@ -1,7 +1,15 @@
 import { LitElement, html, css, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { Localized } from '../../utils/localization-mixin.js';
 import { auth } from '../../firebase-init.js';
+import '../../components/module-guide.js';
+import { classroomJourneys } from '../../shared/journeys/classroom.mjs';
 import { answerPoll, classroomHost, closePoll, openPoll, ownedClassrooms, watchCurrent, watchHistory, watchRound } from '../../services/class-polls.js';
+
+const blankPoll = () => ({question:'', choices:['','','','']});
+const pollExample = {
+    cs:{question:'Který údaj potřebujeme k odhadu počtu zkontrolovaných kusů?', choices:['Čas kontroly jednoho kusu','Počet krabic ve skladu','','']},
+    en:{question:'Which information determines how many units we can inspect?', choices:['Inspection time per unit','Boxes in stock','','']}
+};
 
 const copy = {
     cs: {
@@ -28,12 +36,12 @@ export class LiveClassroomView extends Localized(LitElement) {
     static properties = {
         audience: {}, groupId: {}, teacherId: {}, classes: {state:true}, phase: {state:true}, selected: {state:true},
         latest: {state:true}, recent: {state:true}, record: {state:true}, answer: {state:true}, pastId: {state:true},
-        working: {state:true}, problem: {state:true}
+        working: {state:true}, problem: {state:true}, draft: {state:true}
     };
     static styles = css`
         :host { display:block; color:#192237; font:inherit; }
         *, *::before, *::after { box-sizing:border-box }
-        main { max-width:52rem; margin:0 auto 2rem; }
+        main { min-width:0; margin:0 0 2rem; } ante-module-guide {margin-block:.9rem 1rem}
         h1,h2,h3,p {margin:0} h1 {font-size:clamp(1.7rem,4vw,2.25rem);letter-spacing:-.04em}
         h2 {font-size:1.3rem;letter-spacing:-.025em} h3,legend {font-weight:700;font-size:1rem}
         p {line-height:1.5} .subtle {color:#46556e}
@@ -41,7 +49,7 @@ export class LiveClassroomView extends Localized(LitElement) {
         .row {display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap}
         label {display:grid;gap:.35rem;font-weight:600} select,input,textarea,button {font:inherit}
         input,select,textarea {width:100%;padding:.55rem .65rem;color:inherit;background:white;border:1px solid #aeb8c9;border-radius:6px} textarea {resize:vertical;min-height:4rem}
-        button {cursor:pointer;min-height:2.6rem;border:1px solid #aeb8c9;background:white;border-radius:7px;color:inherit;padding:.45rem .8rem}
+        a {color:#423584; font-weight:650} button {cursor:pointer;min-height:2.6rem;border:1px solid #aeb8c9;background:white;border-radius:7px;color:inherit;padding:.45rem .8rem}
         button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible {outline:3px solid #6366f1;outline-offset:2px}
         button:disabled {opacity:.55;cursor:default} .primary,button[aria-pressed=true] {color:white;background:#4338ca;border-color:#4338ca} .action {justify-self:start}
         fieldset {border:0;margin:0;padding:0;min-width:0} .options {display:grid;gap:.6rem} .options button {text-align:start}
@@ -54,6 +62,7 @@ export class LiveClassroomView extends Localized(LitElement) {
         super();
         this.audience = 'student';
         this.classes = [];
+        this.draft = blankPoll();
         this.recent = [];
         this.phase = 'loading';
         this.selected = '';
@@ -96,6 +105,7 @@ export class LiveClassroomView extends Localized(LitElement) {
         this.reset();
         if (!groupId || !teacherId) { this.phase = 'failed'; return; }
         this.selected = groupId;
+        this.draft = blankPoll();
         this.host = classroomHost(groupId, teacherId);
         const generation = this.generation;
         const fail = () => { if (generation === this.generation) this.phase = 'failed'; };
@@ -132,14 +142,23 @@ export class LiveClassroomView extends Localized(LitElement) {
     start(event) {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
-        return this.perform(() => openPoll(this.host, data.get('question'), data.getAll('choice')));
+        const host = this.host;
+        return this.perform(async () => {
+            await openPoll(host, data.get('question'), data.getAll('choice'));
+            if (this.host === host) this.draft = blankPoll();
+        });
     }
     form() {
         const c = this.txt;
         return html`<form class="card" @submit=${this.start}>
           ${this.latest ? html`<h2>${c.newQuestion}</h2>` : nothing}
-          <label>${c.question}<textarea part="writing-field" name="question" required maxlength="240"></textarea></label>
-          ${[1,2,3,4].map(i => html`<label>${c.option} ${i} ${i > 2 ? '('+c.optional+')' : ''}<input part="short-field" name="choice" ?required=${i<=2} maxlength="100"></label>`)}
+          ${!this.draft.question && this.draft.choices.every(choice=>!choice) ? html`<button type="button" class="action"
+            @click=${()=>{ this.draft=pollExample[this._currentLang==='en'?'en':'cs']; this.updateComplete.then(()=>this.renderRoot.querySelector('textarea[name=question]')?.focus()); }}>
+            ${this._currentLang==='en'?'Use the example question':'Použít ukázkovou otázku'}</button>` : nothing}
+          <label>${c.question}<textarea part="writing-field" name="question" required maxlength="240" rows="3"
+            .value=${this.draft.question} @input=${e=>this.draft={...this.draft,question:e.target.value}}></textarea></label>
+          ${this.draft.choices.map((choice,i) => html`<label>${c.option} ${i+1} ${i>=2 ? '('+c.optional+')' : ''}<input part="short-field" name="choice"
+            ?required=${i<2} maxlength="100" .value=${choice} @input=${e=>this.draft={...this.draft,choices:this.draft.choices.map((v,n)=>n===i?e.target.value:v)}}></label>`)}
           <button type="submit" class="primary action" ?disabled=${this.working}>${c.start}</button></form>`;
     }
     result() {
@@ -168,17 +187,49 @@ export class LiveClassroomView extends Localized(LitElement) {
           ${this.pastId ? html`<button class="action" @click=${() => { this.pastId = null; this.showRound(this.latest); }}>${c.historyBack}</button>` : nothing}
         </section>`;
     }
+    guide() {
+        const c=this.txt, catalog=classroomJourneys(this._currentLang), en=this._currentLang==='en';
+        const base=this.teacher ? catalog.live : catalog.liveStudent;
+        const closed=this.record?.status==='closed';
+        const composing=this.teacher && !this.pastId && (!this.record || closed) && (this.draft.question.trim() || this.draft.choices.some(v=>v.trim()));
+        const step=composing ? 'prepare' : closed ? 'closed' : this.record ? (!this.teacher && this.answer ? 'answered' : 'vote') : 'prepare';
+        let guide=base;
+        if (composing) {
+            guide={...base,example:{kind:'live',title:this.draft.question || c.question, rows:this.draft.choices.flatMap((v,i)=>v.trim()?[{label:c.option+' '+(i+1),value:v}]:[]),
+                note:en?'This question is still a draft.':'Tato otázka je zatím rozepsaná.'}};
+        } else if (this.record && this.answer && this.teacher) {
+            const counts=this.record.choices.map((_,i)=>this.answer['c'+i] || 0);
+            const total=counts.reduce((sum,n)=>sum+n,0), max=Math.max(...counts);
+            const leaders=this.record.choices.filter((_,i)=>counts[i]===max);
+            guide={...base,example:{kind:'live',
+                title:closed ? (en?'Final class result':'Konečný výsledek třídy') : (en?'Voting so far':'Průběžný výsledek třídy'),
+                rows:total ? [{
+                    label:leaders.length===1 ? (en?'Most chosen answer':'Nejčastější volba') : (en?'Joint leading answers':'Shodný počet hlasů v čele'),
+                    value:leaders.join(' · ')
+                },{label:leaders.length===1 ? (en?'Votes for this answer':'Hlasy pro tuto odpověď') : (en?'Votes per tied answer':'Hlasy pro každou z těchto odpovědí'),value:max+' / '+total}]
+                  : [{label:en?'Participation':'Účast', value:c.none}],
+                note:c.count+' · '+total}};
+        } else if (this.record && !this.teacher) {
+            guide={...base,example:{kind:'live',title:this.record.question, rows:[
+                {label:en?'Status':'Stav hlasování',value:closed?c.closed:c.open},
+                {label:c.saved,value:this.answer?this.record.choices[this.answer.choice]:closed?c.noAnswer:(en?'Choose one option below.':'Vyberte níže jednu možnost.')}
+            ]}};
+        }
+        return html`<ante-module-guide .guide=${guide} .step=${step} audience=${this.audience} ?compact=${!this.teacher}></ante-module-guide>`;
+    }
+
     render() {
         const c = this.txt;
         const old = this.recent.filter(row => row.id !== this.latest && row.status === 'closed');
         return html`<main aria-busy=${String(this.working)}>
-            ${this.teacher ? html`<h1>${c.title}</h1><p class="subtle">${c.intro}</p>
+            ${this.teacher ? html`<h1>${c.title}</h1>
+              ${this.phase==='ready' || this.phase==='no-class' ? this.guide() : nothing}
               ${this.classes.length ? html`<div class="card"><label class="class-choice">${c.select}<select
                 @change=${e => this.connect(e.target.value, auth.currentUser.uid)}>
                 ${this.classes.map(row => html`<option value=${row.id} ?selected=${row.id === this.selected}>${row.name}</option>`)}</select></label><p class="subtle">${c.activity}</p></div>` : nothing}`
-            : html`<h2>${c.studentTitle}</h2>`}
+            : html`<h2>${c.studentTitle}</h2>${this.phase==='ready' ? this.guide() : nothing}`}
             ${this.phase === 'loading' ? html`<p role="status" class="card">${c.loading}</p>` : nothing}
-            ${this.phase === 'no-class' ? html`<p class="card">${c.noClass}</p>` : nothing}
+            ${this.phase === 'no-class' ? html`<div class="card"><p>${c.noClass}</p><a href="#classes">${this._currentLang==='en'?'Open my classes':'Otevřít moje třídy'}</a></div>` : nothing}
             ${this.phase === 'failed' ? html`<div class="card error" role="alert">${c.failed}<button class="action" @click=${this.activate}>${c.retry}</button></div>` : nothing}
             ${this.phase === 'ready' ? html`${this.record ? this.poll() : !this.teacher ? html`<p class="card">${c.waiting}</p>` : nothing}
               ${this.teacher && !this.pastId && this.record?.status !== 'open' ? this.form() : nothing}` : nothing}
