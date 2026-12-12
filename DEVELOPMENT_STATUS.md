@@ -2,7 +2,41 @@
 
 12. prosince 2026 · větev `ante-institution-v2`
 
-## Kabinet podle činností a výsledků
+## Současná verze učitelského a studentského prostředí
+
+[Otevřít soukromé testovací nasazení](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/) · [Galerie obrazovek na počítači, tabletu a telefonu](screenshots/refactor/README.md)
+
+Původní přihlášení, lekce, třídy a hodnocení používají stejné vstupy jako dosud. Učitel nyní vstupuje přes **Dnes, Moje výuka, Moji žáci, Moje knihovna a Můj rozvoj – ADAPTIO**. Vedle účtu má jediné centrum upozornění a otevíratelného spolupracovníka. Správa školy patří oprávněné roli. Původní odkazy na činnosti zůstaly funkční i po přesunu do příslušných pracovních prostorů.
+
+| Co působilo potíže | Jak se nyní postupuje |
+|---|---|
+| Po přihlášení bylo vidět několik seznamů stejných nástrojů. | Dnes nabízí téma, PDF nebo vlastní přípravu. Z rozvrhu, konceptů, konzultací, odevzdaných prací a osobních cílů vybere konkrétní další činnost. Knihovna zpřístupňuje materiály, vzorové práce a adresář původních činností. |
+| Učitel vybíral mezi mnoha generátory ještě před zadáním cíle. | Jediné autorské studio nabídne deset druhů výuky a ukázku výsledku. V běžné lekci i v projektu lze upravovat skladbu bloků. Starší obsah se načítá i bez nových polí. Podklady předané mezi obrazovkami patří právě přihlášenému autorovi. |
+| Projektový formulář míchal zadání s pozdějším hodnocením. | Návrh, Průběh projektu, Výstupy a Hodnocení a reflexe otevírají jiné části téže práce. Před publikací lze projít žákovskou verzi. V přiřazené třídě navazuje volba role, výslovná předávka mezi rolemi, vlastní obhajoba, posouzení učitelem a doklad do portfolia. |
+| U praktických úloh, kazuistik a auditu nebylo snadné předvídat, jak bude vypadat výsledek. | Fotografické zadání má připravenost, kontrolní postup, vlastní snímek a odpověď, hodnocení a další pokus. U kazuistik učitel upravuje dokument vedle náhledu karty. U auditu student porovnává úkol, skutečný výrok AI, důkaz a závěr. |
+| Přehledy učitele, studenta, vedení a firmy si byly podobné. | Student otevírá svůj nejbližší úkol, vrácenou práci či zpětnou vazbu. Vedení vyřizuje konkrétní opatření a nabídky praxe. Firma pracuje s nabídkou a se schváleným zpřístupněním vybraných údajů. Uchazeč má samostatný kariérní vstup. |
+
+### Dvě úplné projektové ukázky
+
+V **Moje výuka → Vést projekt** otevřete jednu z ukázek. Výběr ukázky sám o sobě nic nezapisuje. V návrhu lze procházet **Pohled studenta** a vrátit se k úpravám. Pro společnou zkoušku použijte **Zveřejnit** a zvolte ukázkovou třídu. Odkaz v horním pruhu otevře studenta ve druhé kartě stejného prohlížeče.
+
+- **Snídaně pro 48 hostů**. Tým zpracuje náklady i harmonogram ranní směny, předá výsledek další roli a zdůvodní změnu plánu. Učitel posoudí obhajobu podle rubriky. [Otevřít hotelový projekt](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&projectTemplate=hotel-snidane#project-editor)
+- **Co doloží změna výsledků?** Vysokoškolský tým vyhodnotí podklady, odliší pozorování od interpretace a napíše obhajitelné stanovisko včetně omezení závěru. [Otevřít výzkumný seminář](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&projectTemplate=seminar-dukazy#project-editor)
+
+### Prostředí a zbývající hranice ověření
+
+Soukromá online ukázka používá fiktivní školu a místní data prohlížeče. Záznamy se sdílejí mezi kartami na jednom zařízení. Oddělená serverová sestava prošla testy se samostatnými identitami, databází a souborovým úložištěm v emulátorech Firebase. Pro společný vzdálený pilot chybí ověřený samostatný projekt Firebase s oprávněním k nasazení. Placené modely jsou v online ukázce vypnuté. Kontextový spolupracovník zde vede označenými návrhy a důležitou změnu uloží až po schválení. Kariérní porovnání v ukázce používá pravidla. Interaktivní 3D bylo ověřeno na obrazovce, fyzická souprava XR nebyla k dispozici. [Samostatná serverová zkouška](docs/ANTE_AUTHENTICATED_STAGE.md)
+
+Nově uložený a znovu zveřejněný klasický kvíz nebo test odděluje klíč do dokumentu vyučujícího a při hodnocení používá server. Historické publikované lekce se automaticky nepřepisovaly. Před použitím starého testu jako důvěrné zkoušky je potřeba uložit jeho otázky a ověřit oddělený klíč v příslušném prostředí. Nové ověření práv u školních konzultací, pedagogických portfolií a týmových předávek pokrývá oddělené identity a ztrátu oprávnění. Připravenost pro práci se skutečnými školními údaji vyžaduje rovněž zkoušku v oprávněném vzdáleném prostředí a kontrolu vlastní školou.
+
+### Ověření tohoto vydání
+
+Příkaz `npm run verify:ante` pokryl **230 úspěšných testů**. Celkem 92 kontrol se věnuje vstupům, přípravám a datovým modelům. Funkce mají 4 institucionální a 11 dalších jednotkových testů. Autentizovaný institucionální průchod obsahuje 13 testů, původní databázová a úložná pravidla 47 a prohlížečové scénáře 62. Samostatný závěrečný průchod původním kabinetem ověřuje dva přihlášené uživatele, ukládání fotografie, další pokus a otevření výsledku v čisté mobilní relaci. Kontroly používají pouze fiktivní identity.
+
+Galerie obsahuje 26 pohledů na pracovní postupy ve třech velikostech a šest dalších snímků tmavého režimu. Při kontrole se upravila také šířka odborného formuláře, výška textových polí, přístup k portfoliu na telefonu a čitelnost jednotlivých žáků ve třídě. [Prohlédnout 84 snímků](screenshots/refactor/README.md)
+
+### Předchozí stav kabinetu
+
 
 Nástěnka nabízí 22 činností ve čtyřech skupinách. U každé lze před otevřením zobrazit výsledek, roli učitele i úlohu studenta. U fotografického rozboru přechází stejná obrazovka od zadání přes odevzdání a lidské posouzení až k reflexi. Po odevzdání používá údaje z příslušného pokusu. Změnu původního konceptu kazuistiky lze dohledat i po rychlém přepnutí mezi editory.
 

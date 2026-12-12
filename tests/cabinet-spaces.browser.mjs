@@ -13,7 +13,7 @@ test('five teaching spaces lead from a scheduled lesson or a PDF to an editable 
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || undefined});
   t.after(() => browser.close());
   const page = await browser.newPage({viewport:{width:1440,height:940}});
-  const origin = 'http://cabinet.test';
+  const origin = 'http://127.0.0.1:41823';
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/*', route => {
@@ -43,6 +43,8 @@ test('five teaching spaces lead from a scheduled lesson or a PDF to an editable 
   const home = page.locator('professor-dashboard-view');
   await expect(home.locator('.desk-agenda')).toContainText('Kolik váží porce pro hosta?');
   await expect(home.locator('.desk-recent')).toContainText('Jak doporučit hostovi vhodné menu');
+  await expect(home.locator('.desk-queue a[href*=student-profile]')).toBeVisible();
+  await expect(home.locator('.desk-queue')).not.toContainText('Část podkladů se nepodařilo načíst.');
   await checkView('dnes','.desk-composer h1');
   const account = page.locator('professor-header summary');
   await account.click();
