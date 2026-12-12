@@ -8,7 +8,7 @@ Nástěnka nabízí 22 činností ve čtyřech skupinách. U každé lze před o
 
 Pro běžnou lekci lze napsat vlastní materiál, připojit PDF, zkontrolovat studentské zobrazení a zveřejnit lekci ve vybrané třídě. V projektu může student doložit vlastní obhajobu. V Adaptiu se profesní cíl dá uzavřít po zapsání dokladu a reflexe. Označení průběhu používá osobní údaje pouze v oprávněném kontextu otevřeného záznamu. Starší pedagogická portfolia a konzultace vyžadují před rozšířením na skutečné samostatné školy zpřesnění serverových oprávnění. Přístup učitele ve starších kolekcích je širší než zobrazený výběr v rozhraní.
 
-[Otevřít učitelský kabinet](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#dashboard) · [Průchod všemi činnostmi](docs/pruchod-moduly.md) · [Skutečný opravený pokus](screenshots/fotografie-vysledek.png) · [Vyexportované pedagogické portfolio](screenshots/portfolio-z-praxe.pdf)
+[Otevřít učitelský kabinet](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#dashboard) · [Průchod všemi činnostmi](docs/pruchod-moduly.md) · [Skutečný opravený pokus](public/ukazky/fotografie-vysledek.png) · [Vyexportované pedagogické portfolio](public/ukazky/portfolio-z-praxe.pdf)
 
 ## Kazuistiky, praktický nácvik a kariérní pilot
 

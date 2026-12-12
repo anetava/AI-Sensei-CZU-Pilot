@@ -272,6 +272,11 @@ export async function buildOriginalPreview(destination, {emulator = false} = {})
     for (const file of ['styles.css', 'studio.css', 'growth.css', 'theme.mjs', 'workshop-joint.jpg', 'ante-classroom.webp', 'case-kitchen-portions.webp']) {
       await copyFile(path.join(publicDir, file), path.join(temp, file));
     }
+    const examples = path.join(temp,'ukazky');
+    await mkdir(examples);
+    for (const file of ['fotografie-vysledek.png','portfolio-z-praxe.pdf']) {
+      await copyFile(path.join(publicDir,'ukazky',file),path.join(examples,file));
+    }
     for (const name of (await readdir(path.join(publicDir, 'locales'))).filter(
       (name) => name.endsWith('.json'),
     )) {

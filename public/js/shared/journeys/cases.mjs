@@ -32,7 +32,13 @@ const assessmentExample = {
 };
 
 function cardPreview(card, item, title, persisted, university) {
-  if (!text(item?.story) && !text(item?.title)) return university ? seminarExample : caseExample;
+  if (!text(item?.story) && !text(item?.title)) {
+    const illustrative = university ? seminarExample : caseExample;
+    const reasoning = university
+      ? 'Dobrovolníci mohli mít větší motivaci už před konzultacemi. Potřebuji srovnat výchozí výsledky obou skupin a způsob výběru.'
+      : 'Obsazeno bylo 18 z 24 míst, tedy 75 %. Pro druhý termín si vyžádám počet odmítnutých zájemců a jejich časové možnosti.';
+    return {...illustrative, rows:[...illustrative.rows, record('Ukázka obhajoby',reasoning)]};
+  }
   const picture=localPicture(item.media);
   return {
     kind: persisted ? 'live' : 'sample',

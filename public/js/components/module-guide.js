@@ -1,3 +1,4 @@
+import {workedExample} from '../shared/worked-examples.mjs';
 import {LitElement, html, css, nothing} from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 
 function localMedia(media) {
@@ -60,6 +61,7 @@ export class ModuleGuide extends LitElement {
     .sample dd { display: inline; font-size: .86rem; }
     details { margin-top: .38rem; } summary { cursor: pointer; color: var(--accent); font-weight: 700; font-size: .81rem; width: fit-content; padding: .22rem 0; }
     summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .artifact {display:inline-block;color:var(--accent);font-weight:700;font-size:.8rem;margin-top:.5rem;text-underline-offset:.17em}.artifact:focus-visible {outline:2px solid currentColor;outline-offset:3px}
     .note { font-size: .77rem; margin-top: .45rem; }
     :host([compact]) .work, :host([compact]) .sample { padding-block: .8rem; }
     :host([compact]) .action { font-size: 1.1rem; } :host([compact]) ol { margin-block-start: .4rem; }
@@ -97,6 +99,7 @@ export class ModuleGuide extends LitElement {
     const rows = (example.rows || []).filter(row => row?.value !== '' && row?.value != null);
     const visible = rows.length > 3 ? 2 : rows.length;
     const photo = localMedia(example.media);
+    const artifact=example.kind==='live' ? null : workedExample(guide.id,guide.language || 'cs');
     const sampleLabel = example.kind === 'live' ? (en ? 'Preview of your work' : 'Náhled z vaší práce') : (en ? 'Illustrative outcome' : 'Modelová ukázka výsledku');
     return html`<section class="guide" aria-label=${(en ? 'Workflow · ' : 'Průběh · ') + guide.title} lang=${en ? 'en' : 'cs'}>
       <div class="work">
@@ -112,6 +115,7 @@ export class ModuleGuide extends LitElement {
         <div class=${photo ? 'with-photo' : ''}><div>${this._rows(rows.slice(0,visible))}
           ${rows.length > visible ? html`<details><summary>${en ? 'Full example' : 'Celá ukázka'}</summary>${this._rows(rows.slice(visible))}</details>` : nothing}
         </div>${photo ? html`<img src=${photo.src} alt=${photo.alt} loading="lazy">` : nothing}</div>
+        ${artifact ? html`<a class="artifact" href=${artifact.href} target="_blank" rel="noopener noreferrer">${artifact.label} <span aria-hidden="true">↗︎</span></a>` : nothing}
         ${example.note ? html`<p class="note">${example.note}</p>` : nothing}
       </aside>
     </section>`;

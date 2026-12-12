@@ -30,6 +30,7 @@ test('teachers inspect an outcome for every available activity and open the same
   const sample=workbench.locator('article');
   await expect(sample.getByRole('heading')).toHaveText('Kontrola porce před výdejem');
   await expect.poll(()=>sample.locator('img').evaluate(i=>i.naturalWidth)).toBeGreaterThan(300);
+  await expect(sample.getByRole('link',{name:/Vyplněný rozbor/})).toHaveAttribute('href','/ukazky/fotografie-vysledek.png');
   const evidence=process.env.ANTE_JOURNEY_EVIDENCE_DIR;
   if(evidence) {
     await mkdir(evidence,{recursive:true});
@@ -46,6 +47,11 @@ test('teachers inspect an outcome for every available activity and open the same
       await expect(sample.locator('h3')).not.toBeEmpty();
       assert.ok(await sample.locator('dd').count()>=2,id);
       await expect(sample.locator('.open')).toHaveAttribute('href','#'+id);
+      if (id === 'pedagogical-practice') {
+        const path=await sample.getByRole('link',{name:/Vyplněné portfolio/}).getAttribute('href');
+        const pdf=await teacher.evaluate(async url=>Array.from(new Uint8Array(await (await fetch(url)).arrayBuffer()).slice(0,5)),path);
+        assert.equal(String.fromCharCode(...pdf),'%PDF-');
+      }
     }
   }
   const find=workbench.getByRole('searchbox');

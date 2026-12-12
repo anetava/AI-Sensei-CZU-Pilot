@@ -1,3 +1,4 @@
+import {workedExample} from '../shared/worked-examples.mjs';
 import {LitElement, html, css, nothing} from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import {Localized} from '../utils/localization-mixin.js';
 import {moduleGroups, moduleExamples, moduleLabels, visibleModule} from '../shared/module-directory.mjs';
@@ -42,16 +43,16 @@ class ModuleWorkbench extends Localized(LitElement) {
     .paper-head h3{font-size:clamp(1.65rem,3.8cqi,3.2rem);line-height:1.02;letter-spacing:-.048em;font-weight:730;text-wrap:balance}
     .paper-head small{display:block;font-size:.76rem;line-height:1.3;font-weight:650;color:#514660;margin-bottom:.55rem}
     .illustrated img{width:100%;height:100%;min-height:8.7rem;object-fit:cover}
-    .samplelines{padding:.12rem 1.3rem .55rem}.samplelines div{padding:.62rem 0;border-bottom:1px solid #e6e1d8}.samplelines div:last-child{border:0}
+    .worked-example{display:inline-block;margin:0 1.3rem .8rem;font-size:.81rem;font-weight:720;color:#4d2b88;text-decoration:underline;text-underline-offset:.18em}.samplelines{padding:.12rem 1.3rem .55rem}.samplelines div{padding:.62rem 0;border-bottom:1px solid #e6e1d8}.samplelines div:last-child{border:0}
     dt{margin:0 0 .12rem;font-size:.75rem;line-height:1.3;font-weight:750;color:#655774}dd{font-size:.87rem;line-height:1.4}
-    .panel-foot{padding:.85rem 1.15rem .95rem;align-items:start;gap:.8rem;flex-wrap:wrap}
+    .panel-foot{padding:.85rem 3.6rem .95rem 1.15rem;align-items:start;gap:.8rem;flex-wrap:wrap}
     .rolelist{flex:1 1 16rem;display:grid;gap:.35rem;font-size:.78rem;line-height:1.34;color:#e3dbef}
     .rolelist b{font-weight:690;color:white;margin-inline-end:.4rem}.open,.clear{display:inline-flex;align-items:center;justify-content:center;gap:.75rem;text-decoration:none;border-radius:.42rem;padding:.65rem .85rem;font-size:.82rem;line-height:1.2;font-weight:750}
     .open{background:#eee7ff;color:#2d174b;align-self:end}.open:hover{background:white}.clear{color:var(--action);background:var(--surface);border:1px solid var(--line);margin-top:.6rem}
     .switch-choice{display:none}.empty{color:var(--muted);padding:1.2rem 0}.more{display:none}.rolelist p{margin:0}
     @container(max-width:700px){.body{grid-template-columns:1fr}.categories{gap:.15rem .9rem}.categories button{font-size:.79rem}.toolbar{gap:.6rem}
        .search{flex:1 1 12rem}.panel{grid-row:1}.choices{grid-row:2}.sampletop{padding:.65rem .85rem}.paper-head{padding:.85rem 1rem}.paper-head h3{font-size:1.85rem}
-       .illustrated img{min-height:6.8rem}.panel-foot{padding:.7rem .85rem}.choices .row{min-height:3.3rem}.samplelines{padding:0 .9rem .25rem}
+       .illustrated img{min-height:6.8rem}.panel-foot{padding:.7rem 2.85rem .7rem .85rem}.choices .row{min-height:3.3rem}.samplelines{padding:0 .9rem .25rem}
        .switch-choice{display:inline-flex;align-items:center;color:#fff;background:transparent;border:1px solid #b9aaca;padding:.55rem .65rem;border-radius:.42rem;font-size:.8rem;margin-left:auto}.more{display:block;color:var(--muted);font-size:.8rem;margin-bottom:.5rem}.choices{border:0}.choices .row:first-of-type{border-top:1px solid var(--line)}}
   `;
   selectGroup(id) {
@@ -80,6 +81,7 @@ class ModuleWorkbench extends Localized(LitElement) {
     const guide = selected && moduleExamples(this._currentLang)[selected];
     const ex = guide?.example;
     const picture = ex?.media;
+    const artifact = workedExample(selected,this._currentLang);
     const arrow = html`<svg aria-hidden="true" class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>`;
     return html`<section aria-labelledby="activity-title">
       <div class="toolbar"><h2 id="activity-title">${this.t('workbench.title')}</h2>
@@ -96,6 +98,7 @@ class ModuleWorkbench extends Localized(LitElement) {
             <div class=${picture?'illustrated':''}><div class="paper-head"><small>${guide.title}</small><h3 tabindex="-1">${ex.title}</h3></div>
               ${picture ? html`<img src=${picture.src} alt=${picture.alt}>` : nothing}</div>
             <dl class="samplelines">${ex.rows.slice(0,3).map(row=>html`<div><dt>${row.label}</dt><dd>${row.value}</dd></div>`)}</dl>
+            ${artifact ? html`<a class="worked-example" href=${artifact.href} target="_blank" rel="noopener noreferrer">${artifact.label} <span aria-hidden="true">↗︎</span></a>` : nothing}
           </div>
           <div class="panel-foot"><div class="rolelist"><p><b>${guide.teacherLabel || this.t('workbench.teacher')}</b>${guide.teacher}</p><p><b>${guide.learnerLabel || this.t('workbench.learner')}</b>${guide.learner}</p></div>
             <button type="button" class="switch-choice" @click=${()=>this.renderRoot.querySelector('.row.current .choice')?.focus()}>${this.t('workbench.available')}</button>
