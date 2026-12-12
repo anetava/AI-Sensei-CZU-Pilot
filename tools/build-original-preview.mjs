@@ -9,10 +9,9 @@ import {
   rm,
   rename,
   readdir,
-  cp,
-  lstat,
 } from 'node:fs/promises';
 import { build } from 'esbuild';
+import { CABINET_EMULATOR_PROJECT } from '../public/js/firebase-project.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const stage = path.join(root, 'staging/original');
@@ -42,7 +41,6 @@ const markedUrl = 'https://cdn.jsdelivr.net/npm/marked/lib/marked.esm.js';
 export async function bundleOriginal({
   outfile,
   mode = 'preview',
-  adaptioDemoBase,
 }) {
   if (!['preview', 'firebase'].includes(mode))
     throw new Error('Unsupported original application build mode.');
@@ -61,9 +59,6 @@ export async function bundleOriginal({
     target: 'es2022',
     define: {
       __ANTE_LOCAL_PREVIEW__: JSON.stringify(mode === 'preview'),
-      ...(mode === 'preview' && adaptioDemoBase
-        ? { __ANTE_ADAPTIO_DEMO_BASE__: JSON.stringify(adaptioDemoBase) }
-        : {}),
     },
     plugins: [
       {
@@ -134,9 +129,7 @@ const globals = [
     'driver.js/dist/driver.js.iife.js',
   ],
 ];
-const frameOrigin =
-  'https://adaptio-pruvodce-ucitele.aneta-vadovicova.chatgpt.site';
-const policy = (localAdaptio) =>
+const policy = emulator =>
   [
     "default-src 'none'",
     "script-src 'self'",
@@ -145,50 +138,16 @@ const policy = (localAdaptio) =>
     "img-src 'self' data: blob:",
     "worker-src 'self' blob:",
     "media-src 'self' blob: data:",
-    "connect-src 'self'",
-    localAdaptio ? "frame-src 'self'" : 'frame-src ' + frameOrigin,
+    emulator ? "connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080 http://127.0.0.1:9199 http://127.0.0.1:5001" : "connect-src 'self'",
+    "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
   ].join('; ');
 const banner =
-  '<aside id="preview-bar" aria-label="Testovací prostředí"><span><strong>Testovací ANTE Studio</strong><span id="preview-identity"></span> · <span id="preview-note">Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.</span></span><span id="preview-accounts" hidden><button type="button" data-role="professor">Vstoupit jako ukázkový učitel</button><button type="button" data-role="student">Vstoupit jako ukázkový student</button></span><span id="preview-links"><a id="preview-institution" href="/institution/?role=admin" target="_blank" rel="noopener noreferrer" hidden>Správa ukázkové školy</a> <a id="preview-second-role" target="_blank" rel="noopener noreferrer" hidden></a></span></aside>';
+  '<aside id="preview-bar" aria-label="Testovací prostředí"><span><strong>Testovací ANTE Studio</strong><span id="preview-identity"></span> · <span id="preview-note">Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.</span></span><span id="preview-accounts" hidden><button type="button" data-role="professor">Vstoupit jako ukázkový učitel</button><button type="button" data-role="student">Vstoupit jako ukázkový student</button></span><span id="preview-links"><label id="school-roles-label">Ukázková role <select id="school-roles" aria-label="Otevřít školní roli"><option value="">Vybrat…</option><option value="professor">Začínající učitel</option><option value="experienced">Zkušený učitel</option><option value="mentor">Uvádějící učitel</option><option value="director">Ředitelka školy</option><option value="instructor">Instruktor firmy</option><option value="student">Žák · první účet</option><option value="learner2">Žák · druhý účet</option><option value="learner3">Žák · třetí účet</option></select></label> <a id="preview-institution" href="/institution/?role=admin" target="_blank" rel="noopener noreferrer" hidden>Správa ukázkové školy</a> <a id="preview-second-role" target="_blank" rel="noopener noreferrer" hidden></a></span></aside>';
 
-// Include only a separately prepared static demonstration. Never copy a checkout
-// or provider source into a preview, including its configuration and credentials.
-async function copyAdaptioDemo(source, target) {
-  const allowedAssets = /\.(?:html|css|js|mjs|png|svg|ico|webp|woff2|txt)$/i;
-  async function check(dir) {
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      if (
-        entry.name.startsWith('.') ||
-        (!entry.isFile() && !entry.isDirectory())
-      )
-        throw new Error('Unsupported companion asset.');
-      if (entry.isDirectory()) await check(path.join(dir, entry.name));
-      else if (!allowedAssets.test(entry.name))
-        throw new Error('Unexpected companion asset type: ' + entry.name);
-    }
-  }
-  if (
-    !(await lstat(source)).isDirectory() ||
-    !(await lstat(path.join(source, 'index.html'))).isFile()
-  )
-    throw new Error('Missing Adaptio demo entry point.');
-  await check(source);
-  await cp(source, target, {
-    recursive: true,
-    errorOnExist: true,
-    force: false,
-  });
-  const entry = path.join(target, 'index.html');
-  const html = await readFile(entry, 'utf8');
-  const stylesheet = '<link rel="stylesheet" href="../institution/writing.css">';
-  const branded = html.replace(/ · (?:ANTE Academy|Antevia)<\/title>/, ' · ANTE Studio</title>');
-  await writeFile(entry, branded.includes(stylesheet) ? branded : branded.replace('</head>', stylesheet + '</head>'));
-}
-
-export async function buildOriginalPreview(destination, { adaptioDist } = {}) {
+export async function buildOriginalPreview(destination, {emulator = false} = {}) {
   const output = path.resolve(destination);
   await mkdir(path.dirname(output), { recursive: true });
   const temp = await mkdtemp(
@@ -198,27 +157,33 @@ export async function buildOriginalPreview(destination, { adaptioDist } = {}) {
     await Promise.all(
       ['js', 'vendor', 'locales'].map((dir) => mkdir(path.join(temp, dir))),
     );
-    if (adaptioDist)
-      await copyAdaptioDemo(
-        path.resolve(adaptioDist),
-        path.join(temp, 'adaptio'),
-      );
     const institution = path.join(temp, 'institution');
     await mkdir(institution);
-    // Only the browser-local demonstration. The authenticated Firebase entry point has its own build.
-    const demoFiles = ['index.html','workspace.mjs','workspace.css','writing.css','data.mjs','lesson.mjs','lesson.css','podily.webm'];
-    for (const file of demoFiles)
-      await copyFile(path.join(publicDir, 'institution', file), path.join(institution, file));
-    const demoIndex = path.join(institution, 'index.html');
-    const demoHtml = (await readFile(demoIndex, 'utf8'))
-      .replace('<div data-demo-root>', '<div data-demo-root="cabinet">')
-      .replace(/<title>[^<]*<\/title>/, '<title>Akademie Horizont · ANTE Studio</title>')
-      .replace('<head>',
-      '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; media-src \'self\'; base-uri \'none\'; form-action \'none\'"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">');
-    await writeFile(demoIndex, demoHtml);
+    if (emulator) {
+      // The SDK validates the host too. A copied build cannot address a live project.
+      const configuration = path.join(temp,'__','firebase');
+      await mkdir(configuration,{recursive:true});
+      const projectId = CABINET_EMULATOR_PROJECT;
+      await writeFile(path.join(configuration,'init.json'),JSON.stringify({
+        projectId, apiKey:'local-emulator', appId:'local-emulator',
+        storageBucket:projectId+'.appspot.com', authDomain:projectId+'.firebaseapp.com',
+      }));
+      await copyFile(path.join(publicDir,'institution','writing.css'),path.join(institution,'writing.css'));
+    } else {
+      // Only the browser-local demonstration. The authenticated Firebase entry point has its own build.
+      const demoFiles = ['index.html','workspace.mjs','workspace.css','writing.css','data.mjs','lesson.mjs','lesson.css','podily.webm'];
+      for (const file of demoFiles)
+        await copyFile(path.join(publicDir, 'institution', file), path.join(institution, file));
+      const demoIndex = path.join(institution, 'index.html');
+      const demoHtml = (await readFile(demoIndex, 'utf8'))
+        .replace('<div data-demo-root>', '<div data-demo-root="cabinet">')
+        .replace(/<title>[^<]*<\/title>/, '<title>Akademie Horizont · ANTE Studio</title>')
+        .replace('<head>',
+        '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; media-src \'self\'; base-uri \'none\'; form-action \'none\'"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">');
+      await writeFile(demoIndex, demoHtml);
+    }
     await bundleOriginal({
-      outfile: path.join(temp, 'js/app.js'),
-      adaptioDemoBase: adaptioDist ? '/adaptio/' : undefined,
+      outfile: path.join(temp, 'js/app.js'), mode: emulator ? 'firebase' : 'preview',
     });
     let html = await readFile(path.join(publicDir, 'index.html'), 'utf8');
     html = html.replace(
@@ -228,10 +193,10 @@ export async function buildOriginalPreview(destination, { adaptioDist } = {}) {
     html = html.replace(
       '<head>',
       '<head>\n<meta http-equiv="Content-Security-Policy" content="' +
-        policy(Boolean(adaptioDist)) +
+        policy(emulator) +
         '">\n<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><link rel="icon" href="data:,">',
     );
-    html = html.replace(/(<body[^>]*>)/, '$1' + banner);
+    if (!emulator) html = html.replace(/(<body[^>]*>)/, '$1' + banner);
     for (const [url, source] of globals) {
       if (!html.includes(url))
         throw new Error('Expected upstream asset is absent: ' + source);
@@ -304,7 +269,7 @@ export async function buildOriginalPreview(destination, { adaptioDist } = {}) {
       path.join(temp, 'vendor/licenses.txt'),
       licenses.join('\n\n'),
     );
-    for (const file of ['styles.css', 'studio.css', 'workshop-joint.jpg', 'ante-classroom.webp']) {
+    for (const file of ['styles.css', 'studio.css', 'growth.css', 'theme.mjs', 'workshop-joint.jpg', 'ante-classroom.webp']) {
       await copyFile(path.join(publicDir, file), path.join(temp, file));
     }
     for (const name of (await readdir(path.join(publicDir, 'locales'))).filter(
@@ -327,8 +292,6 @@ if (
 ) {
   if (!process.argv[2]) throw new Error('Expected a new output directory.');
   console.log(
-    await buildOriginalPreview(process.argv[2], {
-      adaptioDist: process.argv[3],
-    }),
+    await buildOriginalPreview(process.argv[2],{emulator:process.argv[3] === '--emulator'}),
   );
 }

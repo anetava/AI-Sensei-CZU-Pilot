@@ -45,6 +45,7 @@ export class ProfessorHeader extends Localized(LitElement) {
                         </div>
 
                         <div class="flex items-center gap-4">
+                            <ante-theme-switch></ante-theme-switch>
                             <div class="flex items-center gap-3 pl-4 border-l border-slate-200">
                                 <div class="text-right hidden sm:block">
                                     <div class="text-sm font-medium text-slate-900">${this.userEmail}</div>

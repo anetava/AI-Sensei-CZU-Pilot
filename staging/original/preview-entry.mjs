@@ -33,7 +33,9 @@ let requestedRole = pageUrl.searchParams.get('previewRole');
 if (requestedRole !== null) {
   pageUrl.searchParams.delete('previewRole');
   history.replaceState(history.state, '', pageUrl);
-  if (!Object.hasOwn(accounts, requestedRole) || auth.currentUser) requestedRole = null;
+  if (!Object.hasOwn(accounts, requestedRole)) requestedRole = null;
+  else if (auth.currentUser && auth.currentUser.uid !== accounts[requestedRole].uid) sessionStorage.removeItem('ante-original-preview-account-v1');
+  else if (auth.currentUser) requestedRole=null;
 }
 function updateBar() {
   const language = labels[translationService.currentLanguage] || labels.cs;
@@ -52,8 +54,9 @@ function updateBar() {
     secondRole.textContent = target === 'student' ? language.openStudent : language.openTeacher;
   }
 }
+let demoChoice=null;
 function prepareForm(view) {
-  const identity = accounts[view?._selectedRole];
+  const identity = accounts[demoChoice || view?._selectedRole];
   const email = view?.querySelector('#login-email'),
     password = view?.querySelector('#login-password');
   if (!identity || !email || !password) return;
@@ -72,7 +75,8 @@ function observeLogin() {
   }
 }
 async function enterAs(view, role) {
-  view._selectRole(role);
+  demoChoice=role;
+  view._selectRole(accounts[role].role);
   await view.updateComplete;
   prepareForm(view);
   view.querySelector('#login-email')?.form.requestSubmit();
@@ -110,3 +114,17 @@ document.addEventListener(
   },
   true,
 );
+
+const schoolRoles=document.querySelector('#school-roles');
+schoolRoles.addEventListener('change',()=>{
+  const key=schoolRoles.value;
+  if(!Object.hasOwn(accounts,key))return;
+  const desk=({director:'leadership',instructor:'partner'})[key];
+  const url=new URL('/',location.origin);
+  url.searchParams.set('previewRole',key);
+  url.searchParams.set('institution','horizont');
+  if(desk)url.searchParams.set('schoolDesk',desk);
+  url.hash=desk || (key==='mentor'?'adaptio/mentor':accounts[key].role==='professor'?'adaptio':'student/practice');
+  schoolRoles.value='';
+  window.open(url.href,'_blank','noopener,noreferrer');
+});

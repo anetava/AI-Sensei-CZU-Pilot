@@ -1,6 +1,23 @@
 # Stav vývoje ANTE Academy
 
-11. prosince 2026 · větev `ante-institution-v2`
+12. prosince 2026 · větev `ante-institution-v2`
+
+## Profesní rozvoj a odborné vyučování
+
+[Otevřít učitelské Adaptio](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#adaptio) · [Otevřít vedení Akademie Horizont](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=director&institution=horizont&schoolDesk=leadership#leadership) · [Scénář v osmi ukázkových účtech](docs/ANTE_ORIGINAL_PREVIEW.md).
+
+| Oblast | Realizované a testovatelné činnosti |
+|---|---|
+| Adaptio Start a Grow | Přihlášený učitel pracuje přímo v kabinetu. Má osm upravitelných adaptačních milníků, vlastní cíle, sebehodnocení u konkrétní kompetence, doporučené mikrolekce a osobní priority. Katalog rozlišuje společný KRAAU, oborový zdroj, návrhy pro školní použití, DigCompEdu a UNESCO. |
+| Nácvik, pozorování a portfolio | Učitel může reagovat v osmi didaktických situacích, zkusit prostorové uspořádání pracoviště nebo časově komentovat vlastní audio a video. Porovná své pokusy a vybere konkrétní doklady do českého PDF. Při dokládání rozlišuje skutečnou výuku, pozorování a simulaci. Připojení původního souboru k uloženému pokusu je v autentizované sestavě samostatná volba s limitem 16 MiB. |
+| Mentor a sborovna | Vedení určí účel a dvojici. Jen aktivně přidělený mentor a autor vidí výslovně sdílený zápis. Při odvolání nebo novém přiřazení se dřívější oprávnění neobnovuje. Učitel může příspěvek do sborovny sdílet, přijímat reakce a stáhnout jej. |
+| Praktická výuka | Učitel přidá otázku k připravenosti a fotografický úkol. Student označí místo, odevzdá odpověď, obdrží reakci a může práci dopracovat. Po reakci učitele může odeslat vlastní reflexi. Centrum upozornění vede ke konkrétnímu zadání. |
+| Adaptio Coach a AI spolupracovníci | Šest kontextových způsobů práce s povoleným poskytovatelem, kontrola práva ke zdroji, předání pouze vybraného úryvku, kvóta a audit bez obsahu rozhovoru. V soukromé ukázce jsou k dispozici redakčně připravené otázky a nástroje. Přijetí návrhu a uložení do portfolia řídí učitel. |
+| Vedení a firma | Vlastní pohled vedení, dobrovolné žádosti o metodickou podporu, plánování a tisk opatření, souhrn výuky, přidělení mentoringu a schvalování stáží. Instruktor může zadat a sledovat vlastní nabídku. Agregace vychází z doložených aktivit. Počty žádostí či studentských prací mají pravidla pro malé skupiny. |
+
+**Rozsah ověření.** Vývojová větev obsahuje dvě sestavy stejných obrazovek. Soukromá online ukázka sdílí fiktivní data mezi kartami téhož prohlížeče. Databázové kontroly používají Firebase Auth, Firestore a Storage v izolovaných emulátorech, samostatné účty a obě sady pravidel. Prověřují také souběžnou úpravu, dotazy mezi institucemi, odvolání mentoringu, výběr podkladů pro kouče a přístup ke zvuku a videu. Volání skutečného placeného modelu a společný vzdálený pilot na různých zařízeních vyžadují oprávněné oddělené prostředí. Podrobnosti popisují [převod původního Adaptia](docs/adaptio-integration.md) a [mezinárodní rešerše a metodika](docs/research-teacher-growth.md).
+
+**Otevřené části zadání.** Plné pokrytí místního ŠVP, ověření výkonu ve skutečné výuce, školní retenční lhůty, sdílení mediálního souboru s mentorem, napojení na evidenci zaměstnavatelů a empirické ověření doporučení vyžadují další vývoj nebo spolupráci pilotní školy. Souhrny a školní plány pracují s konkrétní evidencí v aplikaci. Hotový inspekční nebo výroční výkaz z nich současná verze nesestavuje.
 
 ## Co si vyzkoušet
 
@@ -22,7 +39,7 @@ Přehled jednotlivých modulů, skutečně ověřených průchodů a otevřenýc
 
 ## Ověření a technická rozhodnutí
 
-- Veřejně provozovaná aplikace má vlastní vydávací postup. Tato větev rozšiřuje stávající obrazovky. Testovací sestava používá původní vstupní moduly a oddělený datový adaptér s fiktivními záznamy. Modelová volání a mikrofon jsou v soukromé ukázce vypnuté. Soukromá distribuce Adaptia má vlastní sestavovací postup.
+- Veřejně provozovaná aplikace má vlastní vydávací postup. Tato větev rozšiřuje stávající obrazovky. Testovací sestava používá původní vstupní moduly a oddělený datový adaptér s fiktivními záznamy. Soukromá ukázka nevolá cloudový model. Vlastní audio a video lze otevřít pro lokální pozorování. Adaptio je součástí společné sestavy kabinetu.
 - `npm run verify:ante` spouští jednotkové testy, překlad backendu, testy pravidel, skutečná volání s databázovým emulátorem a průchody Chromiem. Závislosti pro kořen, obě sady funkcí a sestavu kabinetu nainstalujte podle [návodu](docs/ANTE_AUTHENTICATED_STAGE.md). Použijte aktuální Node 22, JDK 21 a odpovídající Chromium.
 - Editor ukládá změny existujících lekcí po polích a váže rozepsané změny na konkrétní lekci a účet. Regresní test zahrnuje rychlé přiřazení třídy a publikaci, přepnutí lekce při psaní i odstranění poslední položky média.
 - Původní publikované lekce se čtou podle oprávnění vlastníka a členství ve třídě. Větvení, hlasování a odevzdávky mají samostatná pravidla. Výsledky této kontroly se vztahují na ověřené cesty. Další starší moduly potřebují vlastní revizi.

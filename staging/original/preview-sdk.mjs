@@ -1,3 +1,5 @@
+import { learningRollup } from '../../functions/src/school-rollup.ts';
+import { demoPeople, schoolAccounts, schoolFixtures, schoolId, professionalSchoolDocuments } from './professional-school.mjs';
 import {lessonPassages,lessonTutor} from '../../functions/src/lesson-tutor.ts';
 import { sampleCourses } from './sample-courses.mjs';
 
@@ -8,20 +10,7 @@ const accountKey = 'ante-original-preview-account-v1';
 const courseEditionKey = 'ante-original-preview-courses-edition';
 const rooms = 'ukazkova-trida';
 export const previewPassword = 'Ukazka-ANTE';
-export const accounts = Object.freeze({
-  professor: {
-    uid: 'preview-ucitel',
-    role: 'professor',
-    email: 'ucitel@ante.test',
-    displayName: 'Ukázkový učitel',
-  },
-  student: {
-    uid: 'preview-student',
-    role: 'student',
-    email: 'student@ante.test',
-    displayName: 'Ukázkový student',
-  },
-});
+export const accounts = schoolAccounts;
 export class Timestamp {
   constructor(seconds, nanoseconds = 0) {
     this.seconds = seconds;
@@ -49,25 +38,7 @@ export class Timestamp {
 function fixtures() {
   const { professor, student } = accounts;
   const now = Timestamp.now();
-  const records = {};
-  for (const user of Object.values(accounts))
-    records['users/' + user.uid] = {
-      ...user,
-      name: user.displayName,
-      memberOfGroups: user.role === 'student' ? [rooms] : [],
-      createdAt: now,
-    };
-  records['students/' + student.uid] = { ...records['users/' + student.uid] };
-  records['groups/' + rooms] = {
-    title: 'Ukázková třída',
-    name: 'Ukázková třída',
-    ownerId: professor.uid,
-    ownerName: professor.displayName,
-    joinCode: 'ANTE00',
-    studentIds: [student.uid],
-    students: [student.uid],
-    createdAt: now,
-  };
+  const records = professionalSchoolDocuments(now);
   records['lessons/overeni-zdroje'] = {
     id: 'overeni-zdroje',
     title: 'Jak ověřit zdroj',
@@ -155,14 +126,24 @@ export const db = { path: '' },
 export async function initializeFirebase() {
   await withDatabaseLock(() => {
     const records = loadDocuments();
-    if (localStorage.getItem(courseEditionKey) === '1') return;
-    if (Object.hasOwn(records, 'groups/' + rooms)) {
-      const courses = sampleCourses(accounts.professor.uid, rooms, Timestamp.now());
-      for (const [path, lesson] of Object.entries(courses))
-        if (!Object.hasOwn(records, path)) records[path] = lesson;
-      localStorage.setItem(databaseKey, serialize(records));
+    const edition=localStorage.getItem(courseEditionKey);
+    if(edition === '2') return;
+    if(edition!=='1' && Object.hasOwn(records,'groups/'+rooms)){
+      for(const [path,lesson] of Object.entries(sampleCourses(accounts.professor.uid,rooms,Timestamp.now())))
+        if(!Object.hasOwn(records,path)) records[path]=lesson;
     }
-    localStorage.setItem(courseEditionKey, '1');
+    const fixture=fixtures(), school=schoolFixtures();
+    for(const [path,record] of Object.entries(fixture)){
+      if(!(path in school || path.startsWith('users/') || path.startsWith('students/')))continue;
+      if(!Object.hasOwn(records,path))records[path]=record;
+      else if(path.startsWith('users/') && !records[path].institutionId)records[path].institutionId=schoolId;
+    }
+    const group=records['groups/'+rooms];
+    if(group)for(const key of ['studentIds','students']){
+      if(Array.isArray(group[key])) group[key]=[...new Set([...group[key],demoPeople.learner2.uid,demoPeople.learner3.uid])];
+    }
+    localStorage.setItem(databaseKey,serialize(records));
+    localStorage.setItem(courseEditionKey,'2');
   });
 }
 export function onAuthStateChanged(_auth, callback) {
@@ -181,7 +162,7 @@ export async function signInWithEmailAndPassword(_auth, email, password) {
     throw Object.assign(new Error('Použijte ukázkový účet.'), {
       code: 'auth/invalid-credential',
     });
-  storageFor(accountKey).setItem(accountKey, identity.role);
+  storageFor(accountKey).setItem(accountKey,Object.keys(accounts).find(k=>accounts[k]===identity));
   authListeners.forEach((callback) => callback(auth.currentUser));
   return { user: auth.currentUser };
 }
@@ -528,6 +509,37 @@ async function previewClassReport(action, data) {
 export function httpsCallable(_functions, name) {
   return async (data) => {
     requireUser();
+    if(name==='professionalCoach' && data?.action==='availability')return {data:{available:false}};
+    if(name==='schoolLearningSummary'){
+      const records=loadDocuments(),prefix='institutions/'+schoolId+'/';
+      if(data?.institutionId!==schoolId || records[prefix+'members/'+auth.currentUser.uid]?.role!=='admin')throw Error('Chybí oprávnění vedení této školy.');
+      const children=base=>Object.entries(records).filter(([key])=>key.startsWith(base+'/') && !key.slice(base.length+1).includes('/'));
+      const rollup=learningRollup();
+      for(const [path,room] of children(prefix+'classes')){
+        const groupId=path.split('/').pop(),owner=room.teacherId;
+        rollup.classroom(children(path+'/assignments').filter(([,a])=>a.published===true).length);
+        if(records[prefix+'members/'+owner]?.role!=='teacher'||records['groups/'+groupId]?.ownerId!==owner)continue;
+        for(const [photo] of children('groups/'+groupId+'/workshopHosts/'+owner+'/photos')){
+          rollup.photo();
+          for(const [answer,row] of children(photo+'/answers')){
+            const uid=answer.split('/').pop(),member=records[prefix+'members/'+uid];
+            if(member?.role==='student' && member.classIds?.includes(groupId))rollup.answer(uid,row.state,Boolean(row.reflectedAt));
+          }
+        }
+      }
+      return {data:rollup.result()};
+    }
+    if(name==='schoolSupportSummary'){
+      const records=loadDocuments(),prefix='institutions/'+schoolId+'/';
+      if(data?.institutionId!==schoolId || records[prefix+'members/'+auth.currentUser.uid]?.role!=='admin')throw Error('Chybí oprávnění vedení této školy.');
+      const counts=new Map();
+      for(const [key,value] of Object.entries(records)){
+        if(!key.startsWith(prefix+'supportRequests/'))continue;
+        const id=key.slice((prefix+'supportRequests/').length);
+        if(records[prefix+'members/'+id]?.role==='teacher')counts.set(value.topic,(counts.get(value.topic)||0)+1);
+      }
+      return {data:{threshold:5,topics:[...counts].filter(([,n])=>n>=5).map(([topic,count])=>({topic,count})),source:'Dobrovolné volby aktuálních učitelů ukázkové školy.'}};
+    }
     if (name==='generateClassReport' || name==='exportAnonymizedData') return previewClassReport(name,data);
     const { role } = auth.currentUser;
     if (name === 'getAiAssistantResponse' && data?.mode !== 'simulation' && typeof data?.lessonId === 'string' &&

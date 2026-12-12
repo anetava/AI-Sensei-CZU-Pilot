@@ -56,6 +56,31 @@ service firebase.storage {
     }
     // ---------------------------------------------
 
+    // One immutable, explicitly retained recording belongs to one private rehearsal.
+    match /teacher_observations/{teacherId}/{mediaId} {
+      function self() {
+        return isProfessor() && request.auth.uid == teacherId
+          && mediaId.matches('[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}');
+      }
+      function linked() {
+        return firestore.get(/databases/(default)/documents/users/$(teacherId)/professionalRecords/$(mediaId)).data;
+      }
+      function linkedIn(states) {
+        return firestore.exists(/databases/(default)/documents/users/$(teacherId)/professionalRecords/$(mediaId))
+          && linked().type == 'rehearsal' && linked().fields.get('mediaId','') == mediaId
+          && linked().fields.get('mediaStatus','') in states;
+      }
+      allow get: if self() && linkedIn(['pending','ready']);
+      allow create: if resource == null && self() && linkedIn(['pending']) && request.resource.size > 0
+        && request.resource.size <= 16 * 1024 * 1024
+        && request.resource.contentType.matches('(audio/(mpeg|mp4|ogg|wav|x-wav|webm)|video/(mp4|ogg|webm|quicktime))')
+        && request.resource.contentType == linked().fields.mediaType
+        && request.resource.metadata.keys().hasOnly(['sha256'])
+        && request.resource.metadata.sha256.matches('[a-f0-9]{64}')
+        && request.resource.metadata.sha256 == linked().fields.mediaHash;
+      allow delete: if self() && linkedIn(['deleting']);
+    }
+
     // Default deny all other paths
     match /{allPaths=**} {
       allow read, write: if false;

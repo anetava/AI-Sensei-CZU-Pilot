@@ -25,7 +25,7 @@
     "projects_desc": "Defina o desafio, as etapas e a defesa final.",
     "live": "Aula ao vivo",
     "live_desc": "Faça uma pergunta à turma e acompanhe as respostas.",
-    "agents": "Estúdio de agentes",
+    "agents": "Colaboradores de IA",
     "agents_desc": "Escolha as fontes e revise uma proposta de aula.",
     "lab": "Simulação de decisões",
     "lab_desc": "Tome decisões e explore suas consequências.",
@@ -40,13 +40,15 @@
     "page_missing": "Página não encontrada"
   },
   "teacher_tools": {
+        "own_portfolio": "Meu portfólio",
+        "own_alerts": "Avisos",
     "embed_open": "Experimentar o Adaptio no portal",
     "embed_close": "Fechar demonstração",
     "embed_title": "Demonstração do Adaptio",
     "embed_fallback": "Abrir o Adaptio em outra aba",
     "menu": "Menu do professor",
     "close_menu": "Fechar menu",
-    "adaptio": "Adaptio",
+    "adaptio": "Meu desenvolvimento profissional · Adaptio",
     "feedback": "Feedback",
     "adaptio_title": "Adaptio para professores",
     "adaptio_intro": "Planeje o período de integração em conjunto com o professor iniciante ou o professor mentor.",
@@ -795,7 +797,7 @@
   },
   "nav": {
     "admin": "Administração",
-    "analytics": "Análise",
+    "analytics": "Resultados e análises",
     "classes": "Minhas Turmas",
     "creative_studio": "Estúdio Criativo",
     "dashboard": "Painel",
@@ -809,7 +811,7 @@
     "organization": "Organização",
     "practice": "Treinamento Prático",
     "settings": "Configurações",
-    "students": "Alunos"
+    "students": "Meus estudantes"
   },
   "podcast": {
     "audio_unavailable": "Áudio sendo gerado ou indisponível",

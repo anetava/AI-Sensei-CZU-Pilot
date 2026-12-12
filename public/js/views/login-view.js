@@ -252,12 +252,12 @@ export class LoginView extends Localized(LitElement) {
         return html`<div class="studio-entry">
             <header class="ante-login-identity">
                 <span class="studio-brand"><i class="via-sigil" aria-hidden="true"></i><strong>${this.t('common.app_name')}</strong></span>
-                <label class="ante-language">
+                <div class="growth-actions"><ante-theme-switch></ante-theme-switch><label class="ante-language">
                     <span>${this.t('studio.language')}</span>
                     <select aria-label=${this.t('studio.language')} @change=${event => translationService.changeLanguage(event.target.value)}>
                         ${SUPPORTED_LANGUAGES.map(lang => html`<option value=${lang.code} ?selected=${lang.code === this._currentLang}>${lang.name}</option>`)}
                     </select>
-                </label>
+                </label></div>
             </header>
             <main class="studio-entry-main" data-form=${this._selectedRole ? 'open' : 'closed'}>
                 <div class="studio-entry-content">

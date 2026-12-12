@@ -40,6 +40,9 @@ test(
         await workshop.getByText('Nové fotografické zadání').click();
         await workshop.getByText('Použít ukázku dřevěného spoje').click();
         await expect(workshop.getByLabel('Název úlohy')).toHaveValue('Kontrola dřevěného spoje');
+        await workshop.getByLabel('Přidat vstupní přípravu s otázkou').check();
+        await workshop.getByLabel('Podklad k přípravě').fill('Před kontrolou si přečtěte objednávku.');
+        await workshop.getByLabel('Přípravná otázka pro žáka').fill('Který údaj potřebujete z objednávky?');
         const photo = resolve('public/workshop-joint.jpg');
         await workshop.getByLabel('Vybrat vlastní fotografii').setInputFiles(photo);
         await workshop.getByLabel('Název úlohy').fill('Přejímka výrobku');
@@ -56,8 +59,13 @@ test(
         const work = student.locator('photo-exercise');
         assert.equal(await work.locator('img').getAttribute('src'), originalImage);
         await expect.poll(() => work.locator('img').evaluate((i) => i.naturalWidth)).toBeGreaterThan(300);
+        await expect(work.getByText('Který údaj potřebujete z objednávky?')).toBeVisible();
         await work.getByLabel('Co na tomto místě pozorujete?').fill('Oba díly odděluje mezera.');
         await work.getByLabel('Jaký další krok navrhujete a proč?').fill('Porovnám ji s výkresem.');
+        await work.getByRole('button', { name: 'Odevzdat učiteli' }).click();
+        await expect(work.getByLabel('Vaše odpověď na přípravnou otázku')).toBeFocused();
+        await expect(model.getByText('Zatím nikdo neodevzdal odpověď.')).toBeVisible();
+        await work.getByLabel('Vaše odpověď na přípravnou otázku').fill('Potřebuji předepsaný rozměr spoje.');
         await work.getByRole('button', { name: 'Odevzdat učiteli' }).click();
         await expect(work.getByRole('status')).toContainText('Označte místo');
         const zone = work.getByRole('button', { name: 'Vpravo uprostřed' });
@@ -66,12 +74,15 @@ test(
         await work.getByText('Uložit soukromý koncept').click();
         await expect(work.getByRole('status')).toHaveText('Koncept je uložený.');
         await expect(model).not.toContainText('Oba díly');
+        await expect(model).not.toContainText('Potřebuji předepsaný rozměr spoje.');
         await student.reload();
         await studentPractice();
         await expect(zone).toHaveAttribute('aria-pressed', 'true');
         await expect(work.getByLabel('Co na tomto místě pozorujete?')).toHaveValue('Oba díly odděluje mezera.');
+        await expect(work.getByLabel('Vaše odpověď na přípravnou otázku')).toHaveValue('Potřebuji předepsaný rozměr spoje.');
         await work.getByRole('button', { name: 'Odevzdat učiteli' }).click();
         await expect(model).toContainText('Oba díly odděluje mezera.');
+        await expect(model).toContainText('Potřebuji předepsaný rozměr spoje.');
         await model.getByLabel('Zpětná vazba učitele').fill('Upřesněte místo kontroly.');
         await model.getByText('Vrátit k dopracování').click();
         await expect(work).toContainText('Upřesněte místo kontroly.');
@@ -88,6 +99,12 @@ test(
         await expect(work.locator('details[open]')).toContainText('Upřesněte místo kontroly.');
         await model.getByText('Uzavřít příjem odpovědí').click();
         await expect(student.locator('photo-workshop option:checked')).toContainText('Uzavřené');
+        await work.getByLabel('Moje reflexe po zpětné vazbě').fill('Nyní dokážu srovnání vysvětlit.');
+        await work.getByRole('button', { name:'Odeslat reflexi učiteli' }).click();
+        await expect(model).toContainText('Nyní dokážu srovnání vysvětlit.');
+        await work.getByLabel('Moje reflexe po zpětné vazbě').fill('Příště vysvětlím také důvod kontroly.');
+        await work.getByRole('button', { name:'Uložit opravenou reflexi' }).click();
+        await expect(model).toContainText('Příště vysvětlím také důvod kontroly.');
         await model.getByText('Znovu otevřít zadání').click();
         await expect(student.locator('photo-workshop option:checked')).toContainText('Otevřené');
 

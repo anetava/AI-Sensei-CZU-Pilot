@@ -1,3 +1,5 @@
+import './views/professor/school-professional-portal.js';
+import { professionalWorkspace } from './services/professional-growth.js';
 import { rememberLegacyClaims } from "./utils/legacy-access.mjs";
 import { initializeFirebase, auth, db } from './firebase-init.js';
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -38,6 +40,25 @@ async function main() {
             // Zobrazíme loading ihneď, lebo získavanie roly môže trvať
             showGlobalSpinner(translationService.t('common.app_setting_account'));
 
+            let desk = new URLSearchParams(location.search).get('schoolDesk');
+            if (!desk) {
+                try {
+                    const membership = await professionalWorkspace(user.uid).school();
+                    desk = ({admin:'leadership', instructor:'partner'})[membership?.role];
+                } catch {
+                    // Existing standalone accounts may not have institutional metadata.
+                }
+            }
+            if (auth.currentUser?.uid !== user.uid) return;
+            if (['leadership','partner','placement'].includes(desk)) {
+                sessionStorage.removeItem('userRole');
+                const portal = document.createElement('school-professional-portal');
+                portal.desk = desk;
+                portal.uid = user.uid;
+                document.getElementById('app-container').replaceChildren(portal);
+                hideGlobalSpinner();
+                return;
+            }
             let { claims } = await user.getIdTokenResult();
             if (!claims.role) {
                 claims = await waitForUserRole(user) || claims;

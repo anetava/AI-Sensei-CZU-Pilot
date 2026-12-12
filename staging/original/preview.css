@@ -10,3 +10,6 @@
 login-view p:has(> a[href="#"]) { display:none; }
 
 #preview-links { display:flex; flex-wrap:wrap; gap:.4rem; }
+
+#school-roles-label{display:inline-flex;align-items:center;gap:.4rem;font-size:.82rem}#school-roles{max-width:12rem;color:#35215c;background:white;border-radius:.4rem;padding:.28rem}.ante-theme-control{white-space:nowrap}
+@media (max-width:650px){#school-roles-label{font-size:0}#school-roles{font-size:.77rem;max-width:9rem}}

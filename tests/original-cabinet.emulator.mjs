@@ -3,60 +3,43 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { createServer } from 'node:http';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { expect } from '@playwright/test';
 import { chromium } from 'playwright';
-import { bundleOriginal } from '../tools/build-original-preview.mjs';
+import { provisionEmulatorSchool } from '../tools/seed-professional-school.mjs';
+import { buildOriginalPreview } from '../tools/build-original-preview.mjs';
 import { CABINET_EMULATOR_PROJECT as projectId } from '../public/js/firebase-project.mjs';
 
-const publicDir = new URL('../public/', import.meta.url);
 
-test('original signed-in cabinet opens Adaptio, feedback and authenticates a two-account photo assignment and student upload', {timeout: 90000}, async t => {
+test('signed-in workshop links a student photo and teacher feedback to native training and an accepted private portfolio record', {timeout: 120000}, async t => {
   assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:9099');
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080');
   assert.equal(process.env.GCLOUD_PROJECT, projectId);
   const adminApp = initializeApp({projectId}, randomUUID());
   t.after(() => deleteApp(adminApp));
-  const auth = getAuth(adminApp);
   const db = getFirestore(adminApp);
   const password = randomUUID();
-  const accounts = {};
-  for (const role of ['professor','student']) {
-    const email = role + '-' + randomUUID() + '@example.invalid';
-    const {uid} = await auth.createUser({email,password});
-    await auth.setCustomUserClaims(uid,{role});
-    await db.doc('users/' + uid).set({email, role, name: role, memberOfGroups: []});
-    if (role === 'student') await db.doc('students/' + uid).set({email, role, name: role, memberOfGroups: []});
-    accounts[role] = {uid,email};
-  }
-  const group=randomUUID();
-  await db.doc('groups/'+group).set({name:'Cvičná dílna',ownerId:accounts.professor.uid,studentIds:[accounts.student.uid]});
-  await db.doc('users/'+accounts.student.uid).update({memberOfGroups:[group]});
+  const {accounts,schoolId} = await provisionEmulatorSchool(password);
+  const schoolRef = db.doc('institutions/'+schoolId);
+  assert.equal((await schoolRef.collection('members').count().get()).data().count,8);
+  const pair = schoolRef.collection('mentorAssignments').doc(accounts.professor.uid);
+  const initialPair = (await pair.get()).get('assignedAt');
+  await provisionEmulatorSchool(password);
+  assert.equal((await pair.get()).get('assignedAt').isEqual(initialPair),true);
   const temp = await mkdtemp(join(tmpdir(), 'ante-original-real-'));
   t.after(() => rm(temp, {recursive:true,force:true}));
-  const outfile = join(temp, 'app.js');
-  await bundleOriginal({outfile,mode:'firebase'});
-  const html = (await readFile(new URL('index.html', publicDir),'utf8'))
-    .replace(/<script(?![^>]*type="module")[^>]*>[\s\S]*?<\/script>/g,'')
-    .replace(/<link[^>]*href="https:[^>]*>/g,'');
-  const files = new Map([
-    ['/', ['text/html',html]],
-    ['/workshop-joint.jpg', ['image/jpeg',await readFile(new URL('workshop-joint.jpg',publicDir))]],
-    ['/js/app.js', ['text/javascript',await readFile(outfile)]],
-    ['/styles.css', ['text/css',await readFile(new URL('styles.css', publicDir))]],
-    ['/studio.css', ['text/css',await readFile(new URL('studio.css', publicDir))]],
-    ['/locales/cs.json', ['application/json',await readFile(new URL('locales/cs.json', publicDir))]],
-    ['/__/firebase/init.json', ['application/json',JSON.stringify({projectId,apiKey:'local-emulator',appId:'local-emulator',storageBucket:projectId+'.appspot.com',authDomain:projectId+'.firebaseapp.com'})]]
-  ]);
-  const server = createServer((req,res) => {
-    const pathname = new URL(req.url,'http://127.0.0.1').pathname;
-    const asset = files.get(pathname);
-    if (!asset) { res.writeHead(pathname === '/favicon.ico' ? 204 : 404).end(); return; }
-    res.writeHead(200, {'Content-Type':asset[0]}).end(asset[1]);
+  const site = await buildOriginalPreview(join(temp,'site'),{emulator:true});
+  const mime = {'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'};
+  const server = createServer(async (req,res) => {
+    const path = new URL(req.url,'http://127.0.0.1').pathname;
+    const asset = path === '/' ? 'index.html' : path.slice(1);
+    try {
+      const file = await readFile(join(site,asset));
+      res.writeHead(200,{'Content-Type':mime[extname(asset)] || 'application/octet-stream'}).end(file);
+    } catch { res.writeHead(404).end(); }
   });
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
   t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
@@ -66,7 +49,7 @@ test('original signed-in cabinet opens Adaptio, feedback and authenticates a two
   const errors = [];
   const blocked = [];
   const pages = {};
-  for (const role of ['professor','student']) {
+  for (const role of ['professor','student','mentor']) {
     const page = await browser.newPage({viewport:{width:1280,height:840}});
     pages[role] = page;
     page.on('pageerror', e => errors.push(e.message));
@@ -76,18 +59,20 @@ test('original signed-in cabinet opens Adaptio, feedback and authenticates a two
       blocked.push(url.hostname); return route.abort();
     });
     await page.goto(origin);
-    await page.getByRole('button',{name: role === 'professor' ? /Jsem Profesor/i : /Jsem Student/i}).click();
+    await page.getByRole('button',{name: accounts[role].role === 'professor' ? /Jsem Profesor/i : /Jsem Student/i}).click();
     await page.locator('#login-email').fill(accounts[role].email);
     await page.locator('#login-password').fill(password);
     await page.getByRole('button',{name:'Přihlásit se',exact:true}).click();
-    await page.waitForFunction(role => sessionStorage.getItem('userRole') === role, role);
+    await page.waitForFunction(role => sessionStorage.getItem('userRole') === role, accounts[role].role);
   }
   const teacher = pages.professor;
-  await teacher.getByRole('button',{name:/Adaptio/}).click();
-  await expect(teacher.getByRole('heading', {name:'Adaptio pro učitele'})).toBeVisible();
-  const school = teacher.getByRole('link',{name:/Vstoupit do školního Adaptia/});
-  await expect(school).toHaveAttribute('href', /^https:\/\/adaptio-pruvodce-ucitele\.aneta-vadovicova\.chatgpt\.site\/signin-with-chatgpt\?/);
-  await expect(teacher.locator('iframe')).toHaveCount(0);
+  const growth = teacher.locator('teacher-growth');
+  const growthNav = growth.getByRole('navigation',{name:'Profesní rozvoj'});
+  await teacher.locator('professor-navigation [data-view="adaptio"]').click();
+  await expect(growth.getByRole('heading', {name:'Můj profesní rozvoj'})).toBeVisible();
+  await expect(growth.locator('.growth-header')).toContainText('Akademie Horizont');
+  await expect(growthNav.getByRole('link',{name:'Adaptační plán'})).toHaveAttribute('href','#adaptio/start');
+  await expect(growth.locator('iframe')).toHaveCount(0);
   await teacher.getByRole('button',{name:/Zpětná vazba/}).click();
   await expect(teacher.locator('a[href="https://reflexe-akademie.aneta-vadovicova.chatgpt.site/zpetna-vazba"]')).toBeVisible();
   const portfolioLink = teacher.locator('a[href="#pedagogical-practice/portfolio"]');
@@ -108,15 +93,14 @@ test('original signed-in cabinet opens Adaptio, feedback and authenticates a two
   await teacher.setViewportSize({width:375,height:812});
   await teacher.locator('professor-header [aria-controls="teacher-mobile-menu"]').click();
   const drawer = teacher.getByRole('dialog');
-  await drawer.getByRole('button',{name:/Adaptio/}).click();
+  await drawer.locator('[data-view="adaptio"]').click();
   await expect(drawer).not.toBeVisible();
-  await expect(teacher.getByRole('heading',{name:'Adaptio pro učitele'})).toBeVisible();
+  await expect(growth.getByRole('heading',{name:'Můj profesní rozvoj'})).toBeVisible();
   assert.ok(await teacher.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
   const student = pages.student;
   await expect(student.locator('student-dashboard')).toBeAttached();
-  await expect(student.getByRole('button',{name:/^Adaptio$/})).toHaveCount(0);
-  await expect(student.locator('teacher-tools-view')).toHaveCount(0);
+  await expect(student.locator('teacher-growth')).toHaveCount(0);
   await teacher.setViewportSize({width:1280,height:840});
   await teacher.goto(origin+'/#practice');
   const assignments=teacher.locator('photo-workshop');
@@ -142,13 +126,78 @@ test('original signed-in cabinet opens Adaptio, feedback and authenticates a two
   await teacher.getByPlaceholder(/Zadejte úkol/).fill('Vyfotografujte spoj.');
   await teacher.getByText('Zahájit výcvik',{exact:true}).click();
   await expect(student.getByText('Vyfotografujte spoj.',{exact:true})).toBeVisible();
-  await student.locator('#fileInput').setInputFiles(new URL('workshop-joint.jpg',publicDir).pathname);
+  await student.locator('#fileInput').setInputFiles(join(site,'workshop-joint.jpg'));
+  await expect(teacher.getByText('Ruční posouzení',{exact:true})).toBeVisible();
+  await teacher.locator('professor-navigation [data-view="adaptio"]').click();
+  await growthNav.getByRole('link',{name:'Upozornění'}).click();
+  const needsReview = growth.locator('article').filter({has:teacher.getByRole('heading',{name:'Fotografie v probíhajícím výcviku čekají na posouzení učitelem'})});
+  await expect(needsReview).toContainText('Počet pozorování: 1');
+  await needsReview.getByRole('link',{name:'Otevřít podklad'}).click();
   await teacher.getByText('Ruční posouzení',{exact:true}).click();
   await expect.poll(()=>teacher.locator('practical-photo img').first().evaluate(i=>i.naturalWidth)).toBeGreaterThan(300);
   await teacher.getByLabel('Známka učitele').selectOption('B');
   await teacher.getByLabel('Zpětná vazba učitele',{exact:true}).fill('Příště přiložte měřítko.');
   await teacher.getByText('Předat hodnocení studentovi').click();
   await expect(student.getByText('Příště přiložte měřítko.')).toBeVisible();
+
+  await teacher.locator('professor-navigation [data-view="adaptio"]').click();
+  await growthNav.getByRole('link',{name:'Rozvojové cíle'}).click();
+  const goalTitle = 'Vyžádat odůvodnění volby měřítka';
+  await growth.getByLabel('Název cíle').fill(goalTitle);
+  await growth.getByLabel('Co jsem zaznamenal/a ve výuce').fill('U fotografie spoje chybělo měřítko pro srovnání.');
+  await growth.getByLabel('Co příště vyzkouším a podle čeho poznám změnu').fill('Žák uvede, jakým údajem ověřil svůj postup.');
+  await growth.getByLabel('Metodická cesta').selectOption('formative');
+  await growth.getByRole('button',{name:'Uložit rozvojový cíl'}).click();
+  await expect(growth.getByRole('status')).toContainText('Rozvojový cíl byl uložen.');
+  await growthNav.getByRole('link',{name:'Nácvik a pozorování'}).click();
+  await expect(growth).toContainText('Váš cíl · ' + goalTitle);
+  const rehearsal = growth.locator('growth-rehearsal');
+  await rehearsal.getByLabel('Co přesně řeknete?').fill('Jak jste zkontroloval počet porcí?');
+  await rehearsal.getByRole('button',{name:'Zobrazit odpověď v nácviku'}).click();
+  await rehearsal.getByLabel('Vaše navazující věta').fill('Ukažte údaj, ze kterého jste při výpočtu vyšel.');
+  await rehearsal.getByLabel('Vlastní reflexe nad konkrétním dokladem').fill('Druhá otázka vyžádala konkrétní údaj.');
+  await rehearsal.getByLabel('Co vyzkoušíte při příští příležitosti?').fill('Položím obdobnou otázku při hodnocení fotografie.');
+  await rehearsal.getByRole('button',{name:'Uložit pokus do mého rozvoje'}).click();
+  await expect(rehearsal.getByRole('status')).toContainText('Tento pokus je uložený');
+
+  const records = db.collection(`users/${accounts.professor.uid}/professionalRecords`);
+  const ofType = type => records.where('type','==',type).get();
+  const [goal] = (await ofType('goal')).docs;
+  const [attempt] = (await ofType('rehearsal')).docs;
+  assert.equal(attempt.get('fields.goalId'),goal.id);
+  assert.equal(attempt.get('fields.performance'),'simulated');
+  assert.equal((await ofType('evidence')).empty,true);
+  await growthNav.getByRole('link',{name:'Moje portfolio'}).click();
+  await growth.getByRole('button',{name:'Připravit doklad · ' + attempt.get('title')}).click();
+  await expect(growth.getByLabel('Původ výkonu')).toHaveValue('simulated');
+  const evidenceTitle = 'Nácvik otázky ke konkrétnímu údaji';
+  await growth.getByLabel('Název dokladu').fill(evidenceTitle);
+  await growth.getByLabel('Konkrétní důkaz nebo popis podkladu').fill('Ve druhé replice nácviku jsem požádal o zdroj výpočtu.');
+  await growth.getByRole('button',{name:'Přijmout do mého portfolia'}).click();
+  await expect(growth.getByRole('status')).toContainText('Doklad byl přijat do soukromého portfolia.');
+  const [evidence] = (await ofType('evidence')).docs;
+  assert.equal(evidence.get('fields.sourceId'),attempt.id);
+  assert.equal(evidence.get('fields.performance'),'simulated');
+  await teacher.reload();
+  await expect(growth.getByRole('heading',{name:'Moje profesní portfolio'})).toBeVisible();
+  await expect(growth.getByRole('checkbox',{name:evidenceTitle})).toBeVisible();
+  await expect(growth).toContainText('Simulovaný nácvik');
+  await expect(growth.getByRole('button',{name:'Připravit doklad · ' + attempt.get('title')})).toHaveCount(0);
+  await growthNav.getByRole('link',{name:'Mentoring'}).click();
+  await teacher.getByLabel('Téma setkání').fill('Náslech v odborném výcviku');
+  await teacher.getByLabel('Cíl a kritérium pozorování').fill('Žák vysvětlí volbu měřítka.');
+  await teacher.getByRole('button',{name:'Sdílet s přiděleným mentorem'}).click();
+  await expect(teacher.getByRole('heading',{name:'Náslech v odborném výcviku'})).toBeVisible();
+  const mentor = pages.mentor;
+  await mentor.goto(origin+'/?institution='+schoolId+'#adaptio/mentor');
+  await mentor.getByText('Připojit zpětnou vazbu',{exact:true}).click();
+  const feedback = 'V této situaci učitel ověřil zdůvodnění volby měřítka.';
+  await mentor.getByLabel('Zpětná vazba',{exact:true}).fill(feedback);
+  await mentor.getByRole('button',{name:'Uložit společný zápis'}).click();
+  await expect(mentor.getByText(feedback,{exact:true})).toBeVisible();
+  await teacher.reload();
+  await expect(teacher.getByText(feedback,{exact:true})).toBeVisible();
+  await expect(mentor.getByText(evidenceTitle,{exact:true})).toHaveCount(0);
   assert.deepEqual(errors,[]);
   assert.deepEqual(blocked,[]);
 });

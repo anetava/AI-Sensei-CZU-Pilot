@@ -47,7 +47,7 @@ test('private original preview isolates its two accounts and serializes local po
   await sdk.signInWithEmailAndPassword(sdk.auth,sdk.accounts.student.email,sdk.previewPassword);
   await assert.rejects(sdk.httpsCallable(sdk.functions,'joinClass')({joinCode:'missing'}));
   await sdk.httpsCallable(sdk.functions,'joinClass')({joinCode:'ANTE00'});
-  assert.deepEqual((await sdk.getDoc(sdk.doc(sdk.db,'groups','ukazkova-trida'))).get('studentIds'),[sdk.accounts.student.uid]);
+  assert.deepEqual((await sdk.getDoc(sdk.doc(sdk.db,'groups','ukazkova-trida'))).get('studentIds'),[sdk.accounts.learner2.uid,sdk.accounts.learner3.uid,sdk.accounts.student.uid]);
   const portfolio = sdk.doc(sdk.db, 'pedagogical_practice', 'my-portfolio');
   await sdk.setDoc(portfolio, {
     reflection: 'Dnes',

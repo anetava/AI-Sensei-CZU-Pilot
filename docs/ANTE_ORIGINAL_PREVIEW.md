@@ -6,9 +6,21 @@ Dokumenty a jejich změny jsou uložené v `localStorage` daného původu. Přih
 
 V nabídce třídy najdete také badatelskou hodinu **Co vypovídají údaje o cestě do školy?** a úlohu **Zakázka v dílně s omezenou kapacitou**. Podklady jsou fiktivní. Badatelská lekce obsahuje také čtyři kartičky s kontrolou výpočtu a hranicemi použitých dat. Odpovědi, rozhodnutí a reflexe vznikají až při práci v ukázce. Samostatnou správu fiktivní instituce otevře učitel v horním pruhu přes **Správa ukázkové školy**. Tyto lekce se přidají také do dříve otevřené ukázky, existující záznamy se zachovají.
 
+## Akademie Horizont a profesní rozvoj
+
+Začněte v [učitelském Adaptiu](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#adaptio). Nabídka rolí v horním pruhu otevře další účet do samostatné karty téhož prohlížeče. Škola má začínajícího a zkušeného učitele, uvádějící učitelku, ředitelku, firemního instruktora a tři studenty.
+
+1. V učitelském kabinetu otevřete **Odborný výcvik**. Vytvořte fotografické zadání s otázkou k přípravě. Student otevře zadání, odpoví na otázku, označí místo na fotografii a popíše svůj postup. Vraťte práci s konkrétním doporučením. Student může z upozornění přejít zpět do zadání, práci dopracovat a samostatně odeslat reflexi. Předchozí pokus zůstane čitelný.
+2. V **Můj profesní rozvoj – ADAPTIO** otevřete **Kompetence**. Vyberte konkrétní kompetenci a uložte pozorování. V **Rozvojové cíle** si určete, co chcete v příští hodině zkusit. V **Nácvik a pozorování** si otevřete příslušnou mikrolekci, nacvičte situaci a uložte pokus. Prostorový nácvik umožňuje měnit uspořádání pracoviště a ověřit dvě průchozí trasy.
+3. V **Moje portfolio** přijměte vybraný pokus jako doklad. Zůstane označen jako simulace. Při dalším skutečném vyučování můžete uložit samostatný doklad, připojit svou lekci, zapsat pozorovanou změnu a ručně vybrat položky do PDF.
+4. V **Mentoring** uložte téma, kritérium a část reflexe, kterou chcete sdílet. V horním pruhu otevřete uvádějící učitelku. U stejného zápisu připojte zpětnou vazbu. Po obnovení ji uvidí i jeho autor. Vlastní profesní poznámky zůstávají v účtu autora.
+5. Otevřete firemního instruktora. Zadejte konkrétní pracoviště a nabídku stáže. V [rozhraní ředitelky](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=director&institution=horizont&schoolDesk=leadership#leadership) vyberte **Partnerské stáže** a rozhodněte o nabídce. Schválenou stáž pak najdete v učitelském Adaptiu. V **Plány kvality** může vedení uložit metodické opatření a způsob ověření. V **Výuka a odborný výcvik** uvidí doložené činnosti a u malých skupin informaci, proč je jejich souhrn skrytý.
+
+Ve veřejném cloudu tato ukázka AI nevolá. Učitel může sám otevřít vlastní mediální soubor a zapsat časové poznámky. Mediální soubor při této práci zůstává na zařízení. Sestava s přihlášením přes Firebase navíc umožňuje výslovně uchovat nebo odstranit soukromou přílohu uloženého nácviku.
+
 ## Prezentační průchod pro učitele
 
-1. Otevřete **Studio agentů**, pojmenujte koncept a napište cíl hodiny. Vyberte zdroj **Jak ověřit zdroj** a připravte návrh ze šablony. Upravte jednu činnost a schvalte nový koncept.
+1. Otevřete **AI spolupracovníci**, pojmenujte koncept a napište cíl hodiny. Vyberte zdroj **Jak ověřit zdroj** a připravte návrh ze šablony. Upravte jednu činnost a schvalte nový koncept.
 2. Otevřete koncept v editoru a zvolte **Připravit scénář**. Vyberte metodu, upravte cíl nebo čas, sestavte návrh a schvalte jej. Po návratu do lekce vyberte **Ukázková třída** a přepněte stav **Koncept** na zveřejněnou lekci.
 3. Přes horní pruh otevřete studenta ve druhé kartě. V **Moje třídy** otevřete ukázkovou třídu, novou lekci a **Výukový scénář**. Student zvolí postup a uloží výstupy ke třem krokům. V náhledu si přečte, co předává, a zvolí **Odevzdat učiteli**. V učitelském editoru otevřete scénář a zvolte **Zobrazit odevzdané práce této verze**. Uvidíte tři odevzdané odpovědi.
 4. Pro hodnocení s rubrikou otevřete v učitelské kartě **Projektová výuka**. Zveřejněte projekt třídě. V druhé kartě student odevzdá rozhodnutí a vlastní obhajobu. V první kartě učitel uvidí podklady, zhodnotí kritéria a vrátí slovní zpětnou vazbu. Student ji uvidí u svého projektu.
@@ -25,16 +37,13 @@ node tools/build-original-preview.mjs /tmp/ante-original-preview
 node --test tests/original-preview-data.test.mjs tests/original-preview.browser.mjs
 ```
 
-Pro vlastní instalaci Chromia nastavte `CHROMIUM_EXECUTABLE`. K prohlídce lze sestavení obsloužit statickým HTTP serverem. Výchozí sestavení otevře původní ukázku Adaptia na jeho poskytovatelském webu po stisknutí tlačítka. Přihlášení školy do Adaptia a studio REFLEXE jsou samostatné odkazy. Produkční prostředí ANTE Academy ani Firebase pro tento postup nejsou potřeba.
+Pro vlastní instalaci Chromia nastavte `CHROMIUM_EXECUTABLE`. K prohlídce lze sestavení obsloužit statickým HTTP serverem. Adaptio používá stejné přihlášení a stejné ukládání jako ostatní části kabinetu. Externí metodické studio REFLEXE se otevírá ze samostatného odkazu. Česká metodika a rozdíly oproti původnímu Adaptiu jsou popsány v [integračním přehledu](adaptio-integration.md).
 
-Pro soukromé nasazení lze předat druhý argument s přezkoušenou statickou sestavou ukázkového Adaptia z jeho samostatného soukromého projektu. Sestavovací nástroj pak přidá ukázku do `/adaptio/` a kabinet ji otevírá ve vlastním iframe na stejném hostiteli. Zdrojový kód ani distribuční soubory Adaptia nepatří do tohoto repozitáře. Pro kontrolu výsledného adresáře včetně těchto dvou rolí lze použít následující příkazy.
+Pro kontrolu stejné sestavy v několika rolích spusťte:
 
 ```sh
-node tools/build-original-preview.mjs /tmp/ante-private-release "$ANTE_ADAPTIO_DEMO_DIST"
-ANTE_ORIGINAL_PREVIEW_DIST=/tmp/ante-private-release node --test tests/original-preview.browser.mjs
+ANTE_ORIGINAL_PREVIEW_DIST=/tmp/ante-original-preview node --test tests/professional-school.browser.mjs tests/student-alerts.browser.mjs
 ```
-
-`ANTE_ADAPTIO_DEMO_DIST` musí být exportována také pro tento rozšířený prohlížečový test. Test otevře skutečný kabinet, vyzkouší obě role v Adaptio, uloží sebereflexi, znovu načte portfolio a otevře lekci ve studentské třídě. Každý požadavek mimo testovací původ v průběhu této kontroly způsobí selhání testu.
 
 Sestavení obsahuje místní kopie front-endových knihoven, písma a českých, anglických a portugalských překladů. Testovací zámek závislostí používá dostupný npm balíček Fabric 5.3.0. Produkční HTML odkazuje na variantu CDN 5.3.1. Pro testy proti Firebase emulátorům použijte export `bundleOriginal({outfile, mode: 'firebase'})` z téhož nástroje, který zahrnuje skutečné Firebase SDK 10.12.2.
 

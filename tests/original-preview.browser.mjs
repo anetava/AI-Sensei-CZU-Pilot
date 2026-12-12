@@ -14,10 +14,9 @@ test(
   async (t) => {
     const folder = await mkdtemp(path.join(tmpdir(), 'ante-original-browser-'));
     t.after(() => rm(folder, { recursive: true, force: true }));
-    const adaptioDist = process.env.ANTE_ADAPTIO_DEMO_DIST;
     const output =
       process.env.ANTE_ORIGINAL_PREVIEW_DIST ||
-      (await buildOriginalPreview(path.join(folder, 'dist'), { adaptioDist }));
+      (await buildOriginalPreview(path.join(folder, 'dist')));
     const server = createServer(async (req, res) => {
       const pathname = new URL(req.url, 'http://localhost').pathname;
       const asset = pathname.endsWith('/')
@@ -99,33 +98,10 @@ test(
         await expect(admin.locator('.aw-org')).toContainText('Akademie Horizont');
         await admin.close();
         await page.goto(origin + '/#adaptio');
-        await expect(
-          page
-            .locator('teacher-tools-view a[href*="adaptio-pruvodce"]')
-            .first(),
-        ).toBeVisible();
-        if (adaptioDist) {
-          await expect(page.locator('iframe')).toHaveCount(0);
-          for (const role of ['teacher', 'mentor']) {
-            await page.locator('#adaptio-demo-role').selectOption(role);
-            await page.locator('[data-try-adaptio]').click();
-            const frame = page.frameLocator('#adaptio-demo iframe');
-            const source = new URL(
-              await page.locator('#adaptio-demo iframe').getAttribute('src'),
-            );
-            assert.equal(source.origin, origin);
-            assert.equal(source.pathname, '/adaptio/');
-            assert.equal(source.searchParams.get('demo'), role);
-            assert.equal(source.searchParams.get('theme'), 'ante');
-            await expect(
-              frame
-                .getByText('Ukázková škola Horizont', { exact: false })
-                .first(),
-            ).toBeVisible();
-            await page.getByRole('button', { name: 'Zavřít ukázku' }).click();
-            await expect(page.locator('iframe')).toHaveCount(0);
-          }
-        }
+        await expect(page.getByRole('heading', {name:'Můj profesní rozvoj'})).toBeVisible();
+        await expect(page.locator('iframe')).toHaveCount(0);
+        await page.getByRole('link',{name:'Adaptační plán',exact:true}).click();
+        await expect(page.locator('growth-plan')).toBeVisible();
         await page.goto(origin + '/#feedback');
         const portfolio = page.locator(
           'teacher-tools-view a[href="#pedagogical-practice/portfolio"]',

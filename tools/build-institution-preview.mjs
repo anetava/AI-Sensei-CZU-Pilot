@@ -5,13 +5,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // Only the offline Linhart institution belongs in this artifact. The rest of public/
 // also contains the live Firebase application and historical entry points.
 const sourceDirectory = fileURLToPath(new URL('../public/institution/', import.meta.url));
-const assets = ['index.html', 'workspace.css', 'writing.css', 'workspace.mjs', 'data.mjs', 'lesson.css', 'lesson.mjs', 'podily.webm'];
+const shared = ['growth.css', 'theme.mjs'];
+const assets = [...shared, 'index.html', 'workspace.css', 'writing.css', 'workspace.mjs', 'data.mjs', 'lesson.css', 'lesson.mjs', 'podily.webm'];
 const policy = [
     "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:",
     "media-src 'self'", "connect-src 'none'", "base-uri 'none'", "form-action 'none'", "object-src 'none'"
 ].join('; ');
 
 function protectDocument(html) {
+    html = html.replaceAll('../growth.css', './growth.css').replaceAll('../theme.mjs', './theme.mjs');
     if (!/<head\s*>/i.test(html)) throw new Error('Missing document head in the preview entry point.');
     return html.replace(/<head\s*>/i, head => `${head}\n` +
         `    <meta http-equiv="Content-Security-Policy" content="${policy}">\n` +
@@ -37,7 +39,7 @@ export async function buildInstitutionPreview(destination) {
     const staged = await mkdtemp(path.join(path.dirname(output), '.ante-preview-'));
     try {
         for (const asset of assets) {
-            const source = path.join(sourceDirectory, asset);
+            const source = path.join(sourceDirectory, shared.includes(asset) ? '..' : '.', asset);
             if (!(await lstat(source)).isFile()) throw new Error(`Expected a regular file for ${asset}.`);
             let contents = await readFile(source);
             if (asset === 'index.html') contents = protectDocument(contents.toString('utf8'));

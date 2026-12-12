@@ -74,6 +74,8 @@ export class ProfessorNavigation extends Localized(LitElement) {
                     ${this._renderNavItem('practice', 'M3 8h18v12H3z M8 8V5h8v3 M3 13h18m-11 0v2h4v-2', this.t('nav.practice') || 'Odborný výcvik')}
                     ${this._renderNavItem('pedagogical-practice', 'M2 9l10-6 10 6-10 6z M6 12v5l6 3 6-3v-5', this.t('teaching_practice.title'))}
                     ${this._renderNavItem('adaptio', 'M4 20c0-10 5-15 16-16-1 11-6 16-16 16zm1-1L15 9', this.t('teacher_tools.adaptio'))}
+                    ${this._renderNavItem('growth-portfolio', 'M3 7h7l2 2h9v12H3z', this.t('teacher_tools.own_portfolio'))}
+                    ${this._renderNavItem('growth-alerts', 'M5 17h14l-2-3V9a5 5 0 00-10 0v5z M10 20h4', this.t('teacher_tools.own_alerts'))}
                     ${this._renderNavItem('feedback', 'M3 4h18v12H9l-5 4v-4H3z M7 9h10m-10 3h7', this.t('teacher_tools.feedback'))}
 
                     <div class="my-4 border-t border-slate-100 mx-3"></div>

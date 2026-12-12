@@ -16,7 +16,7 @@ import { auth, db } from '../firebase-init.js';
 import { Localized } from '../utils/localization-mixin.js';
 import { translationService } from '../utils/translation-service.js';
 import { photoLabels } from './labels.mjs';
-import { preparePhoto, saveResponse } from './store.js';
+import { preparePhoto, saveReflection, saveResponse } from './store.js';
 
 const input = 'block w-full rounded-xl border border-slate-300 p-3 text-slate-900 bg-white';
 const button = 'rounded-xl border border-indigo-300 px-4 py-2 font-semibold text-indigo-800 bg-white';
@@ -30,6 +30,7 @@ class PhotoPanel extends Localized(LitElement) {
         return photoLabels(translationService.currentLanguage);
     }
     errorMessage(e) {
+        if (e.message === 'readiness') return this.l.needReadiness;
         return e.message === 'stale' ? this.l.stale : this.l.failed;
     }
 }
@@ -42,6 +43,7 @@ class PhotoWorkshop extends PhotoPanel {
         tasks: { state: true },
         selected: { state: true },
         creating: { state: true },
+        preparationEnabled: { state: true },
         jpeg: { state: true },
         busy: { state: true },
         message: { state: true },
@@ -58,6 +60,7 @@ class PhotoWorkshop extends PhotoPanel {
         this.tasks = null;
         this.selected = '';
         this.creating = false;
+        this.preparationEnabled = false;
         this.jpeg = '';
         this.busy = false;
         this.message = '';
@@ -104,6 +107,8 @@ class PhotoWorkshop extends PhotoPanel {
                 form.elements.title.value = this.l.sampleTitle;
                 form.elements.prompt.value = this.l.samplePrompt;
                 form.elements.alt.value = this.l.sampleAlt;
+                if (!form.elements.preparationText.value) form.elements.preparationText.value = this.l.samplePreparation;
+                if (!form.elements.preparationQuestion.value) form.elements.preparationQuestion.value = this.l.sampleQuestion;
             }
             this.jpeg = jpeg;
             this.message = '';
@@ -122,6 +127,14 @@ class PhotoWorkshop extends PhotoPanel {
         if (!this.jpeg || Object.values(data).some((v) => !v)) {
             this.message = this.l.imageMissing;
             return;
+        }
+        if (this.preparationEnabled) {
+            data.preparationText = values.get('preparationText')?.trim() || '';
+            data.preparationQuestion = values.get('preparationQuestion')?.trim() || '';
+            if (!data.preparationText || !data.preparationQuestion) {
+                this.message = this.l.needPreparation;
+                return;
+            }
         }
         const scope = this.scope,
             ref = doc(this.tasksRef),
@@ -174,6 +187,13 @@ class PhotoWorkshop extends PhotoPanel {
             <label class="block"
                 >${l.prompt}<textarea class=${input} name="prompt" required maxlength="1600"></textarea>
             </label>
+            <label class="block"><input type="checkbox" .checked=${this.preparationEnabled}
+                @change=${e => { this.preparationEnabled = e.target.checked; }} /> ${l.includePreparation}</label>
+            <fieldset ?disabled=${!this.preparationEnabled} ?hidden=${!this.preparationEnabled} class="space-y-3">
+                <legend class="font-semibold">${l.preparation}</legend>
+                <label class="block">${l.preparationText}<textarea class=${input} name="preparationText" rows="3" maxlength="1600" required></textarea></label>
+                <label class="block">${l.preparationQuestion}<textarea class=${input} name="preparationQuestion" rows="2" maxlength="400" required></textarea></label>
+            </fieldset>
             <button class=${primary} ?disabled=${this.busy || !this.jpeg}>${l.publish}</button>
         </form>`;
     }
@@ -231,6 +251,7 @@ class PhotoWorkshop extends PhotoPanel {
                                   class=${button}
                                   @click=${() => {
                                       this.creating = true;
+                                      this.preparationEnabled = false;
                                       this.jpeg = '';
                                       this.message = '';
                                   }}
@@ -268,6 +289,7 @@ class PhotoExercise extends PhotoPanel {
         inspected: { state: true },
         history: { state: true },
         draft: { state: true },
+        reflectionEdit: { state: true },
         zone: { state: true },
         message: { state: true },
         busy: { state: true },
@@ -342,6 +364,7 @@ class PhotoExercise extends PhotoPanel {
         this.scope = key;
         this.history = [];
         this.draft = null;
+        this.reflectionEdit = null;
         this.zone = -1;
         this.message = '';
         const generation = this.generation,
@@ -363,6 +386,7 @@ class PhotoExercise extends PhotoPanel {
                     : {
                           observation: row?.observation || '',
                           action: row?.action || '',
+                          readiness: row?.readiness || '',
                           zone: row?.zone ?? -1,
                           version: stored?.version || 0,
                       };
@@ -394,6 +418,13 @@ class PhotoExercise extends PhotoPanel {
             observation: data.get('observation').trim(),
             action: data.get('action').trim(),
         };
+        if (this.task.preparationQuestion) {
+            value.readiness = data.get('readiness')?.trim() || '';
+            if (submit && !value.readiness) {
+                this.message = this.l.needReadiness;
+                return;
+            }
+        }
         if (submit && (value.zone < 0 || !value.observation || !value.action)) {
             this.message = this.l.required;
             return;
@@ -436,6 +467,33 @@ class PhotoExercise extends PhotoPanel {
                 tx.update(answer, { state, feedback, reviewedAt: serverTimestamp() });
             }),
         );
+    }
+    async reflect(event, row) {
+        event.preventDefault();
+        const draft = this.reflectionEdit, uid = auth.currentUser?.uid, scope = this.scope;
+        if (!draft?.text.trim() || !uid || this.teacher || row.id !== uid) return;
+        await this.perform(async () => {
+            await saveReflection(db, this.taskRef, uid, row.attempt, draft.version, draft.text);
+            if (this.isConnected && this.scope === scope && auth.currentUser?.uid === uid) {
+                this.reflectionEdit = null;
+                this.message = this.l.reflected;
+            }
+        });
+    }
+    reflectionForm(row) {
+        const l = this.l, version = row.reflectionVersion || 0, draft = this.reflectionEdit;
+        const conflict = draft && draft.version !== version;
+        return html`<form class="space-y-3" @submit=${event => this.reflect(event, row)}>
+            <label class="block">${l.reflection}<textarea class=${input} name="reflection" rows="3" maxlength="1600"
+                required ?disabled=${this.busy} .value=${draft?.text ?? row.reflection ?? ''}
+                @input=${event => { this.reflectionEdit = { text: event.target.value, version: draft?.version ?? version }; }}></textarea></label>
+            <p>${l.reflectionHint}</p>
+            ${conflict ? html`<p role="alert">${l.reflectionChanged}
+                <button class=${button} type="button" @click=${() => { this.reflectionEdit = null; }}>${l.reloadReflection}</button></p>` : nothing}
+            <button type="submit" class=${button} ?disabled=${this.busy || conflict || !draft?.text.trim() || draft.text.trim() === row.reflection}>
+                ${version ? l.editReflection : l.reflect}
+            </button>
+        </form>`;
     }
     toggleClosed() {
         const ref = this.taskRef,
@@ -491,12 +549,14 @@ class PhotoExercise extends PhotoPanel {
     record(row) {
         const l = this.l;
         return html`<h4 class="font-bold">${l.attempt} ${row.attempt} · ${l[row.state]}</h4>
+            ${row.readiness ? html`<p class="whitespace-pre-wrap"><strong>${l.submittedReadiness}</strong><br />${row.readiness}</p>` : nothing}
             <p><strong>${l.pick}</strong> · ${l.zones[row.zone]}</p>
             <p class="whitespace-pre-wrap"><strong>${l.observation}</strong><br />${row.observation}</p>
             <p class="whitespace-pre-wrap"><strong>${l.action}</strong><br />${row.action}</p>
             ${row.feedback
                 ? html`<p class="whitespace-pre-wrap"><strong>${l.feedback}</strong><br />${row.feedback}</p>`
-                : nothing}`;
+                : nothing}
+            ${row.reflection ? html`<p class="whitespace-pre-wrap"><strong>${l.studentReflection}</strong><br />${row.reflection}</p>` : nothing}`;
     }
     render() {
         const l = this.l;
@@ -509,6 +569,11 @@ class PhotoExercise extends PhotoPanel {
         const editable = !this.teacher && !this.task.closed && (!row || row.state === 'revise') && !!this.draft;
         return html`<article class="space-y-4">
             <h3 class="font-bold text-lg">${this.task.title}</h3>
+            ${this.task.preparationQuestion ? html`<section class="space-y-2 rounded-xl border border-slate-200 p-4">
+                <h4 class="font-semibold">${l.preparation}</h4>
+                <p class="whitespace-pre-wrap">${this.task.preparationText}</p>
+                <p class="whitespace-pre-wrap"><strong>${this.task.preparationQuestion}</strong></p>
+            </section>` : nothing}
             <p class="whitespace-pre-wrap">${this.task.prompt}</p>
             ${this.teacher
                 ? html`<button class=${button} ?disabled=${this.busy} @click=${this.toggleClosed}>
@@ -533,7 +598,7 @@ class PhotoExercise extends PhotoPanel {
                             >`
                           : html`<p>${l.none}</p>`}`
                 : nothing}
-            ${this.picture(editable ? this.zone : (row?.zone ?? -1), editable)} ${row ? this.record(row) : nothing}
+            ${!editable ? this.picture(row?.zone ?? -1, false) : nothing} ${row ? this.record(row) : nothing}
             ${this.history.length
                 ? html`<details>
                       <summary>${l.history}</summary>
@@ -542,6 +607,10 @@ class PhotoExercise extends PhotoPanel {
                 : nothing}
             ${editable
                 ? html`<form class="space-y-3" @submit=${(e) => this.save(e, true)}>
+                      ${this.task.preparationQuestion ? html`<label class="block">${l.readiness}
+                          <textarea class=${input} name="readiness" required maxlength="1600" rows="3"
+                              .value=${this.draft.readiness || ''}></textarea></label>` : nothing}
+                      ${this.picture(this.zone, true)}
                       <label class="block"
                           >${l.observation}<textarea
                               class=${input}
@@ -571,6 +640,7 @@ class PhotoExercise extends PhotoPanel {
                       <button class=${primary} ?disabled=${this.busy}>${l.send}</button>
                   </form>`
                 : nothing}
+            ${!this.teacher && row?.feedback && ['revise', 'accepted'].includes(row.state) ? this.reflectionForm(row) : nothing}
             ${this.teacher && row?.state === 'submitted'
                 ? repeat(
                       [row],

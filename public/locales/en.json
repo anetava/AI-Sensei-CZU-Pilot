@@ -17,9 +17,11 @@
     "offline": "Cloud AI is off in this preview. You can create a draft manually."
   },
   "teacher_tools": {
+        "own_portfolio": "My portfolio",
+        "own_alerts": "Alerts",
     "menu": "Teacher menu",
     "close_menu": "Close menu",
-    "adaptio": "Adaptio",
+    "adaptio": "My professional growth · Adaptio",
     "feedback": "Feedback",
     "adaptio_title": "Adaptio for teachers",
     "adaptio_intro": "Plan the induction period together with a beginning teacher or their mentor.",
@@ -870,7 +872,7 @@
   },
   "nav": {
     "admin": "Administration",
-    "analytics": "Analytics",
+    "analytics": "Results and analytics",
     "architect": "Curriculum architect",
     "observer": "Teaching analysis",
     "classes": "My classes",
@@ -886,7 +888,7 @@
     "organization": "Organization",
     "practice": "Vocational training",
     "settings": "Settings",
-    "students": "Students"
+    "students": "My students"
   },
   "professor": {
     "active_in_classes": "Active in your classes",
@@ -1515,7 +1517,7 @@
     "projects_desc": "Design a brief, milestones and a final defence.",
     "live": "Live classroom",
     "live_desc": "Ask your class a question and follow the responses.",
-    "agents": "Agent studio",
+    "agents": "AI collaborators",
     "agents_desc": "Select your sources and review a lesson draft.",
     "lab": "Decision lab",
     "lab_desc": "Try a decision and explore its consequences.",

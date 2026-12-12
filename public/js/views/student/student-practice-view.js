@@ -1,6 +1,8 @@
 import '../../photo-workshop/archive.js';
 import '../../photo-workshop/workshop.js';
 import {practicalResult} from '../../photo-workshop/legacy-photo.js';
+import {repeat} from 'https://cdn.jsdelivr.net/npm/lit-html@3.3.3/directives/repeat.js';
+import {studentAlertLabels} from './student-alerts-view.js';
 import {photoLabels} from '../../photo-workshop/labels.mjs';
 import {translationService} from '../../utils/translation-service.js';
 import { Localized } from '../../utils/localization-mixin.js';
@@ -15,6 +17,7 @@ export class StudentPracticeView extends Localized(LitElement) {
     static properties = {
         activeSession: { type: Object },
         photoGroups: {state:true},
+        noticeTarget: {attribute:false},
         photoClass: {state:true},
         groupError: {state:true},
         selectedGroupId: { type: String },
@@ -65,7 +68,7 @@ export class StudentPracticeView extends Localized(LitElement) {
 
     _resetGroups() {
         this.retryFor=null;
-        this._epoch=Symbol(); this._membership=null;
+        this._epoch=Symbol(); this._membership=null; this._seenGroups=new Set();
         this._sessionListeners.forEach(stop=>stop()); this._sessionListeners=[];
         this._unsubscribeSubmission?.(); this._unsubscribeSubmission=null;
         this.sessionsMap.clear(); this.activeSession=null; this.submission=null;
@@ -91,10 +94,11 @@ export class StudentPracticeView extends Localized(LitElement) {
         };
         this._sessionListeners.push(onSnapshot(doc(db,'groups',id), snap=>{
             if(this._epoch!==epoch) return;
+            this._seenGroups.add(id);
             const data=snap.data();
             group=(data?.studentIds || data?.students || []).includes(auth.currentUser?.uid) ? data : null;
             this.photoGroups=this.photoGroups.filter(g=>g.id!==id);
-            if(group?.ownerId) this.photoGroups=[...this.photoGroups,{id,...group}].sort((a,b)=>String(a.name || '').localeCompare(String(b.name || '')));
+            if(group?.ownerId) this.photoGroups=[...this.photoGroups,{...group,id}].sort((a,b)=>String(a.name || '').localeCompare(String(b.name || '')));
             if(!this.photoGroups.some(g=>g.id===this.photoClass)) this.photoClass=this.photoGroups[0]?.id;
             update();
         },()=>{if(this._epoch===epoch)this.groupError=true;}));
@@ -179,6 +183,13 @@ export class StudentPracticeView extends Localized(LitElement) {
     render() {
         const selected=this.photoGroups.find(g=>g.id===this.photoClass);
         const l=photoLabels(translationService.currentLanguage);
+        if (this.noticeTarget) {
+            const {groupId, taskId} = this.noticeTarget;
+            const room = this.photoGroups.find(g => g.id === groupId);
+            const pending = !this._membership || (this.userGroups.includes(groupId) && !this._seenGroups?.has(groupId));
+            return room ? html`<student-linked-photo .room=${room} .taskId=${taskId}></student-linked-photo>` :
+                html`<p role="status">${!this.groupError && pending ? l.loading : studentAlertLabels(translationService.currentLanguage).missing}</p>`;
+        }
         return html`<div class="max-w-3xl mx-auto p-4 space-y-4">
             ${this.groupError?html`<p role="alert">${l.failed}</p>`:nothing}
             ${selected?html`<label class="block font-semibold">${l.group}<select class="block p-2 rounded-lg border"
@@ -433,3 +444,32 @@ export class StudentPracticeView extends Localized(LitElement) {
 
 }
 customElements.define('student-practice-view', StudentPracticeView);
+
+
+// An alert opens the same photo exercise the student uses from the workshop picker.
+// Its parent supplies a class only after both membership and the class roster agree.
+class StudentLinkedPhoto extends Localized(LitElement) {
+    static properties = {room:{attribute:false}, taskId:{}, task:{state:true}, loading:{state:true}, failed:{state:true}};
+    createRenderRoot() { return this; }
+    willUpdate() {
+        const uid=auth.currentUser?.uid, room=this.room;
+        const scope=JSON.stringify([uid, room?.id, room?.ownerId, this.taskId]);
+        if (scope === this.scope) return;
+        this.scope=scope; this.stop?.(); this.task=null; this.loading=true; this.failed=false;
+        if (!uid || !room || !this.taskId) return;
+        this.ref=doc(db,'groups',room.id,'workshopHosts',room.ownerId,'photos',this.taskId);
+        this.stop=onSnapshot(this.ref,snap=>{
+            if (this.scope !== scope || auth.currentUser?.uid !== uid) return;
+            this.task=snap.exists() ? {...snap.data(), id:snap.id} : null;
+            this.loading=false;
+        },()=>{ if (this.scope === scope) { this.failed=true; this.task=null; this.loading=false; } });
+    }
+    disconnectedCallback() { this.stop?.(); this.scope=null; super.disconnectedCallback(); }
+    render() {
+        if (this.loading) return html`<p role="status">${photoLabels(translationService.currentLanguage).loading}</p>`;
+        if (!this.task) return html`<p role="status">${this.failed ? photoLabels(translationService.currentLanguage).failed : studentAlertLabels(translationService.currentLanguage).missing}</p>`;
+        return html`<section class="rounded-xl border bg-white p-4"><h2 class="text-xl font-bold">${photoLabels(translationService.currentLanguage).heading}</h2>
+            <p>${this.room.title || this.room.name}</p>${repeat([this.task],()=>this.scope,task=>html`<photo-exercise .task=${task} .taskRef=${this.ref} .teacher=${false}></photo-exercise>`)}</section>`;
+    }
+}
+customElements.define('student-linked-photo',StudentLinkedPhoto);

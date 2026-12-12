@@ -25,7 +25,7 @@
     "projects_desc": "Připravte zadání, milníky a obhajobu.",
     "live": "Živá hodina",
     "live_desc": "Položte třídě otázku a sledujte odpovědi.",
-    "agents": "Studio agentů",
+    "agents": "AI spolupracovníci",
     "agents_desc": "Vyberte podklady a posuďte návrh lekce.",
     "lab": "Simulace rozhodování",
     "lab_desc": "Vyzkoušejte rozhodnutí a jejich důsledky.",
@@ -40,9 +40,11 @@
     "page_missing": "Stránka nebyla nalezena"
   },
   "teacher_tools": {
+        "own_portfolio": "Moje portfolio",
+        "own_alerts": "Upozornění",
     "menu": "Menu učitele",
     "close_menu": "Zavřít menu",
-    "adaptio": "Adaptio",
+    "adaptio": "Můj profesní rozvoj · Adaptio",
     "feedback": "Zpětná vazba",
     "adaptio_title": "Adaptio pro učitele",
     "adaptio_intro": "Plánujte adaptační období společně se začínajícím nebo uvádějícím učitelem.",
@@ -893,7 +895,7 @@
   },
   "nav": {
     "admin": "Administrace",
-    "analytics": "Analytika",
+    "analytics": "Výsledky a analýzy",
     "architect": "Architekt",
     "observer": "Rozbor výuky",
     "classes": "Moje třídy",
@@ -909,7 +911,7 @@
     "organization": "Organizace",
     "practice": "Odborný výcvik",
     "settings": "Nastavení",
-    "students": "Studenti"
+    "students": "Moji žáci"
   },
   "professor": {
     "active_in_classes": "Aktivní ve vašich třídách",

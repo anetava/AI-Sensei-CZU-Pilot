@@ -2966,3 +2966,6 @@ exports.generateClassReport = generateClassReport;
 exports.exportAnonymizedData = exportAnonymizedData;
 
 export { studioAgent } from './studio-agent';
+
+export { schoolSupportSummary, professionalCoach } from './professional-growth';
+export { schoolLearningSummary } from './school-learning';

@@ -135,5 +135,115 @@ service cloud.firestore {
         }
       }
     }
+// Shared professional areas use the canonical institution membership.
+    match /institutions/{schoolId} {
+      function schoolMember(uid) {
+        return /databases/$(database)/documents/institutions/$(schoolId)/members/$(uid);
+      }
+      function schoolRole() {
+        return request.auth != null && exists(schoolMember(request.auth.uid))
+          ? get(schoolMember(request.auth.uid)).data.role : '';
+      }
+      function educator() { return schoolRole() == 'teacher'; }
+      function leader() { return schoolRole() == 'admin'; }
+      function staff() { return schoolRole() in ['teacher','admin']; }
+      function owner(uid) { return request.auth != null && request.auth.uid == uid; }
+      function short(value, max) { return value is string && value.size() <= max; }
+      function named(value, max) { return short(value,max) && value.size() > 0; }
+      function newVersion() {
+        return request.resource.data.version == (resource == null ? 1 : resource.data.version + 1)
+          && request.resource.data.updatedAt == request.time;
+      }
+      function pairPath(id) { return /databases/$(database)/documents/institutions/$(schoolId)/mentorAssignments/$(id); }
+
+      match /mentorAssignments/{teacherId} {
+        function validPair() {
+          let p = request.resource.data;
+          return p.keys().hasOnly(['teacherId','mentorId','kind','assignedAt','teacherName','mentorName']) && p.teacherId == teacherId
+            && p.assignedAt == request.time && p.teacherName == get(schoolMember(teacherId)).data.displayName
+            && p.mentorName == get(schoolMember(p.mentorId)).data.displayName
+            && named(p.mentorId,128) && p.mentorId != teacherId
+            && get(schoolMember(p.mentorId)).data.role == 'teacher'
+            && ((p.kind == 'induction' && get(schoolMember(teacherId)).data.role == 'teacher')
+              || (p.kind == 'placement' && get(schoolMember(teacherId)).data.role == 'student'));
+        }
+        allow get: if leader() || (owner(teacherId) && schoolRole() in ['teacher','student'])
+          || (educator() && resource.data.mentorId == request.auth.uid);
+        allow list: if leader() || (educator() && resource.data.mentorId == request.auth.uid);
+        allow create: if leader() && validPair();
+        allow delete: if leader();
+
+        match /sessions/{sessionId} {
+          function participant() { return owner(teacherId) && schoolRole() in ['teacher','student']; }
+          function assigned(mentor) {
+            return exists(pairPath(teacherId)) && get(pairPath(teacherId)).data.mentorId == mentor;
+          }
+          function mentor() { return educator() && resource.data.mentorId == request.auth.uid && assigned(request.auth.uid)
+            && resource.data.pairedAt == get(pairPath(teacherId)).data.get('assignedAt',null); }
+          function validSession(s) {
+            return s.keys().hasOnly(['teacherId','mentorId','pairedAt','title','criterion','observation','reflection','step','due','feedback','recommendation','verification','updatedAt','version'])
+              && s.teacherId == teacherId && named(s.title,200) && named(s.criterion,4000)
+              && short(s.observation,4000) && short(s.reflection,4000) && short(s.step,4000)
+              && short(s.due,10) && short(s.feedback,4000) && short(s.recommendation,4000) && short(s.verification,4000);
+          }
+          allow get, list: if participant() || mentor();
+          allow create: if participant() && assigned(request.resource.data.mentorId) && newVersion()
+            && request.resource.data.pairedAt == get(pairPath(teacherId)).data.get('assignedAt',null)
+            && validSession(request.resource.data) && request.resource.data.feedback == ''
+            && request.resource.data.recommendation == '' && request.resource.data.verification == '';
+          allow update: if newVersion() && validSession(request.resource.data) &&
+            ((participant() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','criterion','observation','reflection','step','due','version','updatedAt']))
+            || (mentor() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feedback','recommendation','verification','version','updatedAt'])));
+          allow delete: if participant();
+        }
+      }
+      match /supportRequests/{teacherId} {
+        allow get, delete: if educator() && owner(teacherId);
+        allow create, update: if educator() && owner(teacherId) && newVersion() &&
+          request.resource.data.keys().hasOnly(['topic','version','updatedAt']) && request.resource.data.topic in
+          ['formative','demonstration','inclusion','project','digital','mentoring','lesson-study','placement'];
+      }
+      match /qualityPlans/{planId} {
+        allow read: if leader();
+        allow create, update: if leader() && newVersion()
+          && request.resource.data.keys().hasOnly(['title','criterion','action','due','evidence','status','version','updatedAt'])
+          && named(request.resource.data.title,200) && named(request.resource.data.criterion,4000)
+          && named(request.resource.data.action,4000) && short(request.resource.data.evidence,4000)
+          && short(request.resource.data.due,10) && request.resource.data.status in ['planned','active','reviewed'];
+      }
+      match /sharedMaterials/{postId} {
+        function validMaterial(p) {
+          return p.keys().hasOnly(['title','category','body','authorId','updatedAt','version'])
+            && p.authorId == request.auth.uid && named(p.title,200) && named(p.body,4000)
+            && p.category in ['material','lesson-study','workshop','project'];
+        }
+        allow read: if staff();
+        allow create: if staff() && newVersion() && validMaterial(request.resource.data);
+        allow update: if staff() && owner(resource.data.authorId) && newVersion() && validMaterial(request.resource.data);
+        allow delete: if staff() && owner(resource.data.authorId);
+        match /responses/{responseId} {
+          function visible() {
+            return staff() && exists(/databases/$(database)/documents/institutions/$(schoolId)/sharedMaterials/$(postId));
+          }
+          allow read: if visible();
+          allow create: if visible() && newVersion()
+            && request.resource.data.keys().hasOnly(['authorId','message','version','updatedAt'])
+            && owner(request.resource.data.authorId) && named(request.resource.data.message,4000);
+        }
+      }
+      match /partnerOffers/{offerId} {
+        allow get: if schoolRole() == 'instructor' && resource == null;
+        allow read: if leader() || (educator() && resource.data.status == 'approved')
+          || (schoolRole() == 'instructor' && owner(resource.data.ownerId));
+        allow create: if schoolRole() == 'instructor' && newVersion() && owner(request.resource.data.ownerId)
+          && request.resource.data.keys().hasOnly(['ownerId','title','body','date','status','version','updatedAt'])
+          && request.resource.data.status == 'proposed' && named(request.resource.data.title,200)
+          && named(request.resource.data.body,4000) && short(request.resource.data.date,10);
+        allow update: if leader() && newVersion()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt','version'])
+          && request.resource.data.status in ['approved','declined'];
+      }
+    }
+
   }
 }

@@ -1,3 +1,5 @@
+import './teacher-growth.js';
+import './growth-toolkit.js';
 import { LitElement, html, nothing } from 'https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js';
 import { collection, getDocs, query, orderBy, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -315,12 +317,15 @@ export class ProfessorApp extends Localized(LitElement) {
             case 'pedagogical-practice':
                 return html`<pedagogical-practice-view .activeTab=${this._currentData?.activeTab || 'observations'}></pedagogical-practice-view>`;
             case 'agent-studio':
-                return html`<agent-studio-view .lessons=${this._lessonsData} @studio-lesson-created=${() => this._fetchLessons()}></agent-studio-view>`;
+                return html`<agent-studio-view .lessons=${this._lessonsData} @studio-lesson-created=${() => this._fetchLessons()}></agent-studio-view><growth-toolkit></growth-toolkit>`;
             case 'decision-lab':
                 return html`<decision-lab-view></decision-lab-view>`;
             case 'live-classroom':
                 return html`<live-classroom-view audience="teacher"></live-classroom-view>`;
             case 'adaptio':
+            case 'growth-alerts':
+            case 'growth-portfolio':
+                return html`<teacher-growth .lessons=${this._lessonsData} .section=${this._currentView}></teacher-growth>`;
             case 'feedback':
                 return html`<teacher-tools-view .tool=${this._currentView}></teacher-tools-view>`;
             case 'architect':

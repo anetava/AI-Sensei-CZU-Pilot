@@ -47,7 +47,7 @@ test(
             ['agent-studio', 'Studio agentů'],
             ['decision-lab', 'Rozhodovací laboratoř'],
             ['live-classroom', 'Živá učebna'],
-            ['adaptio', 'Adaptio pro učitele'],
+            ['adaptio', 'Můj profesní rozvoj'],
             ['feedback', 'Zpětná vazba'],
             ['architect', 'Architekt předmětu'],
             ['observer', 'Rozbor nahrávky výuky'],

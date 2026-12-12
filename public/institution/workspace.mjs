@@ -110,7 +110,7 @@ function studentDashboard(snapshot) {
   return lessonCard(snapshot, 'student') + `<div class="aw-grid">${resultPanel || (assignment?.published ? instructionsPanel(snapshot, false) : mine)}${resultPanel ? instructionsPanel(snapshot, false) : assignment?.published ? mine : ''}</div>`;
 }
 
-function adminDashboard(snapshot) {
+function adminDashboard(snapshot, cabinetDemo) {
   const { institution, members = [], classRoom } = snapshot;
   const prefs = teachingPreferences(institution.teaching);
   const rows = members.map(person => `<li><span class="aw-avatar" aria-hidden="true">${html(initials(person.displayName))}</span>
@@ -118,7 +118,8 @@ function adminDashboard(snapshot) {
     ${person.role === 'student' && classRoom ? `<label class="aw-check"><input type="checkbox" data-enrollment="${html(person.id)}"
       aria-label="Zařazení do třídy pro osobu ${html(person.displayName)}" ${person.classIds?.includes(classRoom.id) ? 'checked' : ''}>Ve třídě</label>` : ''}
     </li>`).join('');
-  return `<div class="aw-grid aw-grid-admin"><section class="aw-panel">${panelHeading('Členové instituce', members.length)}
+  const leadership = cabinetDemo ? '<div class="aw-actions"><a class="aw-btn aw-btn-primary" href="../?previewRole=director&amp;institution=horizont&amp;schoolDesk=leadership#leadership">Vedení školy</a></div>' : '';
+  return `${leadership}<div class="aw-grid aw-grid-admin"><section class="aw-panel">${panelHeading('Členové instituce', members.length)}
     ${classRoom ? `<p class="aw-detail aw-list-intro">Zařazení do třídy <strong>${html(classRoom.title)}</strong></p>` : ''}
     ${rows ? `<ul class="aw-list">${rows}</ul>` : '<p class="aw-detail">Žádní členové k zobrazení.</p>'}
     </section><section class="aw-panel">${panelHeading('Nastavení instituce')}
@@ -140,7 +141,7 @@ function roleHeader(snapshot, demo, signOut) {
     ${Object.entries(roles).map(([id, label]) => `<button type="button" class="aw-role" data-role="${id}" aria-pressed="${id === role}">${label}</button>`).join('')}</div>` : `<span class="aw-mode aw-signed">${html(snapshot.me.displayName)} · ${html(roles[role])}</span>${signOut ? '<button type="button" data-act="signout" class="aw-quiet">Odhlásit se</button>' : ''}`;
   return `<header class="aw-header"><div class="aw-header-inner"><div class="aw-unit">
     <div class="aw-brand" aria-label="ANTE Studio"><span class="aw-mark" aria-hidden="true"></span><span class="aw-word"><strong>ANTE Studio</strong></span></div>
-    <span class="aw-org">${snapshot.institution.teaching?.monogram ? `<b class="aw-monogram">${html(snapshot.institution.teaching.monogram)}</b> ` : ''}${html(snapshot.institution.name)}</span></div><div class="aw-header-tools">${tools}</div></div></header>`;
+    <span class="aw-org">${snapshot.institution.teaching?.monogram ? `<b class="aw-monogram">${html(snapshot.institution.teaching.monogram)}</b> ` : ''}${html(snapshot.institution.name)}</span></div><div class="aw-header-tools"><ante-theme-switch></ante-theme-switch>${tools}</div></div></header>`;
 }
 
 function roleIntro(snapshot) {
@@ -248,7 +249,7 @@ export async function mountWorkspace(store, container, { demo = false, initialDe
     pendingResult = null;
     const role = snapshot.me.role;
     if (!Object.hasOwn(roles, role)) throw new Error('Účet nemá přidělenou podporovanou roli.');
-    const dashboard = role === 'teacher' ? teacherDashboard(snapshot) : role === 'admin' ? adminDashboard(snapshot) : studentDashboard(snapshot);
+    const dashboard = role === 'teacher' ? teacherDashboard(snapshot) : role === 'admin' ? adminDashboard(snapshot, demo && container.dataset.demoRoot === 'cabinet') : studentDashboard(snapshot);
     const addAdminPanel = !demo && role === 'admin' && typeof mountAdminPanel === 'function';
     container.innerHTML = `<div class="aw-shell" data-accent="${html(teachingPreferences(snapshot.institution.teaching).accent)}"><a class="aw-skip" href="#aw-main">Přejít na obsah</a>
       ${roleHeader(snapshot, demo, onSignOut)}<main id="aw-main" tabindex="-1" class="aw-body"><div class="aw-status" role="status" aria-live="polite"></div>

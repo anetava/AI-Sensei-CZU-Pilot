@@ -19,9 +19,33 @@ Emulátory poslouchají na 127.0.0.1, Auth na portu 9198 a Firestore na 8188. C�
 
 Původní učitelský kabinet a studentský portál mají také vlastní průchod v Chromiu, který používá dočasné účty emulátoru `demo-ante-cabinet`. Samostatně jej spustíte přes `npm run test:original-cabinet`. Projde přihlášení obou rolí, učitelské nástroje, uložení reflexe a otevření navigace na telefonu, fotografické zadání s dopracováním a odevzdání fotografie přes emulátor Storage. Učitel a student mají nezávislá přihlášení v různých kontextech Chromia.
 
+## Akademie Horizont v plném kabinetu s databází
+
+Akademie Horizont má osm vzájemně nezávislých účtů. Soukromá internetová ukázka pracuje s místními daty prohlížeče. Následující sestava používá skutečné přihlášení a lokální databázové služby. Vychází ze stejného seznamu rolí a tříd. Tato varianta slouží ke zkouškám s fiktivními daty na jednom počítači.
+
+Po instalaci závislostí otevřete dva terminály. V prvním spusťte služby:
+
+```sh
+npm run build --prefix functions
+npx firebase emulators:start --project demo-ante-cabinet --only auth,firestore,storage,functions
+```
+
+Ve druhém terminálu zvolte nové místní testovací heslo s alespoň 12 znaky. Skript ověřuje identifikátor projektu a adresy emulátorů. Opakované spuštění zachová již uložené účty, hesla, přiřazení a práci všech rolí.
+
+```sh
+read -rs -p 'Heslo modelových účtů: ' ANTE_EMULATOR_PASSWORD
+export ANTE_EMULATOR_PASSWORD
+GCLOUD_PROJECT=demo-ante-cabinet FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node tools/seed-professional-school.mjs
+unset ANTE_EMULATOR_PASSWORD
+node tools/build-original-preview.mjs /tmp/ante-horizont-auth --emulator
+python3 -m http.server 4173 --bind 127.0.0.1 --directory /tmp/ante-horizont-auth
+```
+
+V `http://127.0.0.1:4173/` se přihlaste například jako `ucitel@ante.test`, `mentor@ante.test`, `student@ante.test` nebo `reditelka@ante.test` heslem zvoleným při založení. Pro různé identity použijte samostatné profily prohlížeče. Roli vedení nebo firmy otevírá kabinet podle členství ve škole. Úplný [seznam testovacích identit](../staging/original/professional-school.mjs) odpovídá soukromé ukázce. Modelová služba vyžaduje samostatné povolení provozovatele. Po ukončení procesu se data ve výchozím nastavení zahodí. Pro navazující práci lze použít lokální export a import emulátorů.
+
 ## Samostatné cloudové prostředí
 
-Pro plnohodnotnou vzdálenou zkoušku je třeba přístup ke konkrétnímu samostatnému projektu `ante-institution-stage`, jeho registrované webové aplikaci, Firestore (default) a poskytovateli Auth Email/Password. Použijte tři testovací účty tohoto projektu. Přihlašovací údaje nepatří do repozitáře.
+Název `ante-institution-stage` je v této konfiguraci vyhrazený cíl. Jeho dostupnost a přístup pro nasazení nebyly potvrzeny. Pro vzdálenou zkoušku institucionální správy je třeba přístup k tomuto samostatnému projektu, jeho registrované webové aplikaci, Firestore (default) a poskytovateli Auth Email/Password. Použijte tři testovací účty tohoto projektu. Přihlašovací údaje nepatří do repozitáře.
 
 ```sh
 npx firebase deploy --project ante-institution-stage --config firebase.institutions.json --only hosting,firestore:rules

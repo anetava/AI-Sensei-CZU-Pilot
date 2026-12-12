@@ -36,6 +36,9 @@ export async function saveResponse(db, task, uid, name, input, attempt, version,
             (saved.data()?.version || 0) !== version
         )
             throw Error('stale');
+        const needsPreparation = Boolean(assignment.data().preparationQuestion);
+        if (('readiness' in input && (!needsPreparation || typeof input.readiness !== 'string' || input.readiness.length > 1600))
+            || (submit && needsPreparation && !input.readiness?.trim())) throw Error('readiness');
         if (!submit) {
             tx.set(draft, { ...input, attempt, version: version + 1 });
             return;
@@ -50,5 +53,17 @@ export async function saveResponse(db, task, uid, name, input, attempt, version,
             ...(prior ? { previous: archived.id } : {}),
         });
         if (saved.exists()) tx.delete(draft);
+    });
+}
+
+export async function saveReflection(db, task, uid, attempt, version, text) {
+    const reflection = text.trim();
+    if (!reflection || reflection.length > 1600) throw Error('reflection');
+    const answer = doc(task, 'answers', uid);
+    await runTransaction(db, async tx => {
+        const row = (await tx.get(answer)).data();
+        if (!row?.feedback || !['revise', 'accepted'].includes(row.state) || row.attempt !== attempt ||
+            (row.reflectionVersion || 0) !== version) throw Error('stale');
+        tx.update(answer, { reflection, reflectionVersion: version + 1, reflectedAt: serverTimestamp() });
     });
 }
