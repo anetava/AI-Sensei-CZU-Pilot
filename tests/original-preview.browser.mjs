@@ -95,7 +95,7 @@ test(
         await page.getByRole('link',{name:'Správa ukázkové školy'}).click();
         const admin = await adminOpened;
         await expect(admin.locator('[data-role="admin"]')).toHaveAttribute('aria-pressed','true');
-        await expect(admin).toHaveTitle('Akademie Horizont · Antevia');
+        await expect(admin).toHaveTitle('Akademie Horizont · ANTE Studio');
         await expect(admin.locator('.aw-org')).toContainText('Akademie Horizont');
         await admin.close();
         await page.goto(origin + '/#adaptio');

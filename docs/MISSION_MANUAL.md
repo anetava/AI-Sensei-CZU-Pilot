@@ -1,4 +1,4 @@
-# User Manual (v1.0): Antevia "Mission Mode"
+# User Manual (v1.0): ANTE Studio "Mission Mode"
 
 ## PART 1: The Professor's Workflow (Authoring & Controlling)
 

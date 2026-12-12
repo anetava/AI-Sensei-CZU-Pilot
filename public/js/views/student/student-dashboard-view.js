@@ -130,7 +130,7 @@ class StudentDashboard extends Localized(LitElement) {
                         <div class="p-6 border-b border-slate-200">
                             <h1 class="text-xl font-bold text-slate-900 flex items-center gap-2">
                                 <span class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white text-lg" aria-hidden="true">A</span>
-                                <span>${this.t('common.app_name') || 'Antevia'}</span>
+                                <span>${this.t('common.app_name') || 'ANTE Studio'}</span>
                             </h1>
                             <p class="text-sm text-slate-500 mt-1">${this.t('student.portal_title')}</p>
                         </div>
@@ -180,7 +180,7 @@ class StudentDashboard extends Localized(LitElement) {
 
                 <main class="flex-1 md:ml-64 h-full overflow-y-auto pb-24 md:pb-0">
                     <div class="p-6 md:p-8 max-w-7xl mx-auto">
-                        <div class="md:hidden mb-4 font-bold text-indigo-900">${this.t('common.app_name') || 'Antevia'}</div>
+                        <div class="md:hidden mb-4 font-bold text-indigo-900">${this.t('common.app_name') || 'ANTE Studio'}</div>
                         ${this.renderContent()}
                     </div>
                 </main>
@@ -418,7 +418,7 @@ class StudentDashboard extends Localized(LitElement) {
                 return html`
         <div class="space-y-8 animate-fade-in-up pb-10">
             <!-- Hero Card -->
-            <div class="bg-gradient-to-r from-indigo-600 to-violet-600 rounded-3xl p-6 md:p-8 text-white shadow-lg shadow-indigo-200 relative overflow-hidden">
+            <div class="studio-student-welcome rounded-3xl p-6 md:p-8 text-white relative overflow-hidden">
                 <div class="relative z-10">
                     <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                         <div>

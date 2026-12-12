@@ -139,7 +139,7 @@ function roleHeader(snapshot, demo, signOut) {
   const tools = demo ? `<span class="aw-mode">Ukázkové role</span><div class="aw-roles" role="group" aria-label="Vyzkoušet ukázkovou roli">
     ${Object.entries(roles).map(([id, label]) => `<button type="button" class="aw-role" data-role="${id}" aria-pressed="${id === role}">${label}</button>`).join('')}</div>` : `<span class="aw-mode aw-signed">${html(snapshot.me.displayName)} · ${html(roles[role])}</span>${signOut ? '<button type="button" data-act="signout" class="aw-quiet">Odhlásit se</button>' : ''}`;
   return `<header class="aw-header"><div class="aw-header-inner"><div class="aw-unit">
-    <div class="aw-brand" aria-label="Antevia"><span class="aw-mark" aria-hidden="true"></span><span class="aw-word"><strong>Antevia</strong></span></div>
+    <div class="aw-brand" aria-label="ANTE Studio"><span class="aw-mark" aria-hidden="true"></span><span class="aw-word"><strong>ANTE Studio</strong></span></div>
     <span class="aw-org">${snapshot.institution.teaching?.monogram ? `<b class="aw-monogram">${html(snapshot.institution.teaching.monogram)}</b> ` : ''}${html(snapshot.institution.name)}</span></div><div class="aw-header-tools">${tools}</div></div></header>`;
 }
 
@@ -253,7 +253,7 @@ export async function mountWorkspace(store, container, { demo = false, initialDe
     container.innerHTML = `<div class="aw-shell" data-accent="${html(teachingPreferences(snapshot.institution.teaching).accent)}"><a class="aw-skip" href="#aw-main">Přejít na obsah</a>
       ${roleHeader(snapshot, demo, onSignOut)}<main id="aw-main" tabindex="-1" class="aw-body"><div class="aw-status" role="status" aria-live="polite"></div>
       <div data-content>${roleIntro(snapshot)}${dashboard}${addAdminPanel ? '<section class="aw-panel aw-admin-extension" data-admin-extension></section>' : ''}</div></main>
-      <footer class="aw-foot"><div class="aw-foot-inner"><span>Antevia</span><div class="aw-foot-tools">${demo ? '<span>Fiktivní data v tomto prohlížeči</span><button type="button" class="aw-quiet" data-act="reset">Obnovit ukázku</button>' : '<span>Pracovní prostředí instituce</span>'}</div></div></footer></div>`;
+      <footer class="aw-foot"><div class="aw-foot-inner"><span>ANTE Studio</span><div class="aw-foot-tools">${demo ? '<span>Fiktivní data v tomto prohlížeči</span><button type="button" class="aw-quiet" data-act="reset">Obnovit ukázku</button>' : '<span>Pracovní prostředí instituce</span>'}</div></div></footer></div>`;
     if (addAdminPanel) disposeAdminPanel = mountAdminPanel(container.querySelector('[data-admin-extension]'), store, snapshot, async message => {
       await load();
       if (message) status(message);

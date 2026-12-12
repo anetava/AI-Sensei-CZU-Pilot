@@ -260,7 +260,7 @@ async function streamGeminiResponse(requestBody: GenerateContentRequest, systemI
                 mock: "This is a mock JSON response from the emulator.",
                 // Mock data for Podcast
                 script: [
-                    { speaker: "Host", text: "Welcome to the Antevia Podcast. Today we discuss the topic." },
+                    { speaker: "Host", text: "Welcome to the ANTE Studio Podcast. Today we discuss the topic." },
                     { speaker: "Guest", text: "It is great to be here. Let's dive in." }
                 ],
                 // Mock data for Comic

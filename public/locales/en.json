@@ -92,7 +92,7 @@
   },
   "app": {
     "description": "Learning platform",
-    "title": "Antevia"
+    "title": "ANTE Studio"
   },
   "architect": {
     "title": "Course architect",
@@ -160,9 +160,10 @@
     "error_identity_missing": "Could not verify the signed-in account. Refresh the page and try sending again."
   },
   "auth": {
-    "institution_demo": "Try the Antevia demo institution",
+    "institution_demo": "Try the ANTE Studio demo institution",
     "back_to_roles": "Back to role selection",
-    "branding_desc": "Antevia connects teachers and students. Create interactive lessons, follow progress and use AI to support learning.",
+    "entry_heading": "Teaching and practice in one place.",
+    "branding_desc": "Prepare a lesson for your class, work on an assignment or revisit your feedback.",
     "branding_title_1": "The future of",
     "branding_title_2": "learning",
     "community_join": "Join the community",
@@ -180,7 +181,7 @@
     "error_too_many_requests": "Too many attempts. Please try again later.",
     "error_user_disabled": "This account has been disabled.",
     "error_weak_password": "Use at least six characters for your password.",
-    "footer_rights": "© 2024 Antevia. All rights reserved.",
+    "footer_rights": "© 2024 ANTE Studio. All rights reserved.",
     "have_account": "Already have an account?",
     "login_as_professor": "Teacher sign-in",
     "login_as_student": "Student sign-in",
@@ -258,7 +259,7 @@
   "common": {
     "app_init_error": "Could not start the application",
     "app_loading": "Starting the application…",
-    "app_name": "Antevia",
+    "app_name": "ANTE Studio",
     "app_role_error": "Could not determine your account role.",
     "app_setting_account": "Setting up your account…",
     "back": "Back",
@@ -290,7 +291,7 @@
     "logout": "Sign out",
     "magic_error": "Generation failed",
     "magic_overlay_desc": "Creating your learning materials…",
-    "magic_overlay_title": "Antevia is working",
+    "magic_overlay_title": "ANTE Studio is working",
     "magic_status_generating": "Generating",
     "modal_error_elements": "Could not find the dialog controls",
     "modal_error_load": "Could not open the library",
@@ -428,14 +429,14 @@
       "success_created": "Created successfully.",
       "thinking": "AI is working…",
       "tip_desc": "This is an AI-generated draft. Edit it and use the button at the bottom right to save this section.",
-      "tip_title": "Antevia tip",
+      "tip_title": "ANTE Studio tip",
       "title": "AI generator",
       "unknown_preview": "Unknown preview type: {type}",
       "unknown_type": "Unknown type",
       "warning_no_files": "Without source files, AI may invent facts. Check the result before use."
     },
     "ai_tip_desc": "This is an AI-generated draft. Edit it and use the button at the bottom right to save this section.",
-    "ai_tip_title": "Antevia tip",
+    "ai_tip_title": "ANTE Studio tip",
     "assign_class": "Assign to classes",
     "audio": {
       "add_alex": "+ [Alex] (male voice)",
@@ -726,7 +727,7 @@
     }
   },
   "header": {
-    "brand": "Antevia",
+    "brand": "ANTE Studio",
     "logout": "Sign out",
     "profile": "Profile",
     "roleProfessor": "Teacher",
@@ -780,7 +781,7 @@
     "magic_error": "Error ❌",
     "magic_files_required_tooltip": "Upload at least one file to generate lesson materials.",
     "magic_overlay_desc": "Creating learning materials from your sources…",
-    "magic_overlay_title": "Antevia is working",
+    "magic_overlay_title": "ANTE Studio is working",
     "magic_preparing": "Preparing to generate…",
     "magic_requires_files": "Upload files to generate lesson materials.",
     "magic_success_title": "✨ Your lesson is ready for review.",
@@ -918,7 +919,7 @@
       "library_files_added": "Added {count} files from the library.",
       "magicGenerate": "Generate with AI",
       "magic_generating_desc": "Generating the lesson content. This may take a moment.",
-      "magic_generating_title": "Antevia is working…",
+      "magic_generating_title": "ANTE Studio is working…",
       "magic_generator_desc": "Create a complete lesson from a PDF.",
       "magic_subtitle_animated": "Generating lesson content from your files",
       "magic_title_animated": "Preparing your lesson…",
@@ -1258,7 +1259,7 @@
     "no_tour": "A guided tour is not available for this screen yet.",
     "placeholder": "What would you like to ask the guide?",
     "start_tour": "Start tour",
-    "system_instruction": "You are the guide to the Antevia application. Respond in English, using a professional, courteous tone. Use the supplied application description, the user’s role and the current screen. Describe only procedures supported by the provided materials.",
+    "system_instruction": "You are the guide to the ANTE Studio application. Respond in English, using a professional, courteous tone. Use the supplied application description, the user’s role and the current screen. Describe only procedures supported by the provided materials.",
     "title": "Application guide",
     "welcome_ai": "What would you like help with?"
   },

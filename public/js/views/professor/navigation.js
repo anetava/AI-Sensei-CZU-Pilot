@@ -56,7 +56,7 @@ export class ProfessorNavigation extends Localized(LitElement) {
         return html`
             <div data-tour="navigation-start" class="flex w-full h-full flex-col border-r border-slate-100 bg-white flex-shrink-0 z-50">
                 <button type="button" class="via-wordmark" @click=${() => this._handleNav('dashboard')}>
-                    <span class="via-sigil" aria-hidden="true"></span><span>Antevia</span>
+                    <span class="via-sigil" aria-hidden="true"></span><span>ANTE Studio</span>
                 </button>
 
                 <div class="flex-1 overflow-y-auto custom-scrollbar flex flex-col w-full px-3 py-4 space-y-1">

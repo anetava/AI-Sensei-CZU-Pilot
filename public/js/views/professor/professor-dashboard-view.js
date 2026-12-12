@@ -154,7 +154,7 @@ export class ProfessorDashboardView extends Localized(LitElement) {
         return html`
             <div class="ante-studio">
                 <header class="ante-studio-header" data-tour="dashboard-header">
-                    <div><h1>${t('studio.title')}</h1><p>${userName}</p></div>
+                    <div class="studio-heading"><h1>${t('studio.title')}</h1><p>${userName}</p></div>
                     <div class="ante-studio-controls">
                         <label class="ante-language"><span>${t('studio.language')}</span><select aria-label=${t('studio.language')} @change=${this._handleLanguageChange}>
                             ${SUPPORTED_LANGUAGES.map(lang => html`<option value=${lang.code} ?selected=${lang.code === currentLang}>${lang.name}</option>`)}

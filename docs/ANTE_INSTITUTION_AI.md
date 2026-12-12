@@ -9,7 +9,7 @@ Institucionální funkce `suggestInstitutionInstructions` v codebase `institutio
 3. Pro danou instituci musí důvěryhodný operátor nastavit `aiDraftsEnabled: true` na dokumentu její instituce. Uživatelský účet potřebuje roli `teacher` v téže instituci a musí být pověřeným vyučujícím dané třídy. Zadání musí být v konceptu a mít `lessonId: overovani-zdroju`.
 4. Vzdálená zkouška vyžaduje dostupnost modelu `gemini-3.5-flash-lite` v evropském multiregionu `eu` pro daný účet. Funkce používá pevný endpoint `aiplatform.eu.rep.googleapis.com`, jeden výstup, nejvýše 700 výstupních tokenů a minimální úroveň uvažování. Náklady závisí na skutečném využití a cenách zvoleného projektu.
 
-Po splnění podmínek lze nasadit pouze institucionální funkci. Původní funkce Antevia používají jiný konfigurační soubor a jiný codebase.
+Po splnění podmínek lze nasadit pouze institucionální funkci. Původní funkce ANTE Studio používají jiný konfigurační soubor a jiný codebase.
 
 ```sh
 npx firebase deploy --project ante-institution-stage --config firebase.institutions.json --only functions:institution-ai

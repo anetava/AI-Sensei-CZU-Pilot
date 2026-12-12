@@ -1,15 +1,12 @@
 @font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 200 800; font-display: swap; src: url('./plus-jakarta-sans-latin-wght-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 200 800; font-display: swap; src: url('./plus-jakarta-sans-latin-ext-wght-normal.woff2') format('woff2'); unicode-range: U+0100-024F,U+1E00-1EFF; }
-#preview-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem 1rem; padding:.45rem 1rem; font:500 .85rem/1.35 'Plus Jakarta Sans',sans-serif; background:#edf0ff; color:#272854; border-bottom:1px solid #d5daf8; }
+#preview-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem 1rem; padding:.45rem 1rem; font:500 .85rem/1.35 'Plus Jakarta Sans',sans-serif; flex:none; background:#322052; color:#fff; border-bottom:1px solid #473166; }
 #preview-accounts { display:flex; flex-wrap:wrap; gap:.4rem; }
 #preview-accounts[hidden], #preview-links a[hidden] { display:none; }
-#preview-accounts button, #preview-links a { background:#fff; color:#34307c; border:1px solid #d1d2eb; border-radius:.4rem; padding:.35rem .65rem; font-weight:700; cursor:pointer; }
+#preview-accounts button, #preview-links a { background:#fff; color:#452480; border:1px solid #c8b7e5; border-radius:.4rem; padding:.35rem .65rem; font-weight:700; cursor:pointer; }
 #preview-accounts button:focus-visible, #preview-links a:focus-visible { outline:3px solid #4f46e5; }
 
 /* Only synthetic accounts can sign in to this preview. */
 login-view p:has(> a[href="#"]) { display:none; }
 
 #preview-links { display:flex; flex-wrap:wrap; gap:.4rem; }
-
-#preview-bar { flex: none; color: #274137; background: #e9eee2; border-color: #c5d3c3; }
-#preview-accounts button, #preview-links a { color: #234839; border-color: #b6c8b6; }

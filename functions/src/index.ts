@@ -896,7 +896,7 @@ Each question object must have: 'question_text' (string), 'type' (string), 'opti
                      const epCount = promptData.episode_count || promptData.episodeCount || 3;
                      // We rely on targetLanguage derived earlier.
 
-                     finalPrompt = `You are Jules, an expert AI educational content creator and senior podcast producer used in the 'Antevia' platform. Your goal is to generate comprehensive educational content that includes both a structured text lesson and a scripted podcast series based on a single topic provided by the user: "${promptData.userPrompt}".
+                     finalPrompt = `You are Jules, an expert AI educational content creator and senior podcast producer used in the 'ANTE Studio' platform. Your goal is to generate comprehensive educational content that includes both a structured text lesson and a scripted podcast series based on a single topic provided by the user: "${promptData.userPrompt}".
 
 ### OUTPUT FORMAT & NON-DESTRUCTION CLAUSE
 1. **Strict JSON Only:** You must output ONLY valid JSON. Do not include markdown formatting (like \`\`\`json), introduction text, or concluding remarks.
@@ -1377,7 +1377,7 @@ exports.getAiAssistantResponse = onCall({
         }
         // --- MODE B: STANDARD ASSISTANT (Pedagogical) ---
         else {
-            const systemContext = `You are a helpful AI Assistant for the 'Antevia' education platform.
+            const systemContext = `You are a helpful AI Assistant for the 'ANTE Studio' education platform.
             Current User Role: ${userRole}.
             Language: ${userLanguage === "cs" ? "Czech" : "English"}.
             `;
@@ -1781,7 +1781,7 @@ exports.telegramBotWebhook = onRequest({
                     await sendTelegramMessage(chatId, "⚠️ Neplatný nebo již použitý propojovací odkaz.");
                 }
             } else {
-                await sendTelegramMessage(chatId, "Vítejte! Pro propojení s vaším účtem Antevia, prosím, použijte unikátní odkaz, který najdete v aplikaci v sekci 'Telegram'.");
+                await sendTelegramMessage(chatId, "Vítejte! Pro propojení s vaším účtem ANTE Studio, prosím, použijte unikátní odkaz, který najdete v aplikaci v sekci 'Telegram'.");
             }
             res.status(200).send("OK");
             return;
@@ -1830,7 +1830,7 @@ exports.telegramBotWebhook = onRequest({
             return;
         }
 
-        await sendTelegramMessage(chatId, "🤖 Antevia přemýšlí...");
+        await sendTelegramMessage(chatId, "🤖 ANTE Studio přemýšlí...");
 
         let lessonContextPrompt = `Answer the student's question in a helpful and informative way. The user's question is: "${text}"`;
         const lastLessonId = studentData.lastActiveLessonId;

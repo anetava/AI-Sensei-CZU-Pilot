@@ -668,7 +668,7 @@ export class LessonEditor extends BaseView {
         contentType: 'image/png',
         customMetadata: {
             'ownerId': auth.currentUser.uid,
-            'generatedBy': 'Antevia'
+            'generatedBy': 'ANTE Studio'
         }
     };
     await uploadString(storageRef, base64Data, 'base64', metadata);

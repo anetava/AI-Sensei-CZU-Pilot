@@ -138,43 +138,17 @@ export class LoginView extends Localized(LitElement) {
     }
 
     renderRoleSelection() {
-        return html`
-            <div class="animate-fade-in w-full max-w-lg">
-                <div class="text-center mb-8">
-                    <h2 class="text-3xl font-bold text-slate-900">${this.t('auth.role_selection')}</h2>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <button @click=${() => this._selectRole('professor')}
-                        class="bg-white p-6 rounded-2xl border-2 border-slate-100 shadow-xl shadow-slate-200/50 hover:border-indigo-500 hover:shadow-indigo-500/20 hover:-translate-y-1 transition-all duration-300 text-left group h-full flex flex-col justify-between">
-                        <div>
-                            <div class="w-12 h-12 bg-indigo-50 rounded-full flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">
-                                👨‍🏫
-                            </div>
-                            <h3 class="text-lg font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">${this.t('auth.role_professor')}</h3>
-                            <p class="text-sm text-slate-500 mt-2">${this.t('auth.role_professor_desc')}</p>
-                        </div>
-                        <div class="mt-4 flex items-center text-indigo-600 font-semibold text-sm opacity-0 group-hover:opacity-100 transition-opacity transform translate-x-[-10px] group-hover:translate-x-0">
-                            ${this.t('common.continue') || 'Pokračovat'} <span class="ml-1">→</span>
-                        </div>
-                    </button>
-
-                    <button @click=${() => this._selectRole('student')}
-                        class="bg-white p-6 rounded-2xl border-2 border-slate-100 shadow-xl shadow-slate-200/50 hover:border-green-500 hover:shadow-green-500/20 hover:-translate-y-1 transition-all duration-300 text-left group h-full flex flex-col justify-between">
-                        <div>
-                            <div class="w-12 h-12 bg-green-50 rounded-full flex items-center justify-center text-2xl mb-4 group-hover:scale-110 transition-transform">
-                                🎓
-                            </div>
-                            <h3 class="text-lg font-bold text-slate-900 group-hover:text-green-600 transition-colors">${this.t('auth.role_student')}</h3>
-                            <p class="text-sm text-slate-500 mt-2">${this.t('auth.role_student_desc')}</p>
-                        </div>
-                         <div class="mt-4 flex items-center text-green-600 font-semibold text-sm opacity-0 group-hover:opacity-100 transition-opacity transform translate-x-[-10px] group-hover:translate-x-0">
-                            ${this.t('common.continue') || 'Pokračovat'} <span class="ml-1">→</span>
-                        </div>
-                    </button>
-                </div>
+        return html`<section class="studio-role-picker" aria-labelledby="studio-role-heading">
+            <h2 id="studio-role-heading">${this.t('auth.role_selection')}</h2>
+            <div class="studio-roles">
+                <button type="button" class="studio-role-button" @click=${() => this._selectRole('professor')}>
+                    <span>${this.t('auth.role_professor')}</span><span aria-hidden="true">→</span>
+                </button>
+                <button type="button" class="studio-role-button" @click=${() => this._selectRole('student')}>
+                    <span>${this.t('auth.role_student')}</span><span aria-hidden="true">→</span>
+                </button>
             </div>
-        `;
+        </section>`;
     }
 
     renderLoginForm() {
@@ -275,25 +249,29 @@ export class LoginView extends Localized(LitElement) {
     }
 
     render() {
-        return html`
-        <div class="min-h-screen w-full flex font-['Plus_Jakarta_Sans']">
-            <div class="via-entry-art hidden lg:flex lg:w-1/2">
-                <div><h1>${this.t('common.app_name')}</h1><p>${this.t('auth.branding_desc')}</p></div>
-            </div>
-            <div class="w-full lg:w-1/2 flex flex-col items-center justify-center p-8 bg-white relative">
-                <div class="ante-login-identity">
-                    <strong>${this.t('common.app_name')}</strong>
-                    <label class="ante-language">
-                        <span>${this.t('studio.language')}</span>
-                        <select aria-label=${this.t('studio.language')} @change=${event => translationService.changeLanguage(event.target.value)}>
-                            ${SUPPORTED_LANGUAGES.map(lang => html`<option value=${lang.code} ?selected=${lang.code === this._currentLang}>${lang.name}</option>`)}
-                        </select>
-                    </label>
+        return html`<div class="studio-entry">
+            <header class="ante-login-identity">
+                <span class="studio-brand"><i class="via-sigil" aria-hidden="true"></i><strong>${this.t('common.app_name')}</strong></span>
+                <label class="ante-language">
+                    <span>${this.t('studio.language')}</span>
+                    <select aria-label=${this.t('studio.language')} @change=${event => translationService.changeLanguage(event.target.value)}>
+                        ${SUPPORTED_LANGUAGES.map(lang => html`<option value=${lang.code} ?selected=${lang.code === this._currentLang}>${lang.name}</option>`)}
+                    </select>
+                </label>
+            </header>
+            <main class="studio-entry-main" data-form=${this._selectedRole ? 'open' : 'closed'}>
+                <div class="studio-entry-content">
+                    ${this._selectedRole ? this.renderLoginForm() : html`
+                        <h1>${this.t('auth.entry_heading')}</h1>
+                        <p class="studio-lede">${this.t('auth.branding_desc')}</p>
+                        ${this.renderRoleSelection()}
+                    `}
                 </div>
-                ${!this._selectedRole ? this.renderRoleSelection() : this.renderLoginForm()}
-            </div>
-        </div>
-        `;
+                <div class="studio-entry-photo" aria-hidden="true">
+                    <img src="/ante-classroom.webp" width="1500" height="1000" alt="" fetchpriority="high">
+                </div>
+            </main>
+        </div>`;
     }
 }
 customElements.define('login-view', LoginView);

@@ -1,6 +1,6 @@
 # Soukromá zkouška původní ANTE Academy
 
-Tento sestavovací postup používá stejné vstupní moduly, přihlášení, učitelský kabinet, studentský portál a styly jako původní Antevia. Adaptér v `staging/original` v testovací sestavě nahrazuje Firebase místními ukázkovými účty a dokumenty. Výběr role v horním pruhu odešle původní přihlašovací formulář s ukázkovým účtem. Vlastní e-mail ani heslo nejsou potřeba.
+Tento sestavovací postup používá stejné vstupní moduly, přihlášení, učitelský kabinet, studentský portál a styly jako původní ANTE Studio. Adaptér v `staging/original` v testovací sestavě nahrazuje Firebase místními ukázkovými účty a dokumenty. Výběr role v horním pruhu odešle původní přihlašovací formulář s ukázkovým účtem. Vlastní e-mail ani heslo nejsou potřeba.
 
 Dokumenty a jejich změny jsou uložené v `localStorage` daného původu. Přihlášená role je uložená v `sessionStorage` záložky. Přihlášený učitel otevře druhou roli odkazem **Otevřít studenta ve druhé kartě**. Obě role pracují se stejnou ukázkovou třídou a mají vlastní přihlášení. Vymazáním dat webu se obnoví výchozí ukázka. Pro testy se používají fiktivní jména, škola, lekce i zprávy. Cloudová AI, úložiště souborů a propojení s Telegramem jsou v této sestavě vypnuté.
 

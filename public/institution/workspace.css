@@ -25,9 +25,9 @@ body { margin: 0; background: var(--aw-bg); color: var(--aw-text); font-family: 
 .aw-header-inner { min-height: 84px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .aw-unit, .aw-brand, .aw-roles, .aw-header-tools, .aw-actions, .aw-state { display: flex; align-items: center; }
 .aw-unit { gap: 22px; min-width: 0; }
-.aw-brand { gap: 9px; color: var(--aw-text); flex: none; }
-.aw-mark { width: 35px; height: 35px; border-radius: 10px; background: var(--aw-deep); display: grid; place-items: center; }
-.aw-mark::after { content: ''; width: 20px; height: 19px; background: var(--aw-lime); clip-path: polygon(39% 0,66% 0,100% 100%,74% 100%,53% 34%,34% 83%,59% 83%,63% 100%,0 100%); }
+.aw-brand { gap: 9px; color: #48209f; flex: none; }
+.aw-mark { width: 35px; height: 35px; border-radius: 10px 10px 10px 3px; background: #642de0; display: grid; place-items: center; }
+.aw-mark::after { content: ''; width: 20px; height: 19px; background: #fff; clip-path: polygon(39% 0,66% 0,100% 100%,74% 100%,53% 34%,34% 83%,59% 83%,63% 100%,0 100%); }
 .aw-word { display: flex; flex-direction: column; gap: 1px; align-items: center; }
 .aw-word strong { font-size: 24px; letter-spacing: -.08em; line-height: .96; }
 .aw-word small { font-weight: 750; font-size: 8px; letter-spacing: .27em; margin-left: .23em; }
