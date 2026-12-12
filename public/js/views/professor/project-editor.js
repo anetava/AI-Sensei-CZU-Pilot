@@ -88,12 +88,14 @@ export class ProjectEditor extends Localized(LitElement) {
         this._panel=''; this._inspector=''; this._preview=false; this._suggestions=[]; this._publishedNotice='';
         this._learningDesign=this.lesson?.learningDesign || null;
         if(!this.lesson?.id && location.hash==='#project-editor') {
-            const url=new URL(location.href),key=url.searchParams.get('projectTemplate');
+            const url=new URL(location.href),key=url.searchParams.get('projectTemplate') || history.state?.anteProjectTemplate;
             const example=studioExamples.find(item=>item.id===key);
             if(example) {
                 this._useExample(example);
                 url.searchParams.delete('projectTemplate');
-                history.replaceState(history.state,'',url);
+                const state={...history.state};
+                delete state.anteProjectTemplate;
+                history.replaceState(state,'',url);
             }
         }
     }

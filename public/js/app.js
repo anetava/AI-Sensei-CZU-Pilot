@@ -37,7 +37,8 @@ async function main() {
         return;
     }
 
-    if(new URLSearchParams(location.search).get('careerJoin')==='1'){
+    const sample = typeof __ANTE_LOCAL_PREVIEW__ !== 'undefined' && __ANTE_LOCAL_PREVIEW__;
+    if(new URLSearchParams(location.search).get('careerJoin')==='1' || (sample && location.hash==='#career-join')){
         document.getElementById('app-container').replaceChildren(document.createElement('career-pilot-entry'));
         return;
     }
@@ -47,7 +48,7 @@ async function main() {
             showGlobalSpinner(translationService.t('common.app_setting_account'));
 
             const params = new URLSearchParams(location.search);
-            if (params.get('careerDesk') === '1' || user.careerDesk === true) {
+            if (params.get('careerDesk') === '1' || user.careerDesk === true || (sample && location.hash==='#open-career')) {
                 sessionStorage.removeItem('userRole');
                 document.getElementById('app-container').replaceChildren(document.createElement('ante-career-workspace'));
                 hideGlobalSpinner();

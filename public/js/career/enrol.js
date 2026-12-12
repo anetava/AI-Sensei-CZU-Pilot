@@ -20,7 +20,10 @@ class CareerPilotEntry extends LitElement {
       const {user}=await signInAnonymously(auth);
       const result=await httpsCallable(functions,'careerPilot')({action:'enroll',invite:data.get('invite'),adult:data.has('adult'),synthetic:data.has('synthetic')});
       if(!result.data.enrolled || user.uid!==auth.currentUser?.uid)throw Error('Testovací účet se nepodařilo založit.');
-      location.replace('?careerDesk=1#career');
+      if (typeof __ANTE_LOCAL_PREVIEW__ !== 'undefined' && __ANTE_LOCAL_PREVIEW__) {
+        history.replaceState(history.state,'','/#open-career');
+        location.reload();
+      } else location.replace('?careerDesk=1#career');
     }catch(error){this.error=error.message;}finally{this.busy=false;}
   }
   render(){return html`<main class="growth-workspace career-entry" lang="cs"><style>

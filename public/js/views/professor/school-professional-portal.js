@@ -37,7 +37,7 @@ class SchoolProfessionalPortal extends LitElement {
         @media(max-width:700px){.role-portal>header{flex-wrap:wrap}.role-portal>header>strong{flex-basis:100%}.role-portal .school-areas{display:none}.role-portal .school-area-choice{display:grid;gap:.25rem;font-weight:650}.school-area-choice select{font:inherit;padding:.5rem;background:var(--studio-paper,#fffdf9);color:inherit;border:1px solid var(--studio-rule,#d6cfca);border-radius:.3rem}}
         </style><header><strong>ANTE Studio</strong>
         <ante-theme-switch></ante-theme-switch>
-        ${preview && this.school?.role==='admin' ? html`<a class="growth-secondary" href="/institution/?role=admin">Správa ukázkové školy</a>` : nothing}
+        ${preview && this.school?.role==='admin' ? html`<a class="growth-secondary" href="/institution/#admin">Správa ukázkové školy</a>` : nothing}
         <details class="school-account"><summary>${this.school?.displayName || 'Můj účet'}</summary><div class="school-session"><a class="growth-secondary" href="./">Úvod</a><button type="button" class="growth-secondary" @click=${handleLogout}>Odhlásit se</button></div></details></header>
         ${this.error?html`<p class="growth-error" role="alert">${this.error}</p>`:!this.school?html`<p role="status">Ověřování členství…</p>`:
         this.desk==='leadership'?html`<growth-leadership .school=${this.school} .uid=${this.uid} .api=${this.api}></growth-leadership>`:

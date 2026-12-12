@@ -20,8 +20,8 @@ Původní přihlášení, lekce, třídy a hodnocení používají stejné vstup
 
 V **Moje výuka → Vést projekt** otevřete jednu z ukázek. Výběr ukázky sám o sobě nic nezapisuje. V návrhu lze procházet **Pohled studenta** a vrátit se k úpravám. Pro společnou zkoušku použijte **Zveřejnit** a zvolte ukázkovou třídu. Odkaz v horním pruhu otevře studenta ve druhé kartě stejného prohlížeče.
 
-- **Snídaně pro 48 hostů**. Tým zpracuje náklady i harmonogram ranní směny, předá výsledek další roli a zdůvodní změnu plánu. Učitel posoudí obhajobu podle rubriky. [Otevřít hotelový projekt](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&projectTemplate=hotel-snidane#project-editor)
-- **Co doloží změna výsledků?** Vysokoškolský tým vyhodnotí podklady, odliší pozorování od interpretace a napíše obhajitelné stanovisko včetně omezení závěru. [Otevřít výzkumný seminář](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&projectTemplate=seminar-dukazy#project-editor)
+- **Snídaně pro 48 hostů**. Tým zpracuje náklady i harmonogram ranní směny, předá výsledek další roli a zdůvodní změnu plánu. Učitel posoudí obhajobu podle rubriky. [Otevřít hotelový projekt](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/#ukazka/professor/hotel-snidane)
+- **Co doloží změna výsledků?** Vysokoškolský tým vyhodnotí podklady, odliší pozorování od interpretace a napíše obhajitelné stanovisko včetně omezení závěru. [Otevřít výzkumný seminář](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/#ukazka/professor/seminar-dukazy)
 
 ### Prostředí a zbývající hranice ověření
 
@@ -31,7 +31,7 @@ Nově uložený a znovu zveřejněný klasický kvíz nebo test odděluje klíč
 
 ### Ověření tohoto vydání
 
-Příkaz `npm run verify:ante` pokryl **230 úspěšných testů**. Celkem 92 kontrol se věnuje vstupům, přípravám a datovým modelům. Funkce mají 4 institucionální a 11 dalších jednotkových testů. Autentizovaný institucionální průchod obsahuje 13 testů, původní databázová a úložná pravidla 47 a prohlížečové scénáře 62. Samostatný závěrečný průchod původním kabinetem ověřuje dva přihlášené uživatele, ukládání fotografie, další pokus a otevření výsledku v čisté mobilní relaci. Kontroly používají pouze fiktivní identity.
+Příkaz `npm run verify:ante` pokryl **231 úspěšných testů**. Celkem 92 kontrol se věnuje vstupům, přípravám a datovým modelům. Funkce mají 4 institucionální a 11 dalších jednotkových testů. Autentizovaný institucionální průchod obsahuje 13 testů, původní databázová a úložná pravidla 47 a prohlížečové scénáře 63. Samostatný závěrečný průchod původním kabinetem ověřuje dva přihlášené uživatele, ukládání fotografie, další pokus a otevření výsledku v čisté mobilní relaci. Samostatná kontrola přímých odkazů ověřila učitelský projekt, žákovský pohled ve druhé kartě, vedení školy a firmu za stejných omezení adres jako na soukromém hostingu. Kontroly používají pouze fiktivní identity.
 
 Galerie obsahuje 26 pohledů na pracovní postupy ve třech velikostech a šest dalších snímků tmavého režimu. Při kontrole se upravila také šířka odborného formuláře, výška textových polí, přístup k portfoliu na telefonu a čitelnost jednotlivých žáků ve třídě. [Prohlédnout 84 snímků](screenshots/refactor/README.md)
 
@@ -42,11 +42,11 @@ Nástěnka nabízí 22 činností ve čtyřech skupinách. U každé lze před o
 
 Pro běžnou lekci lze napsat vlastní materiál, připojit PDF, zkontrolovat studentské zobrazení a zveřejnit lekci ve vybrané třídě. V projektu může student doložit vlastní obhajobu. V Adaptiu se profesní cíl dá uzavřít po zapsání dokladu a reflexe. Označení průběhu používá osobní údaje pouze v oprávněném kontextu otevřeného záznamu. Starší pedagogická portfolia a konzultace vyžadují před rozšířením na skutečné samostatné školy zpřesnění serverových oprávnění. Přístup učitele ve starších kolekcích je širší než zobrazený výběr v rozhraní.
 
-[Otevřít učitelský kabinet](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#dashboard) · [Průchod všemi činnostmi](docs/pruchod-moduly.md) · [Skutečný opravený pokus](public/ukazky/fotografie-vysledek.png) · [Vyexportované pedagogické portfolio](public/ukazky/portfolio-z-praxe.pdf)
+[Otevřít učitelský kabinet](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/#ukazka/professor) · [Průchod všemi činnostmi](docs/pruchod-moduly.md) · [Skutečný opravený pokus](public/ukazky/fotografie-vysledek.png) · [Vyexportované pedagogické portfolio](public/ukazky/portfolio-z-praxe.pdf)
 
 ## Kazuistiky, praktický nácvik a kariérní pilot
 
-Učitelský kabinet má nadále jméno **ANTE Studio**. V běžné navigaci jsou nyní položky **Kazuistiky a audit AI** a **Vysokoškolská výuka**. V žákovském portálu je **Kazuistiky a portfolio**. Editor lekce využívá dostupnou šířku vedle navigace a má také režim celé plochy. Při psaní případu se záhlaví zmenší. [Učitelský kabinet](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#case-studio) · [Studentská zadání](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=student&institution=horizont#student/cases)
+Učitelský kabinet má nadále jméno **ANTE Studio**. V běžné navigaci jsou nyní položky **Kazuistiky a audit AI** a **Vysokoškolská výuka**. V žákovském portálu je **Kazuistiky a portfolio**. Editor lekce využívá dostupnou šířku vedle navigace a má také režim celé plochy. Při psaní případu se záhlaví zmenší. [Učitelský kabinet](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/#ukazka/professor/case-studio) · [Studentská zadání](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/#ukazka/student/student/cases)
 
 | Oblast | Co lze provést |
 |---|---|
@@ -74,7 +74,7 @@ Online kabinet je soukromá zkouška nad syntetickými daty jednoho prohlížeč
 
 ## Profesní rozvoj a odborné vyučování
 
-[Otevřít učitelské Adaptio](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=professor&institution=horizont#adaptio) · [Otevřít vedení Akademie Horizont](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/?previewRole=director&institution=horizont&schoolDesk=leadership#leadership) · [Scénář v osmi ukázkových účtech](docs/ANTE_ORIGINAL_PREVIEW.md).
+[Otevřít učitelské Adaptio](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/#ukazka/professor/adaptio) · [Otevřít vedení Akademie Horizont](https://ante-academy-kabinet-test.aneta-vadovicova.chatgpt.site/#ukazka/director/leadership) · [Scénář v osmi ukázkových účtech](docs/ANTE_ORIGINAL_PREVIEW.md).
 
 | Oblast | Realizované a testovatelné činnosti |
 |---|---|

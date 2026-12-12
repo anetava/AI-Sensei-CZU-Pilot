@@ -471,7 +471,7 @@ class AnteCareerWorkspace extends LitElement {
     return html`<main class="desk" lang="cs"><header><div><h1>${employer?'ANTE Talent':this.data?'ANTE Career':'Kariérní prostor'}</h1>
       <p class="intro">${employer?this.data.company:this.data?'Příležitosti pro dospělé zájemce':'Modelová zkouška pro dospělé zájemce a zaměstnavatele'}</p>
       <p class="meta">${localDemo?'Fiktivní role a data v tomto prohlížeči. Ukázka používá pravidla porovnání bez cloudové AI.':'Oddělený pilot pro povolené fiktivní účty. Nabídky se porovnávají podle zadaných pravidel.'}</p></div>
-      <div class="stack tight">${localDemo&&!employer?html`<a href="?careerJoin=1" target="_blank" rel="noopener noreferrer">Založit samostatný modelový účet</a>`:nothing}
+      <div class="stack tight">${localDemo&&!employer?html`<a href="/#career-join" target="_blank" rel="noopener noreferrer">Založit samostatný modelový účet</a>`:nothing}
       <div class="bar"><slot name="theme"></slot>${this.btn('Obnovit údaje',()=>this.refresh())}</div>
       ${this.data?.role==='candidate'?html`<span class=${this.data.settings.active?'active':'quiet'}>${this.data.settings.active?'Porovnávání aktivní':'Porovnávání pozastaveno'}</span>`:nothing}</div>
       </header><div class=${this.fault?'notice issue':'notice'} aria-live="polite" role=${this.fault?'alert':'status'}>${this.message}</div>

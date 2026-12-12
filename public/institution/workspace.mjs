@@ -461,6 +461,6 @@ export async function mountWorkspace(store, container, { demo = false, initialDe
 const demoRoot = typeof document === 'undefined' ? null : document.querySelector('[data-demo-root]');
 if (demoRoot) {
   import('./data.mjs')
-    .then(({ createDemoWorkspace }) => mountWorkspace(createDemoWorkspace({cabinetDemo: demoRoot.dataset.demoRoot === 'cabinet'}), demoRoot, { demo: true, initialDemoRole: new URLSearchParams(location.search).get('role') }))
+    .then(({ createDemoWorkspace }) => mountWorkspace(createDemoWorkspace({cabinetDemo: demoRoot.dataset.demoRoot === 'cabinet'}), demoRoot, { demo: true, initialDemoRole: new URLSearchParams(location.search).get('role') || (location.hash==='#admin'?'admin':null) }))
     .catch(error => { demoRoot.textContent = error?.message || 'Ukázku se nepodařilo načíst. Obnovte stránku.'; });
 }

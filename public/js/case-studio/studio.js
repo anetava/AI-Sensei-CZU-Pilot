@@ -280,7 +280,7 @@ class CaseStudioView extends LitElement {
     <label>Slovní zpětná vazba<textarea name="feedback" required maxlength="6000"></textarea></label><label>Rozhodnutí<select name="decision"><option value="accepted">Přijmout práci</option><option value="returned">Vrátit k dopracování</option></select></label>
     <button class="growth-primary" ?disabled=${this.busy}>Uložit hodnocení</button></form>`:html`<p class="growth-note">${s.review?.feedback}</p>`}`;
   }
-  myWallet(){return html`<section class="growth-section"><h2>Moje kompetenční portfolio</h2>${this.careerAvailable?html`<a class="growth-secondary" href="?careerDesk=1#career">Otevřít mé kariérní preference</a>`:nothing}<p>Váš výběr prací posouzených vyučujícím. Každý doklad obsahuje vlastní obhajobu a hodnocení.</p>
+  myWallet(){return html`<section class="growth-section"><h2>Moje kompetenční portfolio</h2>${this.careerAvailable?html`<a class="growth-secondary" href=${typeof __ANTE_LOCAL_PREVIEW__!=='undefined' && __ANTE_LOCAL_PREVIEW__ ? '/#open-career' : '?careerDesk=1#career'}>Otevřít mé kariérní preference</a>`:nothing}<p>Váš výběr prací posouzených vyučujícím. Každý doklad obsahuje vlastní obhajobu a hodnocení.</p>
     ${this.wallet.length?html`<ul class="case-evidence-gallery">${this.wallet.map(w=>html`<li><p class="growth-meta">${w.subject}</p><h3>${w.title}</h3>
     <p>${w.review.feedback}</p><p class="growth-meta">${w.issuer} · ${date(w.issuedAt)}</p>
     ${btn('Stáhnout doklad (JSON)',()=>downloadJSON('ante-doklad.json',{format:'ANTE · interní doklad o práci',record:w}))}
