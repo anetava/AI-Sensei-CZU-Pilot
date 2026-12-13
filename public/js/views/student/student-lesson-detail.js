@@ -1,4 +1,5 @@
 import '../../components/teaching-composition.js';
+import {assessmentPayload} from '../../shared/assessment-document.mjs';
 import {publicBlocks} from '../../shared/teaching-composition.mjs';
 import '../../components/module-guide.js';
 import {lessonPayload, lessonDocumentCss, lessonStart, lessonDateLabel, isUpcomingLesson, studentLessonGuide} from '../../shared/journeys/lessons.mjs';
@@ -37,9 +38,9 @@ function normalizeLessonData(rawData) {
     normalized.podcast_audio_path = rawData.podcast_audio_url || rawData.podcast_audio_path || null;
     normalized.podcast_script = rawData.podcast_script || (!legacyPost?.content && legacyPost) || null;
     normalized.text_content = studyText(rawData.text_content ?? rawData.content);
-    const quiz = lessonPayload(rawData.quiz ?? rawData.quizData);
+    const quiz = assessmentPayload(rawData,'quiz');
     normalized.quiz = Array.isArray(quiz) ? {questions:quiz} : quiz || null;
-    normalized.test = lessonPayload(rawData.test ?? rawData.testData) || null;
+    normalized.test = assessmentPayload(rawData,'test') || null;
     normalized.flashcards = rawData.flashcards || null;
     normalized.mindmap = rawData.mindmap || null;
     const comic = lessonPayload(rawData.comic_script ?? rawData.comic);

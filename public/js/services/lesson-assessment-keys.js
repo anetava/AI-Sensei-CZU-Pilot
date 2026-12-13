@@ -18,8 +18,33 @@ export async function writeLessonFields(ref,fields,uid,{create=false,expected={}
     }
     const {patch,keys}=prepareAssessmentWrite(fields,current);
     if(create)tx.set(ref,patch);else tx.update(ref,patch);
-    for(const [kind,key] of Object.entries(keys))tx.set(doc(ref,'assessmentKeys',kind),{...key,ownerId:uid});
+    writeKeys(tx,ref,uid,keys);
     return keys;
+  });
+}
+function writeKeys(tx,ref,uid,keys){
+  for(const [kind,key] of Object.entries(keys)){
+    tx.set(doc(ref,'assessmentKeys',kind),{...key,ownerId:uid});
+  }
+}
+
+export function protectPublishedAssessments(ref,uid){
+  return runTransaction(db,async tx=>{
+    const current=(await tx.get(ref)).data();
+    if(auth.currentUser?.uid!==uid||current?.ownerId!==uid||current.isPublished!==true){
+      throw Error('Oddělit klíče lze pouze ve vlastní zveřejněné lekci.');
+    }
+    const {patch,keys}=prepareAssessmentWrite({},current,undefined,{protectExisting:true});
+    if(Object.keys(keys).length){
+      tx.update(ref,{...patch,updatedAt:new Date().toISOString()});
+      writeKeys(tx,ref,uid,keys);
+    }
+    const lesson={...current,...patch};
+    return {
+      keys,
+      assessmentFields:Object.fromEntries(['quiz','test','quizData','testData','content','quizKeyRevision','testKeyRevision']
+        .filter(field=>Object.hasOwn(lesson,field)).map(field=>[field,lesson[field]]))
+    };
   });
 }
 export async function readAssessmentKey(id,kind){
