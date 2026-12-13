@@ -1,5 +1,9 @@
 # Stav vývoje ANTE Academy
 
+## Nový pracovní prostor ANTE Academy
+
+Nový vstup `/academy/` obsahuje vlastní navigaci, tvorbu výuky, studentský průchod, hodnocení projektů a profesní cíle. Připojuje se ke stávající výuce a přihlášení. Rozsah nových obrazovek, dostupné navazující postupy a místní testovací sestavení popisuje [pracovní prostor ANTE Academy](docs/ANTE_ACADEMY_WORKSPACE.md).
+
 ## Změny z 13. prosince 2026
 
 Výchozí větev `ante-institution-v2` byla ověřena z revize `49e53d3`. Veřejný web odpovídá. Soukromá Sites ukázka na přímý požadavek vyžaduje autorizaci. Pro tuto vývojovou větev běží samostatný Cloud náhled nad fiktivními daty v prohlížeči. Vzdálená školní databáze potřebuje samostatný schválený Firebase projekt.
