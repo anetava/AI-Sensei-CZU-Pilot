@@ -43,7 +43,7 @@ const words={
 
 class TeachingCompanion extends LitElement {
     static properties={
-        view:{type:String},record:{attribute:false},lessons:{attribute:false},
+        view:{type:String},record:{attribute:false},lessons:{attribute:false},draftRoute:{type:String},
         actor:{state:true},language:{state:true},goal:{state:true},sourceId:{state:true},
         result:{state:true},approvedId:{state:true},availability:{state:true},pending:{state:true},notice:{state:true}
     };
@@ -250,14 +250,14 @@ class TeachingCompanion extends LitElement {
                 <button type="button" class="action" ?disabled=${!this.complete || this.pending} @click=${this.saveFile}>${w.download}</button>
             </div>
             ${!mayHandoff && (project||growth)? html`<p class="hint">${w.firstApprove}</p>`:nothing}
-            ${this.approvedId?html`<a class="saved" href=${'#editor/'+encodeURIComponent(this.approvedId)} @click=${this.dismiss}>${w.openDraft}</a>`:nothing}
+            ${this.approvedId?html`<a class="saved" href=${(this.draftRoute || '#editor/')+encodeURIComponent(this.approvedId)} @click=${this.dismiss}>${w.openDraft}</a>`:nothing}
         </section>`;
     }
 
     render(){
         if(!this.actor)return nothing;
         const area=this.area,w=this.w,online=this.availability==='online';
-        return html`<button type="button" class="launcher" aria-haspopup="dialog" @click=${this.openPanel}><span>${w.launch}</span></button>
+        return html`<button type="button" class="launcher" aria-label=${w.launch} aria-haspopup="dialog" @click=${this.openPanel}><span>${w.launch}</span></button>
             <dialog aria-labelledby="companion-title" @click=${e=>{if(e.target===this.dialog && e.clientX<this.dialog.getBoundingClientRect().left)this.dismiss();}}>
             <header><strong>${w.title}</strong><button class="close" type="button" aria-label=${w.close} @click=${this.dismiss}>×</button></header>
             <main><h2 id="companion-title">${area.title}</h2>

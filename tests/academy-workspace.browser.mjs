@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {chromium, expect} from '@playwright/test';
+import {buildOriginalPreview} from '../tools/build-original-preview.mjs';
+
+test('the Academy workspace authors, publishes and reviews a lesson and project with separate roles', {timeout:110000},async t=>{
+    const temp=await mkdtemp(join(tmpdir(),'ante-academy-'));
+    t.after(()=>rm(temp,{recursive:true,force:true}));
+    const site=process.env.ANTE_ACADEMY_PREVIEW_DIST||await buildOriginalPreview(join(temp,'site'),{academy:true});
+    const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined});
+    t.after(()=>browser.close());
+    const context=await browser.newContext({viewport:{width:1440,height:940}});
+    const origin='http://127.0.0.1:39785';
+    const errors=[];
+    context.on('page',page=>page.on('pageerror',error=>errors.push(error.message)));
+    await context.route('**/*',route=>{
+        const url=new URL(route.request().url());
+        if (url.origin!==origin) return route.abort();
+        const asset=url.pathname.endsWith('/') ? url.pathname+'index.html' : url.pathname;
+        return route.fulfill({path:join(site,asset)});
+    });
+
+    const teacher=await context.newPage();
+    await teacher.goto(origin+'/academy/');
+    await expect(teacher.getByRole('heading',{name:'Co dnes chcete učit?'})).toBeVisible();
+    await teacher.getByRole('link',{name:'Připravit novou výuku'}).click();
+    const title='Výpočet rezervy';
+    await teacher.getByLabel('Název výuky').fill(title);
+    await teacher.getByLabel('Vzdělávací cíl').fill('Odvodit rezervu z rozpočtu.');
+    await teacher.getByLabel('Studijní text').fill('## Postup\nOdečtěte náklady od rozpočtu.');
+    await teacher.getByLabel('Přidat blok').selectOption('question');
+    await teacher.getByLabel('Název bloku').fill('Vlastní výpočet');
+    await teacher.getByLabel('Obsah nebo pokyn').fill('Vysvětlete výsledek pro 10 hostů.');
+    await teacher.getByRole('button',{name:'Pohled studenta'}).click();
+    await expect(teacher.getByRole('heading',{name:'Postup',exact:true})).toBeVisible();
+    await expect(teacher.getByText('Vysvětlete výsledek pro 10 hostů.')).toBeVisible();
+    await teacher.getByRole('button',{name:'Návrh',exact:true}).click();
+    await teacher.getByRole('button',{name:'Uložit přípravu'}).click();
+    await expect(teacher).toHaveURL(/#priprava\/[a-f0-9-]{36}$/);
+    await teacher.reload();
+    await expect(teacher.getByLabel('Název výuky')).toHaveValue(title);
+    await teacher.getByLabel('Třída',{exact:true}).selectOption('ukazkova-trida');
+    await teacher.getByRole('button',{name:'Zveřejnit pro třídu'}).click();
+    await expect(teacher.getByRole('status')).toContainText('Výuka je zveřejněná');
+
+    const student=await context.newPage();
+    await student.setViewportSize({width:390,height:900});
+    await student.goto(origin+'/academy/?role=student#vyuka');
+    await student.getByRole('link',{name:new RegExp(title)}).click();
+    await expect(student.getByRole('heading',{name:'Postup',exact:true})).toBeVisible();
+    await student.getByRole('button',{name:'Označit jako prostudované'}).click();
+    await expect(student.getByRole('button',{name:'Prostudováno'})).toBeDisabled();
+    await student.reload();
+    await expect(student.getByRole('button',{name:'Prostudováno'})).toBeDisabled();
+
+    await teacher.getByRole('link',{name:'Moje knihovna'}).click();
+    await teacher.getByRole('link',{name:/Itinerář pro 24 hostů/}).click();
+    await teacher.getByLabel('Třída',{exact:true}).selectOption('ukazkova-trida');
+    await teacher.getByRole('button',{name:'Zveřejnit pro třídu'}).click();
+    const queue=teacher.getByRole('link',{name:'Odevzdané práce'});
+    await expect(queue).toBeVisible();
+
+    await student.goto(origin+'/academy/#vyuka');
+    await student.getByRole('link',{name:/Itinerář pro 24 hostů/}).click();
+    await expect(student.getByText('Přestup z vlaku trvá kvůli výluce',{exact:false})).toBeVisible();
+    await student.getByRole('button',{name:'Plánovač trasy',exact:true}).click();
+    await student.getByLabel('Vyznačte závazné časy a přestup.').check();
+    const evidence=student.locator('project-evidence');
+    await evidence.locator('[name=choice]').selectOption('0');
+    await evidence.locator('[name=evidence]').fill('K dispozici je 12 500 Kč.');
+    await evidence.locator('[name=reason]').fill('Autobus dodrží čas příjezdu.');
+    await evidence.locator('[name=defence]').fill('Ověřím dostupné vozidlo a místo nástupu.');
+    await evidence.getByRole('button',{name:'Odevzdat obhajobu učiteli'}).click();
+    await expect(evidence.getByText('Čeká na posouzení')).toBeVisible();
+
+    await queue.click();
+    const review=teacher.locator('project-evidence');
+    await review.locator('summary').filter({hasText:'Ukázkový student'}).click();
+    for (const key of ['evidence','decision','defence']) await review.locator('[name='+key+']').selectOption('2');
+    await review.locator('[name=comment]').fill('Rozhodnutí respektuje čas a dostupnost.');
+    await review.getByRole('button',{name:'Uložit posouzení'}).click();
+    await expect(evidence.getByText('Rozhodnutí respektuje čas a dostupnost.')).toBeVisible();
+    await student.getByRole('link',{name:'Portfolio',exact:true}).click();
+    await expect(student.getByRole('link',{name:/Itinerář pro 24 hostů/})).toBeVisible();
+    await expect.poll(()=>student.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+    await teacher.getByRole('link',{name:'Můj rozvoj',exact:true}).click();
+    await teacher.getByLabel('Název cíle').fill('Položit otázku k použitým podkladům');
+    await teacher.getByLabel('Další krok').fill('Vyžádám si jeden konkrétní důkaz od každého týmu.');
+    await teacher.getByRole('button',{name:'Uložit cíl'}).click();
+    await expect(teacher.getByText('Položit otázku k použitým podkladům')).toBeVisible();
+    await teacher.getByRole('button',{name:'Spolupracovník',exact:true}).click();
+    await expect(teacher.getByRole('dialog')).toBeVisible();
+    assert.deepEqual(errors,[]);
+});

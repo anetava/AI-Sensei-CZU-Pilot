@@ -32,11 +32,11 @@ test('independent logins hand in a photo, recover its review in a fresh session 
   assert.equal((await pair.get()).get('assignedAt').isEqual(initialPair),true);
   const temp = await mkdtemp(join(tmpdir(), 'ante-original-real-'));
   t.after(() => rm(temp, {recursive:true,force:true}));
-  const site = await buildOriginalPreview(join(temp,'site'),{emulator:true});
+  const site = await buildOriginalPreview(join(temp,'site'),{emulator:true,academy:true});
   const mime = {'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2'};
   const server = createServer(async (req,res) => {
     const path = new URL(req.url,'http://127.0.0.1').pathname;
-    const asset = path === '/' ? 'index.html' : path.slice(1);
+    const asset = path.endsWith('/') ? path.slice(1) + 'index.html' : path.slice(1);
     try {
       const file = await readFile(join(site,asset));
       res.writeHead(200,{'Content-Type':mime[extname(asset)] || 'application/octet-stream'}).end(file);
@@ -241,6 +241,22 @@ test('independent logins hand in a photo, recover its review in a fresh session 
   await pupil.goto(origin+'/#student/lesson/'+lesson.id);
   await expect(pupil.getByRole('radio',{name:'Měření'})).toBeVisible();
   await expect(pupil.getByRole('button',{name:'Oddělit klíče k hodnocení'})).toHaveCount(0);
+  await teacher.goto(origin+'/academy/#priprava/nova');
+  await teacher.getByLabel('Název výuky').fill('Příprava z ANTE Academy');
+  await teacher.getByLabel('Studijní text').fill('## Postup výuky\nZměřte dvě hodnoty a porovnejte je.');
+  await teacher.getByLabel('Třída',{exact:true}).selectOption(classId);
+  await teacher.getByRole('button',{name:'Zveřejnit pro třídu'}).click();
+  await expect(teacher).toHaveURL(/#priprava\/[a-zA-Z0-9]{20}$/);
+  const academyId=new URL(teacher.url()).hash.split('/')[1];
+  const academyLesson=(await db.doc('lessons/'+academyId).get()).data();
+  assert.equal(academyLesson.ownerId,accounts.professor.uid);
+  assert.deepEqual(academyLesson.assignedToGroups,[classId]);
+  await pupil.goto(origin+'/academy/#aktivita/'+academyId);
+  await expect(pupil.getByRole('heading',{name:'Postup výuky'})).toBeVisible();
+  await pupil.getByRole('button',{name:'Označit jako prostudované'}).click();
+  await expect(pupil.getByRole('button',{name:'Prostudováno'})).toBeDisabled();
+  await teacher.goto(origin+'/#editor/'+academyId);
+  await expect(teacher.locator('lesson-editor [data-tour="editor-header"] input')).toHaveValue('Příprava z ANTE Academy');
   assert.deepEqual(errors,[]);
   assert.deepEqual(blocked,[]);
 });

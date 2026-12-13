@@ -41,14 +41,15 @@ const markedUrl = 'https://cdn.jsdelivr.net/npm/marked/lib/marked.esm.js';
 export async function bundleOriginal({
   outfile,
   mode = 'preview',
+  academy = false,
 }) {
   if (!['preview', 'firebase'].includes(mode))
     throw new Error('Unsupported original application build mode.');
   return build({
     entryPoints: [
-      mode === 'preview'
-        ? path.join(stage, 'preview-entry.mjs')
-        : path.join(publicDir, 'js/app.js'),
+      academy
+        ? (mode === 'preview' ? path.join(stage, 'academy-entry.mjs') : path.join(publicDir, 'academy/app.js'))
+        : (mode === 'preview' ? path.join(stage, 'preview-entry.mjs') : path.join(publicDir, 'js/app.js')),
     ],
     outfile,
     minify: true,
@@ -147,7 +148,7 @@ const policy = emulator =>
 const banner =
   '<aside id="preview-bar" aria-label="Testovací prostředí"><span><strong>Testovací ANTE Studio</strong><span id="preview-identity"></span> · <span id="preview-note">Ukázková data v tomto prohlížeči. Cloudová AI je vypnutá.</span></span><span id="preview-accounts" hidden><button type="button" data-role="professor">Vstoupit jako ukázkový učitel</button><button type="button" data-role="student">Vstoupit jako ukázkový student</button></span><span id="preview-links"><label id="school-roles-label">Ukázková role <select id="school-roles" aria-label="Otevřít školní roli"><option value="">Vybrat…</option><option value="professor">Začínající učitel</option><option value="experienced">Zkušený učitel</option><option value="mentor">Uvádějící učitel</option><option value="director">Ředitelka školy</option><option value="instructor">Instruktor firmy</option><option value="student">Žák · první účet</option><option value="learner2">Žák · druhý účet</option><option value="learner3">Student · dospělý modelový účet</option><option value="candidate">Dospělý uchazeč · mimo školu</option><option value="employer">Zaměstnavatel</option></select></label> <a id="preview-institution" href="/institution/#admin" target="_blank" rel="noopener noreferrer" hidden>Správa ukázkové školy</a> <a id="preview-second-role" target="_blank" rel="noopener noreferrer" hidden></a></span></aside>';
 
-export async function buildOriginalPreview(destination, {emulator = false} = {}) {
+export async function buildOriginalPreview(destination, {emulator = false, academy = false} = {}) {
   const output = path.resolve(destination);
   await mkdir(path.dirname(output), { recursive: true });
   const temp = await mkdtemp(
@@ -185,6 +186,19 @@ export async function buildOriginalPreview(destination, {emulator = false} = {})
     await bundleOriginal({
       outfile: path.join(temp, 'js/app.js'), mode: emulator ? 'firebase' : 'preview',
     });
+    if (academy) {
+      const workspace = path.join(temp, 'academy');
+      await mkdir(workspace);
+      const academyAssets = ['academy.css', 'atrium.webp', 'font-license.txt',
+        'plus-jakarta-sans-latin-wght-normal.woff2', 'plus-jakarta-sans-latin-ext-wght-normal.woff2'];
+      await Promise.all(academyAssets.map(file =>
+        copyFile(path.join(publicDir,'academy',file),path.join(workspace,file))));
+      const entrance = await readFile(path.join(publicDir,'academy/index.html'),'utf8');
+      await writeFile(path.join(workspace,'index.html'),entrance.replace('<head>',
+        '<head>\n<meta http-equiv="Content-Security-Policy" content="' +
+        policy(emulator) + '">\n<meta name="robots" content="noindex,nofollow"><link rel="icon" href="data:,">'));
+      await bundleOriginal({outfile:path.join(workspace,'app.js'),mode:emulator?'firebase':'preview',academy:true});
+    }
     let html = await readFile(path.join(publicDir, 'index.html'), 'utf8');
     html = html.replace(
       /<link href="https:\/\/fonts\.googleapis\.com[^"]*" rel="stylesheet">/,
