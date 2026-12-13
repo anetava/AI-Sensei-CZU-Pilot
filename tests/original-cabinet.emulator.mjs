@@ -212,6 +212,35 @@ test('independent logins hand in a photo, recover its review in a fresh session 
   await teacher.reload();
   await expect(teacher.getByText(feedback,{exact:true})).toBeVisible();
   await expect(mentor.getByText(evidenceTitle,{exact:true})).toHaveCount(0);
+  const pupilProfile = await db.doc('users/' + accounts.student.uid).get();
+  const classId = pupilProfile.get('memberOfGroups')[0];
+  const lesson = db.collection('lessons').doc();
+  const question = {question_text:'Jaký podklad doloží hmotnost?',options:['Odhad','Měření'],correct_option_index:1};
+  await lesson.set({
+    title:'Historický kvíz',
+    ownerId:accounts.professor.uid,
+    createdAt:new Date().toISOString(),
+    isPublished:true,
+    assignedToGroups:[classId],
+    quizData:JSON.stringify({questions:[question]})
+  });
+  await teacher.goto(origin+'/#editor/'+lesson.id);
+  const protect = teacher.getByRole('button',{name:'Oddělit klíče k hodnocení'});
+  await expect(protect).toBeVisible();
+  await protect.click();
+  await expect(protect).toHaveCount(0);
+  await expect.poll(async () => (await lesson.get()).get('quizKeyRevision')).toMatch(/^[a-f0-9-]{36}$/);
+  const separated = (await lesson.get()).data();
+  assert.equal(separated.isPublished,true);
+  assert.deepEqual(separated.assignedToGroups,[classId]);
+  assert.equal(separated.quizData.questions[0].correct_option_index,undefined);
+  assert.deepEqual((await lesson.collection('assessmentKeys').doc('quiz').get()).data(),{
+    indices:[1],revision:separated.quizKeyRevision,ownerId:accounts.professor.uid
+  });
+  const pupil = await signIn('student',{width:390,height:844});
+  await pupil.goto(origin+'/#student/lesson/'+lesson.id);
+  await expect(pupil.getByRole('radio',{name:'Měření'})).toBeVisible();
+  await expect(pupil.getByRole('button',{name:'Oddělit klíče k hodnocení'})).toHaveCount(0);
   assert.deepEqual(errors,[]);
   assert.deepEqual(blocked,[]);
 });

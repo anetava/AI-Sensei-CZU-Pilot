@@ -31,3 +31,9 @@ test('private scoring rejects absent and stale keys, ignores any embedded legacy
   assert.equal(result.correct,1);assert.equal(result.score,.5);
   assert.doesNotMatch(JSON.stringify(result),/correct_option|indices|r2/);
 });
+
+test('historical tests saved by the original editor still accept submissions',()=>{
+  for(const lesson of [{test:JSON.stringify({test:questions})},{test:[],content:{questions}},{content:{questions}}]){
+    assert.equal(scoreAssessment(lesson,'test',answers).score,0.5);
+  }
+});

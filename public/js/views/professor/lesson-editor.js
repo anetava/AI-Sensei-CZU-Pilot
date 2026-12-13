@@ -1,5 +1,5 @@
-import {writeLessonFields,readAssessmentKey} from '../../services/lesson-assessment-keys.js';
-import {restoreAssessment} from '../../shared/assessment-document.mjs';
+import {writeLessonFields,readAssessmentKey,protectPublishedAssessments} from '../../services/lesson-assessment-keys.js';
+import {assessmentPayload,restoreAssessment,unprotectedAssessments} from '../../shared/assessment-document.mjs';
 import '../../components/teaching-composition.js';
 import {designFor, publicBlocks, takeAuthoringIntent} from '../../shared/teaching-composition.mjs';
 import '../../components/module-guide.js';
@@ -93,7 +93,8 @@ export class LessonEditor extends BaseView {
     _activeTool: { state: true, type: String },
     _isGenerating: { state: true, type: Boolean },
     _magicStatus: { state: true, type: String },
-    _longLoading: { state: true, type: Boolean }
+    _longLoading: { state: true, type: Boolean },
+    _protectingAssessments: { state: true }
   };
 
   constructor() {
@@ -514,6 +515,7 @@ export class LessonEditor extends BaseView {
       const session=this._sessionForLesson();
       if(!session)return;
       const revision=this.lesson[kind+'KeyRevision']||session.expected[kind];
+      const raw=assessmentPayload(this.lesson,kind);
       if(revision){
           try{
               const cached=session.keys[kind];
@@ -521,15 +523,57 @@ export class LessonEditor extends BaseView {
               if(!this._isActive(session))return;
               const latest=this.lesson[kind+'KeyRevision']||session.expected[kind];
               if(latest!==revision || key?.revision!==revision)throw Error();
-              const raw=this.lesson[kind]??this.lesson[kind+'Data'];
-              this.lesson={...this.lesson,[kind]:restoreAssessment(raw,key,revision)};
-              this._rememberAssessmentKeys(session,{[kind]:key});
+              this.lesson={...this.lesson,[kind]:restoreAssessment(assessmentPayload(this.lesson,kind),key,revision)};
+              session.keys[kind]=key;
+              session.expected[kind]=revision;
           }catch{
               if(this._isActive(session))showToast('Soukromý klíč se nepodařilo načíst. Otevřete aktuální verzi otázek.',true);
               return;
           }
+      }else if(raw!=null){
+          this.lesson={...this.lesson,[kind]:raw};
       }
       this._activeTool=kind;
+  }
+
+  async _protectAssessmentKeys(){
+      const session=this._sessionForLesson();
+      if(!session?.id||this.isSaving||this._protectingAssessments===session)return;
+      this._protectingAssessments=session;
+      const english=translationService.currentLanguage==='en';
+      try{
+          await this._flush(session);
+          const {keys,assessmentFields}=await protectPublishedAssessments(doc(db,'lessons',session.id),session.uid);
+          if(!this._isActive(session))return;
+          const changes={...assessmentFields,...session.writing,...session.pending};
+          Object.assign(session.keys,keys);
+          for(const kind of ['quiz','test']){
+              session.expected[kind]=assessmentFields[kind+'KeyRevision']||null;
+          }
+          this.lesson={...this.lesson,...changes};
+          this._notifyParent({id:session.id,...changes});
+          showToast(english?'Answer keys are stored separately.':'Klíče jsou uložené odděleně.');
+      }catch(error){
+          if(this._isActive(session))showToast(english?'Could not separate the keys. Check the questions and try again.':error.message,true);
+      }finally{
+          if(this._protectingAssessments===session)this._protectingAssessments=null;
+      }
+  }
+
+  _renderAssessmentProtection(){
+      const lesson=this.lesson;
+      if(!lesson.id||!lesson.isPublished||lesson.ownerId!==auth.currentUser?.uid||!unprotectedAssessments(lesson).length)return nothing;
+      const english=translationService.currentLanguage==='en';
+      const busy=this._protectingAssessments===this._editSession;
+      return html`
+          <section aria-label=${english?'Assessment answer keys':'Klíče k hodnocení'} class="ante-assessment-keys">
+              <p>${english
+                  ?'This lesson still includes answer keys in its published questions. Store them separately to restrict access to the author.'
+                  :'Tato lekce má klíče k hodnocení stále ve zveřejněném zadání. Oddělte je, aby k nim měl přístup pouze autor.'}</p>
+              <button type="button" ?disabled=${busy||this.isSaving} @click=${this._protectAssessmentKeys}>
+                  ${busy?(english?'Separating keys…':'Odděluji klíče…'):(english?'Separate answer keys':'Oddělit klíče k hodnocení')}
+              </button>
+          </section>`;
   }
 
   _handleBackToHub() {
@@ -1224,6 +1268,11 @@ export class LessonEditor extends BaseView {
           .ante-material-tools button{border:0;border-bottom:1px solid var(--studio-line,#c9bfbe);display:flex;align-items:start;gap:.45rem;justify-content:space-between;text-align:left;background:transparent;color:inherit;padding:.65rem .65rem .65rem 0;min-height:44px;font-size:.94rem}
           .ante-material-tools button span{font-size:.77rem;line-height:1.6;color:var(--studio-muted,#655b5d)}.ante-material-tools button:focus-visible{outline:2px solid #883751;outline-offset:2px}
           [data-theme=dark] .ante-material-tools button span{color:#cdbdc2}
+          .ante-assessment-keys{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1rem;border-block:1px solid var(--studio-line,#c9bfbe);padding:.75rem 0}
+          .ante-assessment-keys p{flex:1 1 24rem;margin:0}
+          .ante-assessment-keys button{min-height:44px;border:1px solid currentColor;border-radius:.375rem;padding:.4rem .8rem;font-weight:600}
+          .ante-assessment-keys button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+          .ante-assessment-keys button:disabled{opacity:.55}
         </style>
         ${this._renderHeader()}
 
@@ -1256,6 +1305,7 @@ export class LessonEditor extends BaseView {
                      </h3>
                   </div>
 
+                  ${this._renderAssessmentProtection()}
                   <div class="ante-material-tools">
                       ${this._renderContentCard('text', translationService.t('content_types.text'), this._hasMeaningfulContent('text'))}
                       ${this._renderContentCard('presentation', translationService.t('content_types.presentation'), this._hasMeaningfulContent('presentation'))}

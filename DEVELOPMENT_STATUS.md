@@ -1,6 +1,15 @@
 # Stav vývoje ANTE Academy
 
-12. prosince 2026 · větev `ante-institution-v2`
+## Změny z 13. prosince 2026
+
+Výchozí větev `ante-institution-v2` byla ověřena z revize `49e53d3`. Veřejný web odpovídá. Soukromá Sites ukázka na přímý požadavek vyžaduje autorizaci. Pro tuto vývojovou větev běží samostatný Cloud náhled nad fiktivními daty v prohlížeči. Vzdálená školní databáze potřebuje samostatný schválený Firebase projekt.
+
+- Ve vlastní zveřejněné lekci lze oddělit historické klíče v části **Výukové materiály**. Změna ukládá otázky a autorské klíče v jedné transakci. Členství ve třídě a stav zveřejnění se přitom nemění. Dříve otevřenou aktivitu může být nutné obnovit. Předchozí kopie zadání už z prohlížečů nelze odebrat.
+- Pro Cestovní ruch, Lyceum a Podnikání přibyly editovatelné modelové projekty s rolemi, oborovým výstupem a změnou podmínek. Spolu s dosavadní kuchařskou úlohou a hotelovým projektem dávají učiteli startovní zadání pro všech pět oborů. [Podklady pro Plzeň a rozsah ověření ŠVP](docs/plzen-pilot.md). [Počítač](screenshots/refactor/project/itinerar-desktop.jpg) · [Tablet](screenshots/refactor/project/itinerar-tablet.jpg) · [Telefon](screenshots/refactor/project/itinerar-mobile.jpg)
+
+V součtu ověřeno 233 kontrol z jednotkových, prohlížečových a emulátorových sad. Autentizovaný průchod ověřil transakci nad historickým kvízem, samostatné přihlášení studenta a zachované zadání. Prohlížeč ověřil obhajobu itineráře, její posouzení i studentský náhled všech tří projektů. Úplný běh zachytil předčasnou obnovu na straně firmy v kariérním testu. Po doplnění čekání na potvrzené odeslání prošel tento scénář samostatně.
+
+Předchozí stav · 12. prosince 2026 · větev `ante-institution-v2`
 
 ## Současná verze učitelského a studentského prostředí
 
@@ -119,6 +128,7 @@ Přehled jednotlivých modulů, skutečně ověřených průchodů a otevřenýc
 
 1. Připravit školní pilot na samostatném vzdáleném Firebase projektu. Ověřit více zařízení a různá skutečná přihlášení, obnovu ze zálohy, odvolání členství a přístupnost s učiteli. Sdílený školní pilot dosud neběží.
 2. Vyhodnotit odpovědi povoleného modelu na anonymních českých úlohách, kvalitu citací, cenu a pedagogický přínos. Současné testy pokrývají smlouvu poskytovatele, oprávnění a chování při chybě. Zbývají další specializovaní agenti a multimodální scénáře.
-3. U původních kvízů a testů je klíč součástí výukové lekce dostupné studentovi. Pro zkoušky s utajeným klíčem je třeba oddělit jeho doručení od studentského obsahu.
-4. Ověřit import Common Cartridge ve školním LMS. Propojení přes LTI, předávání známek, sdílené týmové dokumenty a vrstevnické hodnocení čekají na implementaci.
-5. Dokončit provozní a právní revizi se školou, včetně účelů zpracování, retenčních lhůt, exportu a výmazu dat, oprávnění starších modulů a podmínek komerčního nasazení.
+3. V oprávněném prostředí zmapovat historické kvízy a testy, u kterých třída dříve mohla dostat klíč v zadání. Učitel může klíč oddělit. Pro důvěrnou zkoušku má podle potřeby připravit nové otázky.
+4. Pro odborný pilot propojit potvrzený výkon a reflexi s jedním záznamem deníku a ověřit jej na dvou přihlášených zařízeních.
+5. Ověřit import Common Cartridge ve školním LMS. Propojení přes LTI, předávání známek, sdílené týmové dokumenty a vrstevnické hodnocení čekají na implementaci.
+6. Dokončit provozní a právní revizi se školou, včetně účelů zpracování, retenčních lhůt, exportu a výmazu dat, oprávnění starších modulů a podmínek komerčního nasazení.

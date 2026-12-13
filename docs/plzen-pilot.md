@@ -1,0 +1,15 @@
+# Odborový pilot pro Plzeň
+
+Přehled nabídky pro školní rok 2027/2028 podle NPI a veřejných stránek Akademie hotelnictví a cestovního ruchu v Plzni, ověřený 13. prosince 2026. ANTE používá autorské modelové situace a syntetické údaje. Zařazení do konkrétního ročníku a návaznost na aktuální ŠVP má potvrdit škola. Ve veřejném přehledu a v sekci školních dokumentů jsou dohledatelné názvy zaměření, veřejné popisy oborů a výroční zprávy. Úplná znění všech pěti platných ŠVP nebyla při této kontrole doložena. [Nabídka školy v Infoabsolventu](https://www.infoabsolvent.cz/Skoly/Skola/600009696/Akademie-hotelnictvi-cestovniho-ruchu-stredni-/SOS) · [Školní dokumenty](https://www.hotelova-skola-plzen.cz/dokumenty-a-povinne-zverejnovane-informace/)
+
+| Obor a kód podle NPI | Obsah dostupný v ANTE nebo další ověřitelný výstup |
+| --- | --- |
+| [Kuchař – číšník 65-51-H/01](https://www.infoabsolvent.cz/Obory/UcebniPlan/6551H01/Kuchar-cisnik) | Stávající úloha **Kolik váží porce pro hosta?** ověřuje práci s tárou a hmotností. Pro další přípravu má učitel vybrat a schválit kritéria pro skutečný kuchyňský výkon. |
+| [Hotelnictví 65-42-M/01](https://www.infoabsolvent.cz/Obory/UcebniPlan/6542M01/Hotelnictvi) | Stávající projekt **Snídaně pro 48 hostů** propojuje kalkulaci, kapacitu výdeje a komunikaci s hosty. |
+| [Cestovní ruch 65-42-M/02](https://www.infoabsolvent.cz/Obory/UcebniPlan/6542M02/Cestovni-ruch) | Nový projekt **Itinerář pro 24 hostů** propojuje ekonomiku, služby cestovního ruchu a komunikaci ve službách. Studenti srovnají trasy, vypočtou cenu a po změně přestupu upraví nabídku. |
+| [Lyceum 78-42-M/08](https://www.infoabsolvent.cz/Obory/UcebniPlan/7842M08/Lyceum) | Nový projekt **Kam nasměrovat návštěvníky?** spojuje práci s údaji o průchodech, kapacitu služby a odbornou argumentaci. |
+| [Podnikání 64-41-L/51](https://www.infoabsolvent.cz/Obory/UcebniPlan/6441L51/Podnikani) | Nový projekt **Kolik rezervací uživí workshop?** spojuje bod zvratu, rozpočet, časový průběh plateb a poptávku po zdražení. |
+
+Učitel otevře itinerář v **Moje výuka → Vést projekt**, upraví zadání a projde studentský pohled před zveřejněním. Fiktivní ceny, časy a změna dopravy patří k zadání. Zpracovaný výpočet a vzor reakce má učitel ve **Výstupech**. Student odevzdá vlastní obhajobu a učitel ji posoudí stejnou rubrikou jako ostatní projekty. [Český rámcový učební plán](https://www.infoabsolvent.cz/Obory/UcebniPlan/6542M02/Cestovni-ruch) · [Školní profil oboru](https://www.hotelova-skola-plzen.cz/proc-studovat-obor-cestovni-ruch/)
+
+Forage umožňuje bezplatně nanečisto řešit pracovní úkoly. Riipen propojuje vzdělávací instituce se zadavateli skutečných projektů. Pro první školní ověření ANTE využívá krátkou pracovní simulaci, učitelské zadání, oddělený model výstupu a doložené rozhodnutí studenta. Spolupráce se skutečnou cestovní kanceláří by rozšířila stejný postup o schváleného zadavatele a dohodnuté podklady. [Forage](https://www.theforage.com/) · [Riipen](https://www.riipen.com/educators)

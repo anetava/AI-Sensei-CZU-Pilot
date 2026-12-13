@@ -1,3 +1,4 @@
+import {assessmentPayload} from '../assessment-document.mjs';
 import {studyText, podcastTranscript, readablePost, youtubeVideoId} from '../../utils/lesson-materials.mjs';
 
 // The lesson draft and the delivered study page use the same print-like typography.
@@ -220,7 +221,7 @@ export function hasMaterial(lesson, type) {
         case 'text': return Boolean(studyText(lesson.text_content ?? lesson.content).trim());
         case 'presentation': return Boolean(firstItem(lesson.presentation ?? lesson.presentationData, 'slides'));
         case 'quiz':
-        case 'test': return Boolean(firstItem(lesson[type] ?? lesson[type + 'Data'], 'questions'));
+        case 'test': return Boolean(firstItem(assessmentPayload(lesson,type), 'questions'));
         case 'post': return Boolean(readablePost(lesson.social_post || lesson.postContent || lesson.post?.content));
         case 'video': return Boolean(youtubeVideoId(lesson.videoUrl ?? lesson.youtube_link));
         case 'audio': return Boolean(podcastTranscript(lesson.podcast_script) || lesson.podcast_audio_path || lesson.podcast_audio_url);
@@ -240,7 +241,7 @@ function preparedSample(lesson, type) {
         case 'presentation': value = firstItem(lesson?.presentation ?? lesson?.presentationData, 'slides')?.title; break;
         case 'quiz':
         case 'test': {
-            const question = firstItem(lesson?.[type] ?? lesson?.[type + 'Data'], 'questions');
+            const question = firstItem(assessmentPayload(lesson||{},type), 'questions');
             value = question?.question_text || question?.question;
             break;
         }

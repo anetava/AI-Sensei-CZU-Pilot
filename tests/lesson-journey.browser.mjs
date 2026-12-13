@@ -131,3 +131,62 @@ test('a standard module becomes an assigned lesson with a real student preview a
         await student.reload();
     }
 });
+
+test('the author separates historical answer keys while the published lesson stays available', {timeout:90000}, async t => {
+    const dir = await mkdtemp(join(tmpdir(), 'ante-legacy-assessment-'));
+    t.after(() => rm(dir, {recursive:true, force:true}));
+    const dist = process.env.ANTE_ORIGINAL_PREVIEW_DIST || await buildOriginalPreview(join(dir, 'dist'));
+    const browser = await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE || undefined});
+    t.after(() => browser.close());
+    const context = await browser.newContext();
+    await context.route('**/*', route => {
+        const {origin:host, pathname} = new URL(route.request().url());
+        if (host !== origin) return route.abort();
+        return route.fulfill({path:join(dist, pathname === '/' ? 'index.html' : pathname)});
+    });
+    const id = 'overeni-zdroje';
+    const question = {question_text:'Který údaj je měření?',options:['Odhad','Hmotnost na váze'],correct_option_index:1};
+    const teacher = await context.newPage({viewport:{width:390,height:844}});
+    await teacher.goto(origin + '/?previewRole=professor');
+    await teacher.waitForFunction(key=>localStorage.getItem(key)!==null,key);
+    await teacher.evaluate(({key,id,question})=>{
+        const docs=JSON.parse(localStorage.getItem(key));
+        const lesson=docs['lessons/'+id];
+        delete lesson.quiz;
+        delete lesson.test;
+        lesson.quizData=JSON.stringify({title:'Opakování',questions:[question]});
+        lesson.content={...lesson.content,questions:[question]};
+        localStorage.setItem(key,JSON.stringify(docs));
+    },{key,id,question});
+    await teacher.goto(origin + '/?previewRole=professor#editor/' + id);
+    const editor=teacher.locator('lesson-editor');
+    await expect(editor.getByRole('button',{name:'Publikováno · stáhnout'})).toBeVisible();
+    const protect=editor.getByRole('button',{name:'Oddělit klíče k hodnocení'});
+    await expect(protect).toBeVisible();
+    await protect.click();
+    await expect(protect).toHaveCount(0);
+    await expect(editor.getByRole('button',{name:'Publikováno · stáhnout'})).toBeVisible();
+
+    const assessment=await teacher.evaluate(({key,id})=>{
+        const docs=JSON.parse(localStorage.getItem(key));
+        const path='lessons/'+id;
+        return {lesson:docs[path], quiz:docs[path+'/assessmentKeys/quiz'], test:docs[path+'/assessmentKeys/test']};
+    },{key,id});
+    const {correct_option_index,...visible}=question;
+    await expect(assessment.lesson.quizData.questions).toEqual([visible]);
+    await expect(assessment.lesson.content.questions).toEqual([visible]);
+    await expect(assessment.quiz).toMatchObject({indices:[correct_option_index],revision:assessment.lesson.quizKeyRevision});
+    await expect(assessment.test).toMatchObject({indices:[correct_option_index],revision:assessment.lesson.testKeyRevision});
+
+    await editor.getByRole('button',{name:/^Kvíz/}).click();
+    await expect(editor.getByPlaceholder('Znění otázky')).toHaveValue(question.question_text);
+    await expect(editor.locator('input[name="correct-0"]').nth(1)).toBeChecked();
+    const student=await context.newPage();
+    await student.goto(origin + '/?previewRole=student#student/lesson/' + id);
+    const detail=student.locator('student-lesson-detail');
+    await detail.getByRole('button',{name:/Test/}).click();
+    await detail.getByRole('radio',{name:'Hmotnost na váze'}).check();
+    await detail.getByRole('button',{name:'Odevzdat test'}).click();
+    await expect(detail.getByLabel('Výsledek hodnocení')).toContainText('1 / 1');
+    await expect(detail).not.toContainText('Správná odpověď:');
+});

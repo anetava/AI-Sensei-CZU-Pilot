@@ -1,4 +1,5 @@
 import '../../public/js/app.js';
+import { studioExamples } from '../../public/js/project-lab/studio-examples.mjs';
 import { translationService } from '../../public/js/utils/translation-service.js';
 import {
   accounts,
@@ -32,7 +33,7 @@ const pageUrl = new URL(location.href);
 const pendingRoleKey = 'ante-original-preview-pending-role';
 const [entry, roleInLink, ...path] = pageUrl.hash.slice(1).split('/');
 const preset = entry === 'ukazka' && Object.hasOwn(accounts,roleInLink) ? roleInLink : null;
-const templates = ['hotel-snidane','seminar-dukazy'];
+const templates = new Set(studioExamples.map(example=>example.id));
 const roleRoutes = new Set(['dashboard','teaching','learners','resources','adaptio','adaptio/mentor','case-studio','university','practice','project-editor','student/dashboard','student/practice','student/cases','leadership','partner','career','talent']);
 function defaultRoute(role) {
   if (accounts[role]?.careerDesk) return role === 'employer' ? 'talent' : 'career';
@@ -48,7 +49,7 @@ if (preset) {
   sessionStorage.setItem(pendingRoleKey,preset);
   const target=path.join('/');
   const state={...history.state};
-  if (preset === 'professor' && templates.includes(target)) {
+  if (preset === 'professor' && templates.has(target)) {
     state.anteProjectTemplate=target;
     pageUrl.hash='project-editor';
   } else {
