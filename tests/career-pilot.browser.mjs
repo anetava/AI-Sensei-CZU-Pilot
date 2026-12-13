@@ -147,6 +147,7 @@ test('a fictitious adult and employer control each disclosure through separate w
   await c.getByRole('button',{name:new RegExp(title)}).click();
   await c.getByLabel('Souhlasím s předáním tohoto výběru',{exact:false}).check();
   await button(c,'Odeslat zájem').click();
+  await expect(c.getByText('Zájem odeslán',{exact:true})).toBeVisible();
   await button(e,'Obnovit údaje').click();
   await expect(e.getByText('Zájem odeslán',{exact:true})).toBeVisible();
   await button(c,'Preference').click();
