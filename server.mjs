@@ -47,7 +47,7 @@ createServer(async(req,res)=>{
   res.setHeader('Content-Type',mime[extname(file)])
   return res.end(readFileSync(file))
  }
- const sid=req.headers.cookie?.match(/(?:^|; *)folio=([a-f0-9]{48})(?:;|$)/)?.[1]||''
+ let sid=req.headers.cookie?.match(/(?:^|; *)folio=([a-f0-9]{48})(?:;|$)/)?.[1]||''
  const session=()=>sql('SELECT room,user FROM sessions WHERE id=? AND expires>?').get(sid,Date.now())
  let s=session()
  if(path.startsWith('/api/photo/')){
@@ -70,7 +70,7 @@ createServer(async(req,res)=>{
   sql('INSERT INTO rooms VALUES(?,?,?)').run(room,Date.now(),JSON.stringify(seed()))
   sql('INSERT INTO sessions VALUES(?,?,?,?)').run(id,room,'teacher',Date.now()+day*14)
   res.setHeader('Set-Cookie','folio='+id+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=1209600'+(req.headers['x-forwarded-proto']==='https'?'; Secure':''))
-  s={room,user:'teacher'}
+  sid=id;s={room,user:'teacher'}
  }
  assert(s,'Relace skončila. Obnovte stránku.',401)
  // Only synthetic actors exist. Simulation is confined to the browser's room.
