@@ -171,3 +171,21 @@ p[role=alert]{color:var(--wine)}
 @media(max-width:380px){:root{--gutter:15px}.hero{padding:19px}.hero h2{font-size:24px}.lesson{grid-template-columns:42px minmax(0,1fr) 14px}.lesson .cover{display:none}.lesson .badge{grid-column:2}.lesson>svg{grid-column:3}.demo span{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{aside,header,button,.tabs,.filters,.toast,article .link{display:none}.shell{margin:0}main{padding:0}article{break-inside:avoid}body{background:white}}
+.lab h2 svg{vertical-align:middle}
+.lab .link{margin:0}
+.lab .choices button{padding:7px 10px;gap:4px}
+.lab .choices svg{width:13px;height:13px}
+.table{position:relative}
+.table canvas{width:100%;border-radius:11px}
+.table:not(.flat) button{position:absolute;transform:translate(-50%,-50%);border-radius:50%;width:clamp(28px,2.6vw,36px);aspect-ratio:1;background:#fffef0ed;box-shadow:0 1px 5px #34223535;border:1px dashed #9f8c7c;color:#45283a}
+.table:not(.flat) .placed{opacity:.55}
+.table.flat{display:grid;gap:8px;margin-bottom:12px}
+.table.flat button{padding:10px;border-radius:8px;background:#faf5f2}
+.table button.wrong{background:#ffdfdb;color:#842326}
+.table button.good{background:#cff4de;color:#1b5137}
+.lab label{white-space:nowrap;font-size:12px}
+.lab input{accent-color:var(--wine);padding:0;margin:0}
+@media(max-width:900px){.grading,.learning{flex-direction:column}.learning>section:last-child{display:contents}.learning .summary{order:-1;margin:0}.learning .summary h3{display:none}.learning .summary .cover{float:left;width:26%;height:92px;margin-right:15px}.learning .summary p{margin:5px 0}.learning>section:last-child article:last-child{width:100%;margin-top:0}.grading>section:first-child{order:-1}}
+@media(min-width:701px){.hero:before{mask-image:linear-gradient(90deg,transparent 4%,black 47%)}.hero>div{max-width:57%}}
+@media(min-width:901px){.editorBar{position:sticky;top:0;z-index:2;background:#fffefd;padding:14px 0;margin:-14px 0;border-bottom:1px solid var(--line)}}
+@media(max-width:700px){.editorBar .actions{position:fixed;inset:auto 0 0;background:white;justify-content:center;z-index:3;padding:10px 4px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}.editorBar .actions button{font-size:11.5px;padding:9px 10px}.editorBar .actions{gap:6px}main:has(.editorBar){padding-bottom:100px;animation:none}main:has(.editorBar)~.toast{bottom:80px}}

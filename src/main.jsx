@@ -5,6 +5,7 @@ import '@fontsource-variable/source-serif-4'
 import {Sun,BookOpen,Users,Library,Leaf,ChevronDown,ChevronLeft,ChevronRight,Search,Bell,Plus,CalendarDays,ArrowRight,ArrowUpRight,Menu,X,School,MapPin,UserRound,NotebookPen,ShieldCheck,Check,Clock3,FolderOpen,GraduationCap,BriefcaseBusiness,ChevronsUpDown,Settings2,BookMarked,FilePenLine,Eye,Copy,ArrowLeft,ClipboardCheck,Globe2,Printer,RefreshCw,Layers3,Trash2,ArrowUp,ArrowDown,ImagePlus,Camera,PenLine,Bookmark,CheckCircle2,PanelLeft,Compass} from 'lucide-react'
 import {today,offset,profiles,templates,people,modes,prepare,blocks,status,checks,quiz,covers} from './model'
 import './style.css'
+import {Rehearsal} from './Rehearsal'
 const AppContext=createContext(null)
 const useApp=()=>useContext(AppContext)
 const nav={
@@ -42,6 +43,33 @@ function App(){
   finally{setBusy(false)}
  }
  useEffect(()=>{post('open')},[])
+ useEffect(()=>{
+  if(!data||busy)return
+  let active=true,loading=false
+  async function sync(){
+   if(document.hidden||loading)return
+   loading=true
+   try{
+    const next=await request({action:'sync',version:data.version,actor:data.user})
+    if(!active||next.unchanged)return
+    if(next.room!==data.room||next.user!==data.user){go();setData(next);return}
+    if(next.version>data.version){
+      if(route.page==='editor'&&route.id){
+       const found=next.lessons.find(l=>l.id===route.id)
+       if(JSON.stringify(found)!==JSON.stringify(data.lessons.find(l=>l.id===route.id))){
+        setError('Tento koncept se změnil na jiném zařízení. Před další úpravou jej znovu otevřete.')
+        return
+       }
+      }
+      setData(next)
+    }
+   }catch(e){if(active&&navigator.onLine)setError(e.message)}
+   finally{loading=false}
+  }
+  const timer=setInterval(sync,5500)
+  window.addEventListener('focus',sync)
+  return ()=>{active=false;clearInterval(timer);window.removeEventListener('focus',sync)}
+ },[data,busy,route])
  useEffect(()=>{
   document.documentElement.lang=en?'en':'cs'
   const key=e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();show('search')}}
@@ -103,10 +131,10 @@ function Today(){
  const {profile,teacher,data,go,edit,open,pending,show,t,en}=useApp()
  const [day,setDay]=useState(today())
  const lessons=data.lessons.filter(l=>l.date===day).sort(sortLessons)
- const primary=lessons.find(l=>!workFor(data,l))||data.lessons.find(l=>!workFor(data,l))
+ const primary=data.lessons.find(l=>pending.some(w=>w.lesson===l.id))||lessons.find(l=>!workFor(data,l))||data.lessons.find(l=>!workFor(data,l))
  return <>
  <Heading title={t('Dobrý den, ','Hello, ')+profile.voc+'.'}>
- <button className="date" onClick={()=>setDay(today())}><CalendarDays/>{dates(today(),en)}</button>
+ <div className="date"><CalendarDays/>{dates(today(),en)}</div>
  </Heading>
  <section className="hero"><div>
  <h2>{teacher?t('Co dnes chcete učit?','What will you teach today?'):primary?.title||'Tvůj pokrok'}</h2>
@@ -152,10 +180,17 @@ function LibraryPage(){
  return <><Heading title="Moje knihovna"/><p>Upravitelné náměty pro výuku v Plzni. Obsah čeká na odborné schválení školy.</p>
  <div className="gallery">{templates.map(l=><button className="tile" key={l.title} onClick={()=>edit({...l,date:today()})}><Cover l={l}/><small>{l.skill} · {l.minutes} min</small><h3>{l.title} <ArrowUpRight/></h3><p>{l.goal}</p></button>)}</div></>
 }
-function Back({children='Zpět'}){const {go,route}=useApp();return <button className="back" onClick={()=>go(route.back)}><ArrowLeft/>{children}</button>}
+function Back({children='Zpět',dirty=false}){const {go,route}=useApp();return <button className="back" onClick={()=>{if(!dirty||window.confirm('Opustit přípravu bez uložení změn?'))go(route.back)}}><ArrowLeft/>{children}</button>}
 function Editor(){
  const {route,lesson,post,toast,go,busy,setError}=useApp()
  const [l,L]=useState(route.initial||lesson(route.id)),[preview,P]=useState(0)
+ const dirty=JSON.stringify(l)!==JSON.stringify(route.initial||lesson(route.id))
+ useEffect(()=>{
+  if(!dirty)return
+  const confirmExit=e=>{e.preventDefault();e.returnValue=true}
+  window.addEventListener('beforeunload',confirmExit)
+  return ()=>window.removeEventListener('beforeunload',confirmExit)
+ },[dirty])
  const change=part=>L(old=>({...old,...part}))
  function setBlock(i,part){change({blocks:l.blocks.map((b,j)=>j===i?{...b,...part}:b)})}
  function move(i,n){const list=l.blocks.slice();list.splice(i+n,0,list.splice(i,1)[0]);change({blocks:list})}
@@ -171,14 +206,15 @@ function Editor(){
   const kept=l.blocks.filter(b=>!Object.values(modes).some(a=>a[2]===b.text))
   change({mode:m,guide:Object.values(modes).some(a=>a[1]===l.guide)?guide:l.guide,blocks:[...kept,{type,text:task}],cover:l.title?l.cover:m==='practice'?'service':'study'})
  }
- return <><Back/><Heading title={l.id?'Upravit přípravu':'Nová výuka'}/>
- <div className="row split wrap"><Tabs items={['Pohled učitele','Pohled studenta']} active={preview} set={P}/><div className="actions"><button disabled={busy} className="plain" onClick={()=>save('draft')}>Uložit koncept</button><button disabled={busy} className="primary" onClick={()=>save('publish')}>Zveřejnit pro 2. A <ArrowRight/></button></div></div>
+ return <><Back dirty={dirty}/><Heading title={l.id?'Upravit přípravu':'Nová výuka'}/>
+ <div className="row split wrap editorBar"><Tabs items={['Pohled učitele','Pohled studenta']} active={preview} set={P}/><div className="actions"><button disabled={busy} className="plain" onClick={()=>save('draft')}>Uložit koncept</button><button disabled={busy} className="primary" onClick={()=>save('publish')}>Zveřejnit pro 2. A <ArrowRight/></button></div></div>
  {preview?<><p>Náhled bez uložení odpovědí</p><Activity l={l} preview/></>:<div className="columns editor">
  <section>
  <label>Co dnes chcete učit?<input className="large" placeholder="Název výuky" maxLength={120} value={l.title} onChange={e=>change({title:e.target.value})}/></label>
  <div className="choices">{Object.entries(modes).map(([m,[name]])=><button key={m} aria-pressed={l.mode===m} onClick={()=>m!==l.mode&&mode(m)}>{name}</button>)}</div>
  {field('Cíl výuky','goal',500,true)}
  {field('Postup učitele','guide',1200,true)}
+ {l.mode==='practice'&&<Confirm checked={!!l.table} set={table=>change({table})}>Zařadit 3D nácvik prostírání</Confirm>}
  {l.mode==='practice'&&field('BOZP a pracovní pomůcky','safety',1200,true)}
  <div className="sectionTitle"><h2>Aktivita žáka</h2><label className="file"><Plus/>Načíst text<input type="file" accept=".txt" onChange={async e=>{const f=e.target.files[0];if(!f)return;const s=await f.slice(0,12001).text();if(s.length>3000||s.includes('\0'))return setError('Použijte prostý text do 3 000 znaků.');change({blocks:[{type:'note',text:s},...l.blocks]})}}/></label></div>
  {l.blocks.map((b,i)=><div className="block" key={i}><div className="row"><select aria-label={'Druh bloku '+(i+1)} value={b.type} onChange={e=>setBlock(i,{type:e.target.value})}>{Object.entries(blocks).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><Icon label="Nahoru" disabled={!i} onClick={()=>move(i,-1)}><ArrowUp/></Icon><Icon label="Dolů" disabled={i===l.blocks.length-1} onClick={()=>move(i,1)}><ArrowDown/></Icon><Icon label="Odebrat blok" onClick={()=>change({blocks:l.blocks.filter((_,j)=>j!==i)})}><Trash2/></Icon></div>
@@ -202,11 +238,11 @@ function Detail(){
  return <><Back/><Heading title={l.title}>{teacher&&<button className="plain" onClick={()=>edit({...l,id:undefined,published:false,date:today()})}><Copy/>Vytvořit kopii</button>}</Heading>
  {teacher&&<Tabs items={['Pohled učitele','Pohled studenta']} active={tab} set={T}/>}
  {(!teacher||tab===1)?<Activity l={l} w={teacher?undefined:w} preview={teacher}/>:<>
- <div className="columns editor"><section>
+ <div className="columns editor grading"><section>
  <h2>Práce žáků</h2><div className="choices">{people.map(id=><button key={id} onClick={()=>W(id)} aria-pressed={who===id}>{profiles[id].name} · {status[workFor(data,l,id)?.state]||'Zadáno'}</button>)}</div>
  {!w&&<p>Žák zatím neodevzdal práci.</p>}
  {w&&<Review w={w} l={l} key={who+w.state}/>}
- </section><section><Summary l={l}/><article><h3>Postup učitele</h3><p>{l.guide}</p>{l.mode==='practice'&&<p>{l.safety}</p>}<h3>Výstup žáka</h3>{l.blocks.filter(b=>b.type!=='note').map((b,i)=><p key={i}>{b.text}</p>)}<h3>Kritéria</h3><p>{l.criteria.join(' · ')}</p><small>Po schválení a reflexi se výsledek propojí s portfoliem.</small></article></section>
+ </section><section><Summary l={l}/><article><h3>Postup učitele</h3><p>{l.guide}</p>{l.mode==='practice'&&<p>{l.safety}</p>}<h3>Výstup žáka</h3>{l.table&&<p>3D nácvik prostírání · volitelné procvičení</p>}{l.blocks.filter(b=>b.type!=='note').map((b,i)=><p key={i}>{b.text}</p>)}<h3>Kritéria</h3><p>{l.criteria.join(' · ')}</p><small>Po schválení a reflexi se výsledek propojí s portfoliem.</small></article></section>
  </div></>}
  </>
 }
@@ -225,6 +261,7 @@ function Safety({l,start}){
 function Activity({l,w,preview=false}){
  const {post,toast,busy,setError}=useApp()
  const [answers,A]=useState(l.blocks.map((_,i)=>w?.rounds.at(-1)?.answers[i]||'')),[photo,F]=useState(''),[reflect,R]=useState(''),[ok,O]=useState(false),[mock,M]=useState('new')
+ const [layout,setLayout]=useState([null,null,null,null])
  const state=preview?mock:w?.state||'new',practical=l.mode==='practice'
  const ready=(!practical&&state==='new')||state==='allowed'||state==='returned'
  const act=(action,payload)=>{
@@ -234,12 +271,13 @@ function Activity({l,w,preview=false}){
  }
  post(action,{...payload,id:l.id},()=>{toast('Uloženo');window.scrollTo(0,0)})
  }
- return <div className="columns editor"><section>
+ return <div className="columns editor learning"><section>
  {preview&&<p>Pohled studenta · Ukázka bez uložení. Souhlas učitele se v náhledu simuluje.</p>}
  {practical&&state==='new'&&<>{l.blocks.filter(b=>b.type==='note').map((b,i)=><p className="prose" key={i}>{b.text}</p>)}<Safety l={l} start={p=>act('ready',p)}/></>}
  {state==='ready'&&<article><h2>Čekáš na souhlas učitele</h2><p>Začni až po osobním ověření učitelem.</p></article>}
  {state==='submitted'&&<article><h2>Práce odevzdána</h2><p>{preview?'Zkušební průchod je hotový.':'Jakmile učitel práci zkontroluje, uvidíš zde zpětnou vazbu.'}</p>{preview&&<button className="plain" onClick={()=>M('new')}>Projít znovu</button>}</article>}
  {w?.rounds.length>0&&<History l={l} w={w}/>}
+ {ready&&l.table&&<Rehearsal layout={layout} set={setLayout}/>}
  {ready&&<><h2>{state==='returned'?'Oprava práce':'Tvoje zadání'}</h2>
  {l.blocks.map((b,i)=><article key={i}><small>{blocks[b.type]}</small><p className="prose">{b.text}</p>{b.type!=='note'&&<textarea placeholder="Tvoje odpověď…" aria-label={'Odpověď '+(i+1)} maxLength={4000} value={answers[i]} onChange={e=>A(answers.map((a,j)=>i===j?e.target.value:a))}/>}</article>)}
  <article><label><Camera/> Fotografie výsledku {practical?'· povinná':'· volitelná'}
@@ -250,7 +288,7 @@ function Activity({l,w,preview=false}){
  }}/></label><small>Jen ukázkové snímky bez lidí a osobních údajů. JPG, PNG nebo WebP do 4,5 MB.</small>
  {practical&&<button className="link" onClick={async()=>{const r=await fetch('/'+l.cover+'.webp');const fr=new FileReader();fr.onload=()=>F(fr.result);fr.readAsDataURL(await r.blob())}}>Použít ukázkovou fotografii</button>}
  {photo&&<img className="attachment" src={photo} alt="Vybraná ukázka"/>}</article>
- <button disabled={busy} className="primary" onClick={()=>act('submit',{answers,photo})}>Odevzdat práci <ArrowRight/></button></>}
+ <button disabled={busy} className="primary" onClick={()=>act('submit',{answers,photo,layout})}>Odevzdat práci <ArrowRight/></button></>}
  {state==='approved'&&<article><h2>Reflexe</h2><p>{dates(l.date)} · {l.place} · {l.minutes} min · {l.skill}</p><label>Co se ti povedlo a co příště změníš?<textarea value={reflect} maxLength={2000} onChange={e=>R(e.target.value)}/></label><Confirm checked={ok} set={O}>Potvrzuji správnost záznamu.</Confirm><button disabled={!ok||busy} className="primary" onClick={()=>act('reflect',{reflection:reflect,confirm:ok})}>Uložit do portfolia</button></article>}
  {state==='done'&&<NextStep w={w} l={l}/>}
  </section><section><Summary l={l}/><article><h3>Jak se práce hodnotí</h3>{l.criteria.map((c,i)=><p key={i}>{i+1}. {c} · 1–4 body</p>)}<small>Po schválení práce doplníš reflexi a uložíš výsledek do portfolia.</small></article></section></div>
@@ -259,7 +297,7 @@ function History({l,w,pin,setPin}){
  return w.rounds.map((r,i)=>{
  const editable=setPin&&!r.review,point=r.review?.pin||(!r.review&&pin)
  return <article key={r.at}><small>Verze {i+1} · {fmt(r.at)}</small>
- {r.answers.map((a,j)=>a&&<div key={j}><h3>{l.blocks[j].text}</h3><p className="prose">{a}</p></div>)}
+ {r.practiceScore!==undefined&&<p>Digitální nácvik · správně umístěno {r.practiceScore} ze 4</p>}{r.answers.map((a,j)=>a&&<div key={j}><h3>{l.blocks[j].text}</h3><p className="prose">{a}</p></div>)}
  {r.photo&&<><div className={'pin '+(editable?'mark':'')} onClick={e=>{if(editable){const rect=e.currentTarget.getBoundingClientRect();setPin([(e.clientX-rect.x)/rect.width,(e.clientY-rect.y)/rect.height])}}}><img alt="Výsledek práce" src={picture(r.photo)}/>{point&&<i style={{left:point[0]*100+'%',top:point[1]*100+'%'}}/>}</div>{editable&&(point?<button className="link" onClick={()=>setPin(null)}>Zrušit označení</button>:<small>Klepnutím na fotografii označte detail pro zpětnou vazbu.</small>)}</>}
  {r.review&&<div className="review"><Badge value={r.review.result==='approved'?'Schváleno':'K opravě'}/><p className="prose">{r.review.feedback}</p>{l.criteria.map((c,j)=><small key={j}>{c} · {r.review.scores[j]} / 4</small>)}<small>{profiles.teacher.name} · {fmt(r.review.at)}</small></div>}</article>
  })

@@ -12,12 +12,12 @@ export function visible(data,user){
  return {version:data.version,user,lessons:data.lessons.filter(l=>l.published).map(({guide,...l})=>l),works:data.works.filter(w=>w.user===user)}
 }
 function validate(l,published){
- assert(l&&Object.hasOwn(modes,l.mode)&&covers.includes(l.cover))
+ assert(l&&typeof l.mode==='string'&&Object.hasOwn(modes,l.mode)&&covers.includes(l.cover))
  assert(/^\d{4}-\d\d-\d\d$/.test(l.date)&&Number.isFinite(Date.parse(l.date))&&new Date(l.date).toISOString().slice(0,10)===l.date&&/^([01]\d|2[0-3]):[0-5]\d$/.test(l.time),'Zkontrolujte datum a čas.')
  assert(Number.isInteger(l.minutes)&&l.minutes>=5&&l.minutes<=480,'Délka musí být 5 až 480 minut.')
  assert(Array.isArray(l.criteria)&&l.criteria.length===2)
  assert(Array.isArray(l.blocks)&&l.blocks.length<=24&&(!published||l.blocks.some(b=>b?.type!=='note')),'Přidejte alespoň jeden úkol nebo otázku. Limit je 24 bloků.')
- return {published,title:str(l.title,120),mode:l.mode,cover:l.cover,date:l.date,time:l.time,minutes:l.minutes,goal:str(l.goal,500,published),skill:str(l.skill,100,published),guide:str(l.guide,1200,published),place:str(l.place,100,published),safety:str(l.safety,1200,published&&l.mode==='practice'),criteria:l.criteria.map(c=>str(c,200,published)),blocks:l.blocks.map(b=>{assert(b&&Object.hasOwn(blocks,b.type));return {type:b.type,text:str(b.text,3000,published)}})}
+ return {published,table:l.mode==='practice'&&l.table===true,title:str(l.title,120),mode:l.mode,cover:l.cover,date:l.date,time:l.time,minutes:l.minutes,goal:str(l.goal,500,published),skill:str(l.skill,100,published),guide:str(l.guide,1200,published),place:str(l.place,100,published),safety:str(l.safety,1200,published&&l.mode==='practice'),criteria:l.criteria.map(c=>str(c,200,published)),blocks:l.blocks.map(b=>{assert(b&&typeof b.type==='string'&&Object.hasOwn(blocks,b.type));return {type:b.type,text:str(b.text,3000,published)}})}
 }
 export function change(d,user,b,photo){
  const teacher=user==='teacher', at=new Date().toISOString()
@@ -65,7 +65,8 @@ export function change(d,user,b,photo){
   assert(!teacher&&(w.state==='returned'||w.state===(practical?'allowed':'new')),'Pro výcvik potřebuješ souhlas učitele.',403)
   assert(!practical||photo,'Přilož fotografii výsledku.')
   assert(Array.isArray(b.answers)&&b.answers.length===l.blocks.length)
-  w.rounds.push({at,photo,answers:l.blocks.map((block,i)=>block.type==='note'?'':str(b.answers[i],4000))})
+  const practiceScore=l.table&&Array.isArray(b.layout)&&b.layout.length===4&&b.layout.some(n=>n!==null)?b.layout.filter((n,i)=>n===i).length:undefined
+  w.rounds.push({at,photo,practiceScore,answers:l.blocks.map((block,i)=>block.type==='note'?'':str(b.answers[i],4000))})
   w.state='submitted'
   break
  case 'review':{

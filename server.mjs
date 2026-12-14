@@ -79,7 +79,7 @@ createServer(async(req,res)=>{
    assert(typeof b.room==='string'&&/^[a-f0-9]{24}$/.test(b.room)&&roomBy(b.room),'Neplatný kód prostředí.')
    s.room=b.room
   }
-  assert(Object.hasOwn(profiles,b.user))
+  assert(typeof b.user==='string'&&Object.hasOwn(profiles,b.user))
   s.user=b.user
   sql('UPDATE sessions SET user=?,room=? WHERE id=?').run(s.user,s.room,sid)
  }
@@ -88,7 +88,8 @@ createServer(async(req,res)=>{
  assert(current?.user===s.user&&current.room===s.room,'Profil se změnil. Obnovte stránku.',409)
  const data=JSON.parse(roomBy(s.room).state)
  let saved
- if(!['open','join','switch'].includes(b.action)){
+ if(b.action==='sync'&&b.actor===s.user&&b.version===data.version)return send({unchanged:true})
+ if(!['open','join','switch','sync'].includes(b.action)){
   assert(b.actor===s.user&&b.version===data.version,'Data se mezitím změnila. Obnovte stránku.',409)
   const imageId=photo?randomUUID():undefined
   saved=change(data,s.user,b,imageId)
